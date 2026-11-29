@@ -223,7 +223,7 @@ import { isMobileUi } from '@/lib/deviceMode'
 import { isDesktop } from '@/lib/platform'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
-import { SETTING_DEFS, getDef, getDefault, keysByPrefix } from '@/lib/settingDefs'
+import { SETTING_DEFS, getDefault } from '@/lib/settingDefs'
 import { applyTheme, currentTheme, type ThemeMode } from '@/lib/theme'
 import SettingsCard from '@/components/settings/SettingsCard.vue'
 import SettingItem from '@/components/settings/SettingItem.vue'
@@ -424,7 +424,7 @@ function onThemeChange(value: unknown): void {
 
 function onSettingUpdate(key: string, value: unknown): void {
   settings[key] = value
-  // 本机设置（卡片主题、液态玻璃参数等），以及手机 / 平板 / 老师电脑上的所有设置：
+  // 本机设置（卡片主题、背景图等），以及手机 / 平板 / 老师电脑上的所有设置：
   // 只存 localStorage，不上云、不触发同步
   if (isLocalSettingKey(key)) {
     writeLocalSetting(key, value)
@@ -534,7 +534,7 @@ async function loadAll(): Promise<void> {
     }
     // 主题是本机设置：永远以 localStorage 为准，忽略云端残留的 theme.mode
     delete settings['theme.mode']
-    // 卡片主题与液态玻璃参数同样是本机设置，用本地存储覆盖云端旧值
+    // 卡片主题同样是本机设置，用本地存储覆盖云端旧值
     for (const [key, value] of Object.entries(localSettings.value)) {
       if (isLocalSettingKey(key)) settings[key] = value
     }

@@ -171,7 +171,6 @@
             class="wall-att"
             @click="attDialogOpen = true"
           >
-            <liquid-glass />
             <div class="wall-att-head">
               <v-icon color="primary" size="small">mdi-account-group</v-icon>
               <span>出勤统计</span>
@@ -213,7 +212,6 @@
               variant="tonal"
               @click="openNotice(notification)"
             >
-              <liquid-glass />
               <v-card-text class="d-flex align-center py-1">
                 <v-icon class="mr-2" size="small">
                   {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -235,7 +233,6 @@
               :class="{ 'is-empty': !card.content }"
               @click="openEditorById(card.key)"
             >
-              <liquid-glass />
               <header class="wall-card-head">
                 <span class="wall-dot" :style="{ background: card.color }" />
                 <span class="wall-name">{{ card.name }}</span>
@@ -253,11 +250,16 @@
 
           <div v-if="emptyCustomCards.length > 0 && !isReadOnly" class="wall-foot">
             <span class="wall-foot-label">自定义卡片</span>
-            <liquid-glass-pill v-for="card in emptyCustomCards" :key="card.id">
-              <v-chip color="primary" size="small" variant="tonal" @click="openEditorById('custom-' + card.id)">
-                <v-icon start size="small">mdi-plus</v-icon>{{ card.title }}
-              </v-chip>
-            </liquid-glass-pill>
+            <v-chip
+              v-for="card in emptyCustomCards"
+              :key="card.id"
+              color="primary"
+              size="small"
+              variant="tonal"
+              @click="openEditorById('custom-' + card.id)"
+            >
+              <v-icon start size="small">mdi-plus</v-icon>{{ card.title }}
+            </v-chip>
           </div>
         </section>
       </div>
@@ -303,7 +305,6 @@
           variant="tonal"
           @click="openNotice(notification)"
         >
-          <liquid-glass />
           <v-card-text class="d-flex align-center py-3 notice-card-body">
             <v-icon class="mr-2" size="small">
               {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -563,18 +564,15 @@ import { onBoardChange, onLatency, onRealtimeStatus } from '@/lib/realtime'
 import { captureSnapshot, discardPending, ds, flushPending } from '@/lib/dataSource'
 import { initOffline, offlineUi, retryNow, setOfflineNotify, setOfflineReloadHandler } from '@/lib/offline'
 import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/theme'
-import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
+import { applyCardTheme, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { applyLiquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlassSettings'
 import { startGlassScrollDegrade, stopGlassScrollDegrade } from '@/lib/glassScroll'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
-import LiquidGlass from '@/components/ui/LiquidGlass.vue'
-import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -991,16 +989,13 @@ let autoDateFetchedAt = 0
 const AUTO_DATE_INTERVAL = 30 * 1000
 const HOMEWORK_DATES_TTL = 10 * 60 * 1000
 
-// 卡片主题（默认 / 玻璃 / 液态玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
-// 液态玻璃还额外把 liquid.* 那组参数翻译成 CSS 变量 + 折射层 props。
+// 卡片主题（默认 / 玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
 // 设置页改完返回看板时，bootstrap 会带回新的 settings，这里随之切换。
 watchEffect(() => {
-  // 卡片主题与 liquid.* 都是本机设置（localSettings），不随云端设置走
+  // 卡片主题是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
   applyCardTheme(mode)
-  applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
-  // 只有毛玻璃主题需要在滚动时临时关掉背景模糊（见 lib/glassScroll.ts）；
-  // 液态玻璃改为滚动中保持实时折射，不再降级。
+  // 毛玻璃主题需要在滚动时临时关掉背景模糊（见 lib/glassScroll.ts）
   if (mode === 'glass') startGlassScrollDegrade()
   else stopGlassScrollDegrade()
 })
@@ -2429,6 +2424,11 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--text-3, #8a8078);
   letter-spacing: .04em;
+}
+
+/* 自定义卡片按钮不再包一层胶囊宿主，这里补回「不被压缩」的旧行为 */
+.wall-foot .v-chip {
+  flex: none;
 }
 
 @media(max-width:900px) {

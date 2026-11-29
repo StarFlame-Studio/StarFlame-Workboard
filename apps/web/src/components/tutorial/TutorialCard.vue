@@ -1,6 +1,5 @@
 <template>
   <v-card v-if="visible" border class="tutorial-card mt-4" variant="flat">
-    <liquid-glass />
     <v-card-title class="d-flex align-center text-subtitle-1">
       使用教程
       <v-spacer />
@@ -28,7 +27,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { useSessionStore } from '@/stores/session'
 
 /** 关闭状态存本机：每台设备各自决定要不要显示这张卡片 */

@@ -30,37 +30,11 @@ export const SETTING_DEFS: SettingDef[] = [
   // ---- 显示 display.* ----
   { key: 'theme.mode', title: '主题模式', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-theme-light-dark', type: 'select', default: 'dark', local: true,
     options: [{ title: '明亮', value: 'light' }, { title: '暗黑', value: 'dark' }] },
-  // 卡片主题与下面的 liquid.* 都是「这台设备看起来怎样」，属于本机设置：
+  // 卡片主题是「这台设备看起来怎样」，属于本机设置：
   // 不同设备屏幕/显卡差异大，参数同步到云端只会互相覆盖，所以不加进班级设置。
   { key: 'theme.card', title: '卡片主题', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-palette-outline', type: 'select', default: 'glass',
-    options: [{ title: '默认', value: 'default' }, { title: '玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
+    options: [{ title: '默认', value: 'default' }, { title: '玻璃', value: 'glass' }] },
 
-  // ---- 液态玻璃 liquid.* ----
-  // 选中「液态玻璃」后才会在设置页展开。数值全部由 lib/liquidGlassSettings.ts
-  // 用于皮肤层的 CSS 变量与折射层的边缘透镜，作用于全局所有玻璃卡片/胶囊。
-  num('liquid.distortionScale', '折射强度', -280, -400, -40, 10, 'mdi-magnify-scan', '绝对值越大，卡片边缘折射越强'),
-  num('liquid.borderWidth', '折射带宽度', 0.16, 0.02, 0.3, 0.01, 'mdi-border-outside', '按卡片短边调整折射范围'),
-  num('liquid.refractBlur', '贴图柔化', 3, 0, 12, 0.5, 'mdi-blur', '让折射幅度平滑过渡到卡片中心'),
-  num('liquid.saturation', '折射饱和度', 1.15, 0.5, 2.5, 0.05, 'mdi-palette-swatch-outline', '调高会让透过玻璃的背景颜色更鲜艳'),
-  num('liquid.displace', '散景', 0, 0, 4, 0.1, 'mdi-blur-radial', '叠加到背景模糊上的额外柔化，0 表示关闭'),
-  num('liquid.backdropBlur', '卡片背景模糊（px）', 6, 0, 12, 0.5, 'mdi-blur-linear', '柔化卡片后的壁纸细节，保留底图的主要颜色'),
-  num('liquid.pillBlur', '胶囊背景模糊（px）', 10, 0, 16, 0.5, 'mdi-blur-linear', '底栏按钮、空科目按钮和浮动栏的背景模糊半径'),
-  num('liquid.frostLight', '霜层不透明度（亮色）', 0.14, 0, 1, 0.02, 'mdi-circle-opacity', '卡片底色不透明度，越大越不透'),
-  num('liquid.frostDark', '霜层不透明度（暗色）', 0.14, 0, 1, 0.02, 'mdi-circle-opacity', ''),
-  num('liquid.rimLight', '描边亮度（亮色）', 0.8, 0, 1, 0.02, 'mdi-border-color', '卡片 1px 描边的白色不透明度'),
-  num('liquid.rimDark', '描边亮度（暗色）', 0.32, 0, 1, 0.02, 'mdi-border-color', ''),
-  num('liquid.sheenLight', '高光强度（亮色）', 0.6, 0, 2, 0.05, 'mdi-weather-sunny', '135° 斜向反光的倍率，0 关闭'),
-  num('liquid.sheenDark', '高光强度（暗色）', 0.8, 0, 2, 0.05, 'mdi-weather-sunny', ''),
-  num('liquid.thicknessLight', '玻璃厚度（亮色）', 0.06, 0, 0.5, 0.01, 'mdi-layers-outline', 'inset 2px 那圈厚度描边的浓度'),
-  num('liquid.thicknessDark', '玻璃厚度（暗色）', 0.24, 0, 0.5, 0.01, 'mdi-layers-outline', ''),
-  num('liquid.glowLight', '内晕（亮色）', 0.05, 0, 0.3, 0.01, 'mdi-radiobox-blank', '厚度向内晕开的范围浓度'),
-  num('liquid.glowDark', '内晕（暗色）', 0.12, 0, 0.3, 0.01, 'mdi-radiobox-blank', ''),
-  num('liquid.outerLight', '外投影强度（亮色）', 1, 0, 3, 0.1, 'mdi-box-shadow', '三层外投影的倍率，0 为无投影'),
-  num('liquid.outerDark', '外投影强度（暗色）', 1, 0, 3, 0.1, 'mdi-box-shadow', ''),
-  num('liquid.pillFrostLight', '胶囊霜层（亮色）', 0.30, 0, 1, 0.02, 'mdi-pill', '底栏按钮 / 学科按钮的底色不透明度'),
-  num('liquid.pillFrostDark', '胶囊霜层（暗色）', 0.24, 0, 1, 0.02, 'mdi-pill', ''),
-  num('liquid.pillSheenLight', '胶囊高光（亮色）', 1, 0, 2, 0.05, 'mdi-pill', '胶囊反光的倍率'),
-  num('liquid.pillSheenDark', '胶囊高光（暗色）', 1, 0, 2, 0.05, 'mdi-pill', ''),
   bool('timeCard.enabled', '启用时间卡片', true, 'mdi-clock-outline', '大号时钟与日期'),
   { key: 'display.emptySubjectDisplay', title: '空科目的显示方式', desc: '当日无作业的科目如何展示', icon: 'mdi-card-plus-outline', type: 'select', default: 'button',
     options: [{ title: '卡片', value: 'card' }, { title: '按钮', value: 'button' }] },
@@ -157,10 +131,10 @@ export const SETTING_DEFS: SettingDef[] = [
 ]
 
 // 主题相关的参数一律本机化：不同设备屏幕/亮度/显卡不同，同一套数值同步过去只会互相覆盖
-// - theme.card / liquid.*：卡片材质与液态玻璃参数
+// - theme.card：卡片材质
 // - background.*：壁纸、模糊与遮罩（同一张壁纸同步给所有设备既占带宽也拖慢首屏，故只存本机）
 for (const def of SETTING_DEFS) {
-  if (def.key === 'theme.card' || def.key.startsWith('liquid.') || def.key.startsWith('background.')) {
+  if (def.key === 'theme.card' || def.key.startsWith('background.')) {
     def.local = true
   }
 }

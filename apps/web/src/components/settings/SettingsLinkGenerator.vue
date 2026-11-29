@@ -85,7 +85,7 @@ const snack = reactive({ show: false, text: '', color: 'success' })
  *
  * 只带认证信息，不再携带设置快照：
  * - 班级设置统一在设置页维护，链接里塞一份快照会和云端设置互相覆盖；
- * - 主题、液态玻璃、背景图已经是本机设置，本来就不该随链接下发。
+ * - 主题、背景图已经是本机设置，本来就不该随链接下发。
  */
 function generate(): void {
   const classCode = form.classCode.trim()

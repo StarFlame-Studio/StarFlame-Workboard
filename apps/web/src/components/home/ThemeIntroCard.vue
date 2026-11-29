@@ -1,13 +1,12 @@
 <template>
   <v-card border class="theme-intro-card mt-4" variant="flat">
-    <liquid-glass />
     <v-card-title class="d-flex align-center text-subtitle-1">
       卡片主题
       <v-spacer />
       <v-icon class="mr-2" icon="mdi-palette" size="30" />
     </v-card-title>
     <v-card-subtitle class="theme-sub">
-      学科卡片、底栏按钮、通知与考试安排都能换外观：默认、毛玻璃、液态玻璃三种材质，设置后只在本机生效。
+      学科卡片、底栏按钮、通知与考试安排都能换外观：默认、毛玻璃两种材质，设置后只在本机生效。
     </v-card-subtitle>
 
     <v-card-text class="pt-1">
@@ -44,7 +43,6 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { cardThemeMode, type CardThemeMode } from '@/lib/cardTheme'
 
 const emit = defineEmits<{ 'open-settings': [] }>()
@@ -52,7 +50,6 @@ const emit = defineEmits<{ 'open-settings': [] }>()
 const OPTIONS: Array<{ value: CardThemeMode; title: string; desc: string }> = [
   { value: 'default', title: '默认', desc: '不透明卡片，加载最轻' },
   { value: 'glass', title: '毛玻璃', desc: '半透明磨砂，默认材质' },
-  { value: 'liquid', title: '液态玻璃', desc: '带高光折射的玻璃质感' },
 ]
 
 const current = computed<CardThemeMode>(() => cardThemeMode.value)
@@ -111,11 +108,6 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 .preview-glass {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.08));
   backdrop-filter: blur(6px);
-}
-.preview-liquid {
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 45%, rgba(120, 170, 255, 0.28) 100%),
-    rgba(255, 255, 255, 0.1);
 }
 .theme-goto {
   text-transform: none;
