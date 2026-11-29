@@ -1,0 +1,86 @@
+/* ============================================================
+   液态玻璃主题（GlassSurface 版）
+   ------------------------------------------------------------
+   玻璃本体由 components/ui/GlassSurface.vue 绘制，这个文件只负责两件事：
+
+   1) 让宿主卡片 / 胶囊变「透明」。
+      GlassSurface 用 backdrop-filter: url(#filter) 采样自己背后的真实画面，
+      宿主只要有不透明底色或阴影，折射层就采不到东西，看起来就只剩一层白雾。
+
+   2) 处理层级。
+      玻璃层是绝对定位的 z-index: 0，宿主内容必须压在上面。
+      液态玻璃刻意不做滚动降级：滚动过程中继续保持实时折射。
+
+   开关：lib/cardTheme.ts 往 <html> 挂 .ct-liquid（卡片主题 = 液态玻璃时）。
+   ============================================================ */
+
+html.ct-liquid .has-glass {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 给绝对定位的玻璃层提供定位上下文。
+   注意必须排除「自己已经定位」的宿主：浮动工具栏是 position: absolute + bottom: 24px
+   贴底居中的，如果这里再把它改成 relative，它就会掉回 0 高度的容器里、被顶出视口，
+   看起来就是整条胶囊容器凭空消失了。 */
+html.ct-liquid .has-glass:not(.floating-toolbar) {
+  position: relative;
+}
+
+/* 宿主里的内容压在玻璃层之上（玻璃层自己是 .glass-layer）。
+   注意必须排除 Vuetify 卡片自带的四个绝对定位装饰层：loader / image / overlay / underlay。
+   它们本来是 position: absolute 的浮层（loader 是顶部进度条、overlay 是悬停遮罩、
+   underlay 是 variant="tonal" 的底色），一旦被改成 relative 就会掉进 flex 布局里变成
+   占位的 flex 项 —— 浮动工具栏就是这样被 v-card__loader 挤掉了 130px 宽度，
+   导致「上一天 / 字号 / 日历 / 刷新」图标整体右移、被卡片 overflow 裁掉。 */
+html.ct-liquid
+  .has-glass
+  > :not(.glass-layer):not(.v-card__loader):not(.v-card__image):not(.v-card__overlay):not(.v-card__underlay) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 半透明整体会毁掉 backdrop-filter：祖先 opacity < 1 时折射只能采样到空内容。
+   「空科目 / 空作业」卡片原本用 opacity 变淡，这里改成只降内容、不降整卡。 */
+html.ct-liquid .has-glass {
+  opacity: 1 !important;
+}
+
+html.ct-liquid .has-glass.is-empty > :not(.glass-layer),
+html.ct-liquid .has-glass.empty-subject-card > :not(.glass-layer) {
+  opacity: 0.62;
+}
+
+html.ct-liquid .has-glass.empty-subject-card:hover > :not(.glass-layer) {
+  opacity: 1;
+}
+
+/* 浮动工具栏自带磨砂背景与模糊，液态玻璃下交给折射层，避免两层模糊叠加 */
+html.ct-liquid .has-glass.floating-toolbar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 「全屏」按钮原本用不透明的 --bg-card-sub 底色，会整块挡住折射层 */
+html.ct-liquid .sf-glass-pill > .v-btn.act-full {
+  background: rgba(var(--v-theme-on-surface), 0.08) !important;
+  border-color: transparent !important;
+}
+
+/* 液态玻璃不做滚动降级：滚动过程中保持实时折射（毛玻璃主题同样不做降级） */
+
+/* ---------------- 胶囊 ---------------- */
+
+.sf-glass-pill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--r-pill, 999px);
+}
+
+/* 按钮 / 标签压在玻璃层之上 */
+.sf-glass-pill > :not(.glass-layer) {
+  position: relative;
+  z-index: 1;
+}

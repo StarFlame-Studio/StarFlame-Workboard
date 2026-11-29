@@ -8,7 +8,7 @@ import { setUnauthorizedHandler } from '@/lib/api'
 import { ROUTES } from '@/lib/nav'
 import { applyStoredTheme } from '@/lib/theme'
 import { applyStoredCardTheme } from '@/lib/cardTheme'
-import { hydrateLocalSettings } from '@/lib/localSettings'
+import { hydrateLocalSettings, reloadLocalSettings } from '@/lib/localSettings'
 import VersionBadge from '@/components/VersionBadge.vue'
 import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
@@ -55,6 +55,31 @@ function installBootErrorGuard(): void {
   })
 }
 
+/**
+ * 液态玻璃参数改版迁移。
+ *
+ * 折射贴图的算法和默认值都换过（-180 → -90、霜层 0.16 → 0.1 等），
+ * 老设备本机存着按旧算法调出来的 liquid.* 值，套到新算法上观感是错的。
+ * 这里做一次性清理：清掉残留的 liquid.* 设置，让新的默认值生效。
+ * 用版本号标记，只清一次。
+ */
+const LIQUID_DEFAULTS_VERSION = '2'
+function migrateLiquidGlassDefaults(): void {
+  const key = 'sf.liquidDefaults.v'
+  try {
+    if (localStorage.getItem(key) === LIQUID_DEFAULTS_VERSION) return
+    for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+      const name = localStorage.key(i)
+      if (name && name.startsWith('sf.setting.liquid.')) localStorage.removeItem(name)
+    }
+    localStorage.setItem(key, LIQUID_DEFAULTS_VERSION)
+    // localSettings 在模块加载时就快照过一份，清完要让响应式值重新读一次
+    reloadLocalSettings()
+  } catch {
+    // 隐私模式拿不到 localStorage：直接用默认值即可
+  }
+}
+
 export function mountPage(PageComponent: Component, options?: { public?: boolean; versionBadge?: boolean }): void {
   const app = createApp({
     // 版本号徽标只在首页显示（首页入口传 versionBadge: true），其他页面不再挂它
@@ -95,6 +120,7 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
   installBootErrorGuard()
 
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色
+  migrateLiquidGlassDefaults()
   applyStoredTheme()
   applyStoredCardTheme()
   // 背景图存在 IndexedDB（体积超过 localStorage 配额），异步补读，读到后响应式自动生效

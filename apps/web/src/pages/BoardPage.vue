@@ -2,6 +2,15 @@
   <template v-if="bg.enabled && bg.url">
     <div class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
+    <!-- WebGL 液态玻璃需要一张真实的 <img> 当纹理源；它只参与采样，肉眼不可见 -->
+    <img
+      v-if="glassBackdropVisible"
+      ref="glassBackdropEl"
+      alt=""
+      aria-hidden="true"
+      class="bg-image bg-image--source"
+      :src="bg.url"
+    />
   </template>
 
   <v-app-bar class="no-select" elevation="2" :height="isMobile ? 56 : 64">
@@ -168,9 +177,10 @@
 
           <div
             v-if="!isMobile && showAttendance && board.students.length > 0"
-            class="wall-att"
+            class="wall-att has-glass"
             @click="attDialogOpen = true"
           >
+            <GlassLayer />
             <div class="wall-att-head">
               <v-icon color="primary" size="small">mdi-account-group</v-icon>
               <span>出勤统计</span>
@@ -206,12 +216,13 @@
             <v-card
               v-for="notification in wallNotices"
               :key="notification.id"
-              class="wall-notice"
+              class="wall-notice has-glass"
               :class="{ 'notice-urgent': notification.level === 'urgent' }"
               :color="notification.level === 'urgent' ? 'error' : 'primary'"
               variant="tonal"
               @click="openNotice(notification)"
             >
+              <GlassLayer />
               <v-card-text class="d-flex align-center py-1">
                 <v-icon class="mr-2" size="small">
                   {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -229,10 +240,11 @@
             <article
               v-for="card in wallCards"
               :key="card.key"
-              class="wall-card"
+              class="wall-card has-glass"
               :class="{ 'is-empty': !card.content }"
               @click="openEditorById(card.key)"
             >
+              <GlassLayer />
               <header class="wall-card-head">
                 <span class="wall-dot" :style="{ background: card.color }" />
                 <span class="wall-name">{{ card.name }}</span>
@@ -250,16 +262,11 @@
 
           <div v-if="emptyCustomCards.length > 0 && !isReadOnly" class="wall-foot">
             <span class="wall-foot-label">自定义卡片</span>
-            <v-chip
-              v-for="card in emptyCustomCards"
-              :key="card.id"
-              color="primary"
-              size="small"
-              variant="tonal"
-              @click="openEditorById('custom-' + card.id)"
-            >
-              <v-icon start size="small">mdi-plus</v-icon>{{ card.title }}
-            </v-chip>
+            <GlassPill v-for="card in emptyCustomCards" :key="card.id">
+              <v-chip color="primary" size="small" variant="tonal" @click="openEditorById('custom-' + card.id)">
+                <v-icon start size="small">mdi-plus</v-icon>{{ card.title }}
+              </v-chip>
+            </GlassPill>
           </div>
         </section>
       </div>
@@ -301,10 +308,11 @@
           :key="notification.id"
           :class="{ 'notice-urgent': notification.level === 'urgent' }"
           :color="notification.level === 'urgent' ? 'error' : 'primary'"
-          class="notice-card cursor-pointer"
+          class="notice-card cursor-pointer has-glass"
           variant="tonal"
           @click="openNotice(notification)"
         >
+          <GlassLayer />
           <v-card-text class="d-flex align-center py-3 notice-card-body">
             <v-icon class="mr-2" size="small">
               {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -564,15 +572,17 @@ import { onBoardChange, onLatency, onRealtimeStatus } from '@/lib/realtime'
 import { captureSnapshot, discardPending, ds, flushPending } from '@/lib/dataSource'
 import { initOffline, offlineUi, retryNow, setOfflineNotify, setOfflineReloadHandler } from '@/lib/offline'
 import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/theme'
-import { applyCardTheme, cardThemeSetting } from '@/lib/cardTheme'
+import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { startGlassScrollDegrade, stopGlassScrollDegrade } from '@/lib/glassScroll'
+import { applyLiquidGlassConfig, glassBackdrop, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
+import GlassLayer from '@/components/ui/GlassLayer.vue'
+import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -989,15 +999,32 @@ let autoDateFetchedAt = 0
 const AUTO_DATE_INTERVAL = 30 * 1000
 const HOMEWORK_DATES_TTL = 10 * 60 * 1000
 
-// 卡片主题（默认 / 玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
+// 卡片主题（默认 / 玻璃 / 液态玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
+// 液态玻璃的每个参数都直接喂给 <GlassSurface>（见 lib/liquidGlass.ts），改完立刻生效。
 // 设置页改完返回看板时，bootstrap 会带回新的 settings，这里随之切换。
 watchEffect(() => {
-  // 卡片主题是本机设置（localSettings），不随云端设置走
+  // 卡片主题与 liquid.* 都是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
   applyCardTheme(mode)
-  // 毛玻璃主题需要在滚动时临时关掉背景模糊（见 lib/glassScroll.ts）
-  if (mode === 'glass') startGlassScrollDegrade()
-  else stopGlassScrollDegrade()
+  applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
+})
+
+// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。选 svg/auto 时不渲染它。
+const glassBackdropEl = ref<HTMLImageElement | null>(null)
+const glassBackdropVisible = computed(
+  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer === 'webgl',
+)
+
+watch(
+  [glassBackdropEl, glassBackdropVisible],
+  () => {
+    glassBackdrop.value = glassBackdropVisible.value ? glassBackdropEl.value : null
+  },
+  { immediate: true, flush: 'post' },
+)
+
+onBeforeUnmount(() => {
+  glassBackdrop.value = null
 })
 
 // 作息时间表 -> 桌面主进程：上课时段暂停静默更新（网页端为空操作）
@@ -1958,7 +1985,6 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  stopGlassScrollDegrade()
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (autoDateTimer) window.clearInterval(autoDateTimer)
   stopRealtime?.()
@@ -2139,6 +2165,13 @@ onBeforeUnmount(() => {
   background-size: cover;
   background-position: center;
   transform: scale(1.05);
+}
+
+/* WebGL 液态玻璃的纹理源：与 .bg-image 完全重合，只是自己不可见 */
+.bg-image--source {
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
 }
 
 .bg-overlay {

@@ -1,4 +1,5 @@
 import { TONE_PRESETS } from './soundPresets'
+import { LIQUID_DEFAULTS } from './liquidGlass'
 
 export type SettingType = 'boolean' | 'number' | 'string' | 'select' | 'json'
 
@@ -33,7 +34,26 @@ export const SETTING_DEFS: SettingDef[] = [
   // 卡片主题是「这台设备看起来怎样」，属于本机设置：
   // 不同设备屏幕/显卡差异大，参数同步到云端只会互相覆盖，所以不加进班级设置。
   { key: 'theme.card', title: '卡片主题', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-palette-outline', type: 'select', default: 'glass',
-    options: [{ title: '默认', value: 'default' }, { title: '玻璃', value: 'glass' }] },
+    options: [{ title: '默认', value: 'default' }, { title: '玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
+
+  // ---- 液态玻璃 liquid.* ----
+  // 选中「液态玻璃」后才会在设置页展开。所有参数都直接喂给 components/ui/GlassSurface.vue，
+  // 默认值唯一来源是 lib/liquidGlass.ts 的 LIQUID_DEFAULTS。
+  num('liquid.distortionScale', '折射强度', LIQUID_DEFAULTS.distortionScale, -400, -40, 10, 'mdi-magnify-scan', '绝对值越大，玻璃把背景推开的幅度越大；位移按卡片短边比例计算，上限 22% 短边'),
+  num('liquid.edgeBend', '贴边折射', LIQUID_DEFAULTS.edgeBend, 0, 1, 0.05, 'mdi-border-outside', '只有靠近边框一圈的弯曲强度；0 = 整块均匀放大、不做贴边透镜'),
+  num('liquid.displace', '边缘柔化（px）', LIQUID_DEFAULTS.displace, 0, 4, 0.1, 'mdi-blur', '折射结果的模糊量，0 为锐利折射'),
+  num('liquid.backgroundOpacity', '霜层不透明度', LIQUID_DEFAULTS.backgroundOpacity, 0, 0.5, 0.02, 'mdi-circle-opacity', '卡片自身的底色，越大越不透'),
+  num('liquid.saturation', '折射饱和度', LIQUID_DEFAULTS.saturation, 0.5, 2.5, 0.05, 'mdi-palette-swatch-outline', '透过玻璃的背景颜色浓度'),
+  num('liquid.redOffset', '红通道偏移', LIQUID_DEFAULTS.redOffset, -100, 100, 5, 'mdi-border-color', '三色通道各偏移一点会形成色散；默认 0 = 无色散'),
+  num('liquid.greenOffset', '绿通道偏移', LIQUID_DEFAULTS.greenOffset, -100, 100, 5, 'mdi-border-color', ''),
+  num('liquid.blueOffset', '蓝通道偏移', LIQUID_DEFAULTS.blueOffset, -100, 100, 5, 'mdi-border-color', ''),
+  bool('liquid.refraction', '启用边缘折射', LIQUID_DEFAULTS.refraction, 'mdi-pill', '关闭后只剩普通毛玻璃（更省性能）'),
+  { key: 'liquid.renderer', title: '渲染方式', desc: '自动：Chromium 走 SVG 折射、其它浏览器退回毛玻璃；WebGL 需要背景图', icon: 'mdi-tune-variant', type: 'select', default: LIQUID_DEFAULTS.renderer,
+    options: [{ title: '自动', value: 'auto' }, { title: 'SVG 折射', value: 'svg' }, { title: 'WebGL', value: 'webgl' }] },
+  { key: 'liquid.xChannel', title: '水平采样通道', desc: '位移贴图取哪个颜色通道当水平位移（默认 R，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.xChannel,
+    options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },
+  { key: 'liquid.yChannel', title: '垂直采样通道', desc: '位移贴图取哪个颜色通道当垂直位移（默认 G，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.yChannel,
+    options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },
 
   bool('timeCard.enabled', '启用时间卡片', true, 'mdi-clock-outline', '大号时钟与日期'),
   { key: 'display.emptySubjectDisplay', title: '空科目的显示方式', desc: '当日无作业的科目如何展示', icon: 'mdi-card-plus-outline', type: 'select', default: 'button',
@@ -131,10 +151,10 @@ export const SETTING_DEFS: SettingDef[] = [
 ]
 
 // 主题相关的参数一律本机化：不同设备屏幕/亮度/显卡不同，同一套数值同步过去只会互相覆盖
-// - theme.card：卡片材质
+// - theme.card / liquid.*：卡片材质与液态玻璃参数
 // - background.*：壁纸、模糊与遮罩（同一张壁纸同步给所有设备既占带宽也拖慢首屏，故只存本机）
 for (const def of SETTING_DEFS) {
-  if (def.key === 'theme.card' || def.key.startsWith('background.')) {
+  if (def.key === 'theme.card' || def.key.startsWith('liquid.') || def.key.startsWith('background.')) {
     def.local = true
   }
 }
