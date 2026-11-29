@@ -13,7 +13,14 @@
           <template #prepend><v-icon class="mr-3" icon="mdi-image-outline" /></template>
           <v-list-item-title>启用自定义背景</v-list-item-title>
           <template #append>
-            <v-switch :model-value="enabled" density="comfortable" hide-details @update:model-value="(v) => update('background.enabled', v)" />
+            <v-switch
+              :model-value="enabled"
+              color="primary"
+              density="comfortable"
+              hide-details
+              inset
+              @update:model-value="(v) => update('background.enabled', v)"
+            />
           </template>
         </v-list-item>
       </v-list>

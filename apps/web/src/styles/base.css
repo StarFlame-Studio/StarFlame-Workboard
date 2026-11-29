@@ -469,6 +469,18 @@ body {
   transition: transform 0.42s var(--ease-spring) !important;
 }
 
+/* 关闭状态的开关必须看得见。
+   Vuetify 关闭态的轨道用的是 surface-variant + 0.6 透明度，而这个颜色与卡片底色
+   几乎一致（暗色 #262019 叠在 #211c17 上、亮色 #faf8f6 叠在 #fff 上），
+   结果「关」着的开关整条轨道都糊在背景里，用户以为那里没有开关。
+   这里统一补一层 on-surface 的低透明度底色与细描边，两种主题下轮廓都清晰；
+   打开后的轨道由 color 指定的主色绘制，不受这条规则影响。 */
+.v-selection-control:not(.v-selection-control--dirty):not(.v-selection-control--disabled) .v-switch__track {
+  background-color: rgba(var(--v-theme-on-surface), 0.18);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-on-surface), 0.22);
+  opacity: 1;
+}
+
 /* ------------------------------ 通用状态 ------------------------------ */
 
 .empty {

@@ -84,9 +84,10 @@
           </div>
           <v-switch
             v-model="plan.overwrite"
-            color="secondary"
+            color="primary"
             density="compact"
             hide-details
+            inset
             label="覆盖该日期已存在的同名作业"
           />
           <v-expansion-panels class="mt-3" multiple variant="accordion">

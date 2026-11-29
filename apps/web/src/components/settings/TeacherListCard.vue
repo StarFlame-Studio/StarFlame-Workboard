@@ -17,7 +17,7 @@
         variant="outlined"
       />
       <div class="d-flex align-center ml-2" style="gap: 4px">
-        <v-checkbox v-model="form.isHeadTeacher" density="compact" hide-details label="班主任" />
+        <v-checkbox v-model="form.isHeadTeacher" color="primary" density="compact" hide-details label="班主任" />
         <v-btn :disabled="!form.name.trim()" color="primary" prepend-icon="mdi-plus" variant="tonal" @click="add">添加教师</v-btn>
       </div>
     </v-list-item>

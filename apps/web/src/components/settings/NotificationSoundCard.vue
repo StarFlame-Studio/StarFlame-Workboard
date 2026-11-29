@@ -17,7 +17,14 @@
           <template #prepend><v-icon class="mr-3" icon="mdi-bell-outline" /></template>
           <v-list-item-title>启用通知提示音</v-list-item-title>
           <template #append>
-            <v-switch :model-value="enabled" density="comfortable" hide-details @update:model-value="(v) => update('notification.enabled', v)" />
+            <v-switch
+              :model-value="enabled"
+              color="primary"
+              density="comfortable"
+              hide-details
+              inset
+              @update:model-value="(v) => update('notification.enabled', v)"
+            />
           </template>
         </v-list-item>
         <v-divider class="my-2" />

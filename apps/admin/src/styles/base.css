@@ -395,6 +395,14 @@ body {
   transition: transform 0.42s var(--ease-spring) !important;
 }
 
+/* 关闭状态的开关必须看得见：Vuetify 关闭态轨道用的是 surface-variant + 0.6 透明度，
+   与卡片底色几乎同色，这里补一层 on-surface 底色与细描边（打开态仍由 color 决定）。 */
+.v-selection-control:not(.v-selection-control--dirty):not(.v-selection-control--disabled) .v-switch__track {
+  background-color: rgba(var(--v-theme-on-surface), 0.18);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-on-surface), 0.22);
+  opacity: 1;
+}
+
 /* ------------------------------ 通用状态 ------------------------------ */
 
 .empty {
