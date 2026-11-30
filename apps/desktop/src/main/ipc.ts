@@ -11,6 +11,7 @@ import { registerUpdateScheduleIpc } from './updateSchedule'
 import { destroyTray, hasTray, showMainWindow } from './tray'
 import { setQuitting } from './appState'
 import { uninstallSelf } from './uninstall'
+import { registerNoticePopupIpc } from './noticePopup'
 
 const MAX_CACHE_BYTES = 4 * 1024 * 1024
 const EXTRA_HOSTS = ['yanhuoyiyou.cn']
@@ -37,6 +38,8 @@ function withWindow<T>(fn: (win: NonNullable<ReturnType<typeof getMainWindow>>) 
 }
 
 export function registerIpcHandlers(): void {
+  registerNoticePopupIpc()
+
   ipcMain.handle('sf:app:info', () => ({
     channel: CHANNEL,
     // 以安装包内 package.json 的真实版本为准（与版本徽标、更新检查一致）

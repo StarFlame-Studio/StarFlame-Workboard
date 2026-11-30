@@ -20,6 +20,7 @@ export default defineConfig({
         notices: html('notices'),
         users: html('users'),
         devices: html('devices'),
+        schedule: html('schedule'),
         audit: html('audit'),
         login: html('login'),
       },

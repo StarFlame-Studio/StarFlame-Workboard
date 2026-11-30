@@ -79,6 +79,23 @@ export const studentImportSchema = z.object({
   text: z.string().min(1, '导入内容为空').max(20000),
 })
 
+/** 通知展示选项：弹窗提醒与整屏展示互斥，且两者与置顶至少开启一项 */
+export interface NoticeDisplayOptions {
+  pinned?: boolean
+  popup?: boolean
+  fullscreen?: boolean
+}
+
+/** 返回展示选项的违规说明；合法时返回 null。popup 未传视为开启（与 schema 默认值一致） */
+export function noticeDisplayRuleError(options: NoticeDisplayOptions): string | null {
+  const popup = options.popup !== false
+  const fullscreen = options.fullscreen === true
+  const pinned = options.pinned === true
+  if (popup && fullscreen) return '弹窗提醒和整屏展示只能开启一个'
+  if (!popup && !fullscreen && !pinned) return '弹窗提醒、整屏展示和置顶通知至少要开启其中一个'
+  return null
+}
+
 export const noticeCreateSchema = z.object({
   title: z.string().trim().max(64).default(''),
   content: z.string().max(2000).default(''),
@@ -86,10 +103,22 @@ export const noticeCreateSchema = z.object({
   pinned: z.boolean().default(false),
   /** 发布时是否在大屏弹窗提醒；与 pinned 至少开启一项 */
   popup: z.boolean().default(true),
+  /** 是否在桌面端（一体机）全屏展示，需同时开启弹窗提醒 */
+  fullscreen: z.boolean().default(false),
+  /** 是否让一体机自动朗读该通知内容 */
+  speak: z.boolean().default(false),
+  /** 定时发送时间：留空立即发送；填未来时间则进入定时队列 */
+  publishAt: z.string().datetime().nullable().optional(),
   expireAt: z.string().datetime().nullable().optional(),
 })
 
 export const noticeUpdateSchema = noticeCreateSchema.partial()
+
+/** 一体机回复通知：正文必填，署名选填 */
+export const noticeReplyCreateSchema = z.object({
+  content: z.string().trim().min(1, '回复内容不能为空').max(200, '回复内容最多 200 字'),
+  authorName: z.string().trim().max(20, '署名最多 20 字').optional().nullable(),
+})
 
 /** 后台群发：同一份通知内容一次发到多个班级 */
 export const noticeBroadcastSchema = z.object({
@@ -102,6 +131,9 @@ export const noticeBroadcastSchema = z.object({
   level: z.enum(['info', 'urgent']).default('info'),
   pinned: z.boolean().default(false),
   popup: z.boolean().default(true),
+  fullscreen: z.boolean().default(false),
+  speak: z.boolean().default(false),
+  publishAt: z.string().datetime().nullable().optional(),
   expireAt: z.string().datetime().nullable().optional(),
 })
 
@@ -113,6 +145,9 @@ export const noticeBatchItemSchema = z.object({
   level: z.enum(['info', 'urgent']).default('info'),
   pinned: z.boolean().default(false),
   popup: z.boolean().default(true),
+  fullscreen: z.boolean().default(false),
+  speak: z.boolean().default(false),
+  publishAt: z.string().datetime().nullable().optional(),
   expireAt: z.string().datetime().nullable().optional(),
 })
 

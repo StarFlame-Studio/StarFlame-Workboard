@@ -1,110 +1,64 @@
 <template>
-  <v-container class="fill-height sf-page-scroll">
-    <v-row>
-      <v-col cols="12">
-        <v-card border class="elevation-12">
-          <v-card-title class="d-flex align-center py-3 px-4" color="primary">
-            <v-icon class="mr-2">mdi-calendar-check</v-icon>
-            考试看板
-          </v-card-title>
-          <v-card-subtitle>不只是考试看板。</v-card-subtitle>
-          <v-card-text>
-            <v-alert v-if="error" border="start" class="mb-4 mt-3 mx-2" closable type="error" variant="tonal" @click:close="error = ''">
-              <div class="d-flex align-center">
-                <v-icon class="mr-2">mdi-alert-circle</v-icon>
-                {{ error }}
-              </div>
-            </v-alert>
+  <FeaturePage
+    title="考试看板"
+    description="管理考试安排，也可以将配置用于 ExamSchedule 或 EA2 播放器。"
+    icon="mdi-calendar-check"
+    @back="go('board')"
+  >
+    <template #actions>
+      <v-btn color="primary" prepend-icon="mdi-plus" variant="flat" @click="createNewConfig">新建配置</v-btn>
+      <v-btn prepend-icon="mdi-import" variant="outlined" @click="showImportDialog">导入配置</v-btn>
+      <v-btn :loading="loading" prepend-icon="mdi-refresh" variant="text" @click="loadConfigs">刷新</v-btn>
+    </template>
 
-            <v-alert v-if="success" border="start" class="mb-4 mt-3 mx-2" closable type="success" variant="tonal" @click:close="success = ''">
-              <div class="d-flex align-center">
-                <v-icon class="mr-2">mdi-check-circle</v-icon>
-                {{ success }}
-              </div>
-            </v-alert>
+    <v-alert v-if="error" closable density="comfortable" type="error" variant="tonal" @click:close="error = ''">{{ error }}</v-alert>
+    <v-alert v-if="success" closable density="comfortable" type="success" variant="tonal" @click:close="success = ''">{{ success }}</v-alert>
 
-            <div class="d-flex justify-space-between align-center mb-4">
-              <div class="d-flex align-center flex-wrap" style="gap: 8px">
-                <v-btn color="primary" prepend-icon="mdi-plus" @click="createNewConfig">新建配置</v-btn>
-                <v-btn color="success" prepend-icon="mdi-import" variant="outlined" @click="showImportDialog">导入配置</v-btn>
-                <v-btn :loading="loading" color="info" prepend-icon="mdi-refresh" variant="outlined" @click="loadConfigs">刷新</v-btn>
-                <v-btn color="grey" prepend-icon="mdi-arrow-left" variant="text" @click="go('board')">返回看板</v-btn>
-              </div>
-              <v-chip v-if="configs.length > 0" color="primary" prepend-icon="mdi-format-list-numbered">
-                {{ configs.length }} 个配置
-              </v-chip>
-            </div>
-
-            <v-card v-if="loading" class="my-4" variant="outlined">
-              <v-card-text>
-                <list-skeleton :rows="3" two-line />
-              </v-card-text>
-            </v-card>
-
-            <v-card v-if="!loading && configs.length > 0" class="my-4" elevation="1">
-              <v-card-title class="d-flex align-center pa-4">
-                <v-icon class="mr-2">mdi-format-list-bulleted</v-icon>
-                <span class="font-weight-bold">配置列表</span>
-              </v-card-title>
-              <v-list>
-                <v-list-item
-                  v-for="config in configs"
-                  :key="config.id"
-                  style="cursor: pointer"
-                  @click="showEditDialog(config)"
-                >
-                  <template #prepend>
-                    <v-avatar class="mr-2" color="primary">
-                      <v-icon color="white">mdi-calendar-text</v-icon>
-                    </v-avatar>
-                  </template>
-
-                  <v-list-item-title class="font-weight-medium">
-                    {{ config.examName || '配置 ' + config.id }}
-                  </v-list-item-title>
-                  <v-list-item-subtitle class="text-caption mt-1">
-                    <div class="d-flex align-center">
-                      <v-icon class="mr-1" size="small">mdi-information-outline</v-icon>
-                      {{ config.message || '无描述' }}
-                    </div>
-                    <div class="d-flex align-center mt-1">
-                      <v-icon class="mr-1" size="small">mdi-book-multiple</v-icon>
-                      {{ config.examInfos.length }} 堂考试
-                    </div>
-                  </v-list-item-subtitle>
-
-                  <template #append>
-                    <div class="d-flex align-center">
-                      <v-btn class="mr-1" color="primary" icon="mdi-pencil" size="small" variant="text" @click.stop="showEditDialog(config)" />
-                      <v-btn class="mr-1" color="info" icon="mdi-eye" size="small" variant="text" @click.stop="showEditDialog(config)" />
-                    </div>
-                  </template>
-                </v-list-item>
-              </v-list>
-            </v-card>
-
-            <v-card v-if="!loading && configs.length === 0" class="my-4" elevation="1">
-              <v-card-text class="text-center py-8">
-                <v-icon class="mb-4" color="grey-lighten-1" size="64">mdi-calendar-blank</v-icon>
-                <h3 class="text-h6 mb-2 text-grey-darken-1">暂无配置</h3>
-                <p class="text-body-2 text-grey-darken-1 mb-4">点击「新建配置」按钮创建您的第一个考试配置</p>
-                <v-btn color="primary" prepend-icon="mdi-plus" @click="createNewConfig">新建配置</v-btn>
-              </v-card-text>
-            </v-card>
-          </v-card-text>
-        </v-card>
-      </v-col>
-    </v-row>
+    <section class="exam-panel" aria-labelledby="exam-config-title" :aria-busy="loading">
+      <header class="exam-section-heading">
+        <h2 id="exam-config-title">考试配置</h2>
+        <span v-if="!loading">{{ configs.length }} 个配置</span>
+      </header>
+      <list-skeleton v-if="loading" :rows="3" two-line />
+      <ul v-else-if="configs.length" class="exam-list">
+        <li v-for="config in configs" :key="config.id">
+          <span class="exam-row-icon" aria-hidden="true"><v-icon icon="mdi-calendar-text" size="21" /></span>
+          <div class="exam-details">
+            <h3>{{ config.examName || '配置 ' + config.id }}</h3>
+            <p v-if="config.message">{{ config.message }}</p>
+            <span>{{ config.examInfos.length }} 堂考试<span v-if="config.room"> · {{ config.room }}</span></span>
+          </div>
+          <v-btn
+            class="exam-open"
+            :aria-label="'查看或编辑' + (config.examName || '配置 ' + config.id)"
+            append-icon="mdi-chevron-right"
+            variant="text"
+            @click="showEditDialog(config)"
+          >
+            查看 / 编辑
+          </v-btn>
+        </li>
+      </ul>
+      <div v-else-if="!error" class="exam-empty">
+        <v-icon aria-hidden="true" icon="mdi-calendar-blank" size="32" />
+        <h3>还没有考试配置</h3>
+        <p>新建一份配置，或导入已有的 JSON 配置。</p>
+      </div>
+      <div v-else class="exam-empty">
+        <h3>暂时无法加载考试配置</h3>
+        <v-btn prepend-icon="mdi-refresh" variant="text" @click="loadConfigs">重新加载</v-btn>
+      </div>
+    </section>
 
     <v-dialog v-model="editDialog" max-width="1200" persistent>
       <v-card>
         <v-card-title class="d-flex align-center py-3 px-4">
           <v-icon class="mr-2">mdi-pencil</v-icon>
-          编辑考试配置
+          <span>{{ editingId ? '考试配置详情' : '新建考试配置' }}</span>
           <v-spacer />
-          <v-btn icon="mdi-close" variant="text" @click="closeEditDialog" />
+          <v-btn aria-label="关闭考试配置" icon="mdi-close" variant="text" @click="closeEditDialog" />
         </v-card-title>
-        <v-card-text class="pa-4" style="max-height: 70vh; overflow-y: auto">
+        <v-card-text class="exam-dialog-body">
           <exam-config-editor
             ref="editorRef"
             v-model="editingDraft"
@@ -128,7 +82,7 @@
           <v-icon class="mr-2">mdi-import</v-icon>
           导入考试配置
           <v-spacer />
-          <v-btn icon="mdi-close" variant="text" @click="closeImportDialog" />
+          <v-btn aria-label="关闭导入窗口" icon="mdi-close" variant="text" @click="closeImportDialog" />
         </v-card-title>
         <v-card-text class="pa-4">
           <v-alert v-if="importError" border="start" class="mb-4" closable type="error" variant="tonal" @click:close="importError = ''">
@@ -139,7 +93,7 @@
             label="请输入 JSON 配置"
             :placeholder="importPlaceholder"
             prepend-inner-icon="mdi-code-json"
-            rows="14"
+            rows="9"
             variant="outlined"
           />
           <v-alert border="start" class="mt-2" density="compact" type="info" variant="tonal">
@@ -150,7 +104,7 @@
         <v-card-actions class="pa-4">
           <v-btn color="grey" prepend-icon="mdi-close" variant="outlined" @click="closeImportDialog">取消</v-btn>
           <v-spacer />
-          <v-btn :loading="importing" color="primary" prepend-icon="mdi-check" variant="outlined" @click="doImport">开始导入</v-btn>
+          <v-btn :loading="importing" color="primary" prepend-icon="mdi-check" variant="flat" @click="doImport">开始导入</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -166,7 +120,7 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
-  </v-container>
+  </FeaturePage>
 </template>
 
 <script setup lang="ts">
@@ -180,6 +134,7 @@ function go(page: PageName): void {
 }
 import ExamConfigEditor, { type ExamConfigDraft } from '@/components/ExamConfigEditor.vue'
 import ListSkeleton from '@/components/skeleton/ListSkeleton.vue'
+import FeaturePage from '@/components/FeaturePage.vue'
 
 interface ExamConfig {
   id: string
@@ -399,3 +354,24 @@ async function doImport(): Promise<void> {
 
 onMounted(loadConfigs)
 </script>
+
+<style scoped>
+.exam-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
+.exam-section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
+.exam-section-heading h2 { font-size: 1.1rem; }
+.exam-section-heading span, .exam-details span, .exam-empty p { color: var(--text-2); font-size: 0.85rem; }
+.exam-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.exam-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-card-sub); }
+.exam-row-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-xs); background: var(--brand-soft); color: var(--text-2); }
+.exam-details { min-width: 0; overflow-wrap: anywhere; }
+.exam-details h3, .exam-empty h3 { font-size: 1rem; }
+.exam-details p { margin: 2px 0; color: var(--text-2); font-size: 0.87rem; }
+.exam-open { min-height: 44px; }
+.exam-empty { display: grid; justify-items: center; gap: 7px; padding: 26px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); text-align: center; }
+.exam-empty .v-icon { color: var(--text-2); }
+.exam-dialog-body { max-height: 70vh; overflow-y: auto; padding: clamp(12px, 4vw, 22px) !important; }
+@media (max-width: 480px) {
+  .exam-list li { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .exam-open { grid-column: 2; justify-self: start; margin-inline-start: -8px; }
+}
+</style>

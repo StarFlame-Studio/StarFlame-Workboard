@@ -1,0 +1,246 @@
+/* Shared layout for authenticated admin pages. Keep Vuetify's table scroll local. */
+.admin-shell {
+  --admin-gutter: clamp(16px, 3vw, 40px);
+  --admin-accent-text: #a63c16;
+  background: var(--bg-page) !important;
+}
+
+.admin-shell.v-theme--dark,
+.admin-shell.v-theme--warmDark {
+  --admin-accent-text: #ffad78;
+}
+
+.admin-page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  margin-bottom: clamp(18px, 3vw, 28px);
+}
+
+.admin-page-header__copy {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.admin-page-header__title {
+  color: var(--text-1);
+  font-size: clamp(24px, 2vw + 12px, 36px);
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.admin-page-header__description {
+  max-width: 48em;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.admin-page-header__meta,
+.admin-page-header__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-page-header__meta {
+  margin-top: 10px;
+}
+
+.admin-page-header__context {
+  margin-bottom: 8px;
+}
+
+.admin-page-header__context > .v-btn {
+  margin-inline-start: -8px;
+}
+
+.admin-panel.v-card {
+  min-width: 0;
+  border-radius: var(--r-md) !important;
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.admin-panel__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.admin-panel__summary {
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-panel__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 380px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-panel__search > .v-input {
+  min-width: 0;
+}
+
+.admin-data-table .v-table__wrapper {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+.admin-data-table .v-data-table-footer {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.admin-data-table .cell-title,
+.admin-data-table .cell-sub {
+  overflow-wrap: anywhere;
+}
+
+.overview-date {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg-card);
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-date time {
+  margin-inline-start: 4px;
+  color: var(--text-1);
+  font-weight: 650;
+}
+
+.overview-section + .overview-section {
+  margin-top: clamp(20px, 3vw, 32px);
+}
+
+.overview-section__title {
+  margin-bottom: 10px;
+  color: var(--text-1);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
+  gap: 12px;
+}
+
+.overview-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 112px;
+  padding: 16px;
+}
+
+.overview-stat dl {
+  min-width: 0;
+}
+
+.overview-stat dt {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.overview-stat dd {
+  margin-top: 3px;
+  color: var(--text-1);
+  font-size: clamp(24px, 2vw + 10px, 34px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.overview-shortcuts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 72px;
+  padding: 14px 16px;
+}
+
+@media (max-width: 600px) {
+  .overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .overview-stat {
+    min-height: 90px;
+    padding: 12px;
+  }
+
+  .overview-shortcuts > :is(.v-btn, .sf-skel) {
+    flex: 1 1 114px;
+  }
+}
+
+@media (max-width: 360px) {
+  .overview-stat {
+    gap: 5px;
+  }
+
+  .overview-stat .v-avatar {
+    --v-avatar-height: 30px;
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.admin-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  padding-block: 4px;
+}
+
+@media (max-width: 600px) {
+  .admin-page-header__copy {
+    flex-basis: 100%;
+  }
+
+  .admin-page-header__actions {
+    flex: 1 1 100%;
+  }
+
+  .admin-page-header__actions > .v-btn {
+    flex: 1 1 auto;
+  }
+
+  .admin-panel__search {
+    flex-basis: 100%;
+  }
+
+  .admin-data-table .v-data-table-footer {
+    justify-content: center;
+  }
+
+  .admin-data-table .v-data-table-footer__pagination .v-btn {
+    min-width: 32px;
+    min-height: 36px;
+  }
+}

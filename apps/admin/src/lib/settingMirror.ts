@@ -96,6 +96,7 @@ export const SETTING_GROUPS: MirrorGroup[] = [
     fields: [
       bool('notification.enabled', '启用通知提示音', true, '收到新通知时播放提示音'),
       num('notification.volume', '提示音音量', 70, 0, 100, 10, '单位：%'),
+      num('notification.speakVolume', '朗读音量', 80, 0, 100, 10, '单位：%'),
       select('notification.singleSound', '单次通知铃声', 'star', TONE_OPTIONS, '普通通知播放一次'),
       select('notification.urgentSound', '紧急通知铃声', 'alert', TONE_OPTIONS, '紧急通知循环播放'),
     ],

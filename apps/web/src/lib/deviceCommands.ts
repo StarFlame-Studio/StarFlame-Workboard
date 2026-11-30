@@ -7,14 +7,16 @@
  * 执行结果通过 POST /device/command-ack 回执，服务端据此把「卸载待送达」标记摘掉。
  */
 import { postData } from './api'
+import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
 import { onDeviceCommand, type DeviceCommand } from './realtime'
 import { isDesktop, uninstallApp } from './platform'
 
-let started = false
+let unsubscribe: (() => void) | null = null
 let running = false
 
 /** 上报回执：尽力而为，失败不影响设备本身的动作 */
 function reportAck(command: DeviceCommand, status: 'done' | 'unsupported' | 'failed', message?: string): void {
+  if (isManualLocalPreferred()) return
   void postData('/device/command-ack', {
     id: typeof command.id === 'string' ? command.id : undefined,
     type: command.type,
@@ -27,7 +29,7 @@ function reportAck(command: DeviceCommand, status: 'done' | 'unsupported' | 'fai
 
 /** 执行远程卸载：桌面端直接调用主进程的卸载程序，不需要任何人工确认 */
 async function handleUninstall(command: DeviceCommand): Promise<void> {
-  if (running) return
+  if (running || isManualLocalPreferred()) return
   running = true
   try {
     if (!isDesktop) {
@@ -50,7 +52,7 @@ async function handleUninstall(command: DeviceCommand): Promise<void> {
 }
 
 function handleCommand(command: DeviceCommand): void {
-  if (!command || typeof command.type !== 'string') return
+  if (isManualLocalPreferred() || !command || typeof command.type !== 'string') return
   if (command.type === 'uninstall') {
     void handleUninstall(command)
   }
@@ -58,7 +60,12 @@ function handleCommand(command: DeviceCommand): void {
 
 /** 注册指令监听（幂等） */
 export function startDeviceCommands(): void {
-  if (started) return
-  started = true
-  onDeviceCommand(handleCommand)
+  if (unsubscribe || isManualLocalPreferred()) return
+  unsubscribe = onDeviceCommand(handleCommand)
 }
+
+onDataModePreferenceChange((mode) => {
+  if (mode !== 'local') return
+  unsubscribe?.()
+  unsubscribe = null
+})

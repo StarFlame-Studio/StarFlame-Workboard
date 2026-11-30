@@ -57,6 +57,23 @@ export async function toggleFullscreen(): Promise<boolean> {
   return true
 }
 
+export async function windowState(): Promise<{ fullscreen: boolean }> {
+  return { fullscreen: Boolean(typeof document !== 'undefined' && document.fullscreenElement) }
+}
+
+export async function setFullscreen(on: boolean): Promise<boolean> {
+  try {
+    if (on) {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen()
+    } else if (document.fullscreenElement) {
+      await document.exitFullscreen()
+    }
+    return Boolean(document.fullscreenElement)
+  } catch {
+    return false
+  }
+}
+
 export async function checkForUpdates(): Promise<SfUpdateStatus | null> {
   return null
 }

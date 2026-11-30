@@ -165,6 +165,20 @@ export function broadcastChange(payload: BoardEventPayload): void {
 }
 
 /**
+ * 广播给所有在线连接（不限班级）。全局作息安排变更时使用，
+ * 让全部设备立即刷新设置。/ 未初始化时静默返回。
+ */
+export function broadcastAllChange(payload: { scope: BoardEventPayload['scope']; action?: string; actor?: string }): void {
+  if (!io) return
+  io.emit('board.changed', {
+    scope: payload.scope,
+    action: payload.action ?? 'update',
+    actor: payload.actor ?? '',
+    at: Date.now(),
+  })
+}
+
+/**
  * 强制断开指定设备已建立的实时连接（吊销设备时调用，使其立即掉线）。
  * 返回被断开的连接数；io 未初始化时静默返回 0。
  */

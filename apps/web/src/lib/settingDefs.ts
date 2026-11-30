@@ -1,5 +1,6 @@
 import { TONE_PRESETS } from './soundPresets'
 import { LIQUID_DEFAULTS } from './liquidGlass'
+import { TTS_VOICE_OPTIONS, DEFAULT_SPEAK_VOICE } from './ttsVoices'
 
 export type SettingType = 'boolean' | 'number' | 'string' | 'select' | 'json'
 
@@ -34,7 +35,7 @@ export const SETTING_DEFS: SettingDef[] = [
   // 卡片主题是「这台设备看起来怎样」，属于本机设置：
   // 不同设备屏幕/显卡差异大，参数同步到云端只会互相覆盖，所以不加进班级设置。
   { key: 'theme.card', title: '卡片主题', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-palette-outline', type: 'select', default: 'glass',
-    options: [{ title: '默认', value: 'default' }, { title: '玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
+    options: [{ title: '默认', value: 'default' }, { title: '磨砂玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
 
   // ---- 液态玻璃 liquid.* ----
   // 选中「液态玻璃」后才会在设置页展开。所有参数都直接喂给 components/ui/GlassSurface.vue，
@@ -97,6 +98,13 @@ export const SETTING_DEFS: SettingDef[] = [
     options: TONE_PRESETS.map((t) => ({ title: t.title, value: t.id })) },
   { key: 'notification.urgentSound', title: '紧急通知铃声', desc: '紧急通知循环播放', icon: 'mdi-music-note-plus', type: 'select', default: 'alert',
     options: TONE_PRESETS.map((t) => ({ title: t.title, value: t.id })) },
+  { key: 'notification.displayModes', title: '桌面通知显示方式', desc: '本机设置，可多选；至少保留一种', icon: 'mdi-monitor-multiple', type: 'json', default: ['popup'], local: true },
+  { key: 'notification.popupPosition', title: '悬浮窗位置', desc: '本机设置；同时启用系统通知时不可选右下角', icon: 'mdi-dock-right', type: 'select', default: 'top-right', local: true,
+    options: [{ title: '左上', value: 'top-left' }, { title: '右上', value: 'top-right' }, { title: '左下', value: 'bottom-left' }, { title: '右下', value: 'bottom-right' }] },
+  bool('notification.speakEnabled', '启用通知朗读', true, 'mdi-account-voice', '老师勾选「朗读」的通知，一体机收到后会自动语音播报'),
+  { key: 'notification.speakVoice', title: '朗读音色', desc: '通知朗读使用的音色，默认晓晓（温暖女声）', icon: 'mdi-account-voice', type: 'select', default: DEFAULT_SPEAK_VOICE,
+    options: TTS_VOICE_OPTIONS.map((v) => ({ title: v.title + '（' + v.desc + '）', value: v.value })) },
+  num('notification.speakVolume', '朗读音量', 80, 0, 100, 10, 'mdi-volume-high', '单位：%，独立于提示音音量'),
 
   // ---- 随机点名 randomPicker.* ----
   bool('randomPicker.enabled', '是否启用随机点名功能', true, 'mdi-account-question', '关闭后不显示入口'),
@@ -116,6 +124,7 @@ export const SETTING_DEFS: SettingDef[] = [
   text('background.imageData', '本地背景图', '', 'mdi-image-outline', '本地上传的图片（data URL）'),
   num('background.blur', '模糊程度', 10, 0, 40, 1, 'mdi-blur', '单位：px'),
   num('background.opacity', '遮罩不透明度', 30, 0, 90, 5, 'mdi-circle-opacity', '单位：%'),
+  { key: 'background.gallery', title: '壁纸图库', desc: '从内置壁纸中单选/多选，可开启每天轮换', icon: 'mdi-image', type: 'json', default: { enabled: false, daily: true, ids: [] } },
 
   // ---- 作息（对象型，由专属卡片渲染）----
   { key: 'schedule.weekly', title: '每周作息', desc: '各天的上学、走读放学与住宿放学时间', icon: 'mdi-school', type: 'string', default: {

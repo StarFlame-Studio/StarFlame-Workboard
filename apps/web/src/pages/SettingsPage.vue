@@ -1,51 +1,69 @@
 <template>
   <div class="settings-root">
-    <v-app-bar elevation="1">
+    <v-app-bar class="settings-bar" elevation="0">
       <template #prepend>
         <v-btn aria-label="返回看板" icon="mdi-arrow-left" title="返回看板" variant="text" @click="go('board')" />
-        <v-btn aria-label="打开设置导航" class="d-md-none" icon="mdi-menu" title="设置导航" variant="text" @click="drawer = !drawer" />
       </template>
-      <v-app-bar-title class="text-h6">设置</v-app-bar-title>
-      <v-spacer />
-      <v-chip v-if="!isMobile" class="mr-2" :color="syncColor" size="small" variant="tonal">
-        <v-icon start size="small">{{ syncIcon }}</v-icon>
-        {{ syncText }}
-      </v-chip>
-      <v-btn v-if="!isMobile" :loading="saving" class="mr-2" prepend-icon="mdi-cloud-upload" variant="tonal" @click="saveAll">{{ settingsCloudSyncEnabled ? '立即同步' : '保存设置' }}</v-btn>
-      <v-btn v-else :loading="saving" :aria-label="settingsCloudSyncEnabled ? '立即同步' : '保存设置'" class="mr-1" icon="mdi-cloud-upload" :title="settingsCloudSyncEnabled ? '立即同步' : '保存设置'" variant="tonal" @click="saveAll" />
+      <v-app-bar-title class="settings-bar-title">设置</v-app-bar-title>
+      <template #append>
+        <v-chip v-if="!compactNav" class="mr-3" :color="syncColor" size="small" variant="tonal" role="status">
+          <v-icon start size="small">{{ syncIcon }}</v-icon>{{ syncText }}
+        </v-chip>
+        <v-btn v-if="!compactNav" :loading="saving" class="mr-2" color="primary" prepend-icon="mdi-cloud-upload" variant="tonal" @click="saveAll">{{ settingsCloudSyncEnabled ? '立即同步' : '保存设置' }}</v-btn>
+        <v-btn v-else :loading="saving" :aria-label="settingsCloudSyncEnabled ? '立即同步' : '保存设置'" class="mr-1" icon="mdi-cloud-upload" :title="settingsCloudSyncEnabled ? '立即同步' : '保存设置'" variant="tonal" @click="saveAll" />
+      </template>
     </v-app-bar>
 
-    <v-navigation-drawer v-model="drawer" :permanent="!isMobile" :temporary="isMobile">
-      <v-list nav>
-        <v-list-item
-          v-for="tab in tabs"
-          :key="tab.value"
-          :active="activeTab === tab.value"
-          :color="activeTab === tab.value ? 'primary' : undefined"
-          :prepend-icon="tab.icon"
-          class="rounded-e-xl"
-          @click="activeTab = tab.value"
-        >
-          <v-list-item-title>{{ tab.title }}</v-list-item-title>
-        </v-list-item>
-      </v-list>
+    <v-navigation-drawer v-model="drawer" class="settings-drawer" :permanent="!compactNav" :temporary="compactNav" :width="248">
+      <template #prepend>
+        <div class="settings-search">
+          <v-text-field v-model="tabQuery" aria-label="搜索设置分类" density="compact" hide-details placeholder="搜索设置分类" prepend-inner-icon="mdi-magnify" variant="outlined" />
+        </div>
+      </template>
+      <nav aria-label="设置分类">
+        <v-list v-for="section in visibleGroups" :key="section.label" class="settings-nav" nav density="compact">
+          <v-list-subheader>{{ section.label }}</v-list-subheader>
+          <v-list-item
+            v-for="tab in section.items"
+            :key="tab.value"
+            :active="activeTab === tab.value"
+            :aria-current="activeTab === tab.value ? 'page' : undefined"
+            color="primary"
+            :prepend-icon="tab.icon"
+            :title="tab.title"
+            @click="selectTab(tab.value)"
+          />
+        </v-list>
+        <p v-if="visibleGroups.length === 0" class="settings-no-results" role="status">找不到匹配的分类，试试「壁纸」或「科目」。</p>
+      </nav>
       <template #append>
-        <v-divider />
-        <div class="pa-3 text-caption text-medium-emphasis">
-          {{ session.classInfo?.name || '-' }} · {{ session.device?.name || '-' }}
+        <div v-if="session.classInfo?.name || session.device?.name" class="settings-device">
+          <strong>{{ session.classInfo?.name || '本机' }}</strong>
+          <span v-if="session.device?.name">{{ session.device.name }}</span>
         </div>
       </template>
     </v-navigation-drawer>
 
     <v-main>
-      <v-container class="py-4" max-width="900">
+      <v-container class="settings-content" max-width="1024">
+        <div ref="content">
+          <header class="settings-heading">
+            <span class="settings-heading-icon" aria-hidden="true"><v-icon :icon="currentTab.icon" /></span>
+            <div class="settings-heading-text">
+              <h1>{{ currentTab.title }}</h1>
+              <p>{{ currentTab.hint }}</p>
+            </div>
+            <v-btn v-if="compactNav" aria-label="打开设置导航" aria-haspopup="true" :aria-expanded="drawer" class="settings-category" prepend-icon="mdi-menu" variant="tonal" @click="drawer = true">分类</v-btn>
+          </header>
+          <p v-if="compactNav" class="settings-scope" role="status"><v-icon :icon="syncIcon" size="small" />{{ syncText }}</p>
+        </div>
         <template v-if="settingsLoading">
           <form-skeleton :rows-per-section="3" :sections="3" />
         </template>
         <template v-else>
         <!-- 首页 -->
         <template v-if="activeTab === 'index'">
-          <settings-card icon="mdi-home" subtitle="设置" title="星焰作业板">
+          <settings-card icon="mdi-content-save" title="设置操作">
             <div class="d-flex flex-wrap" style="gap: 8px">
               <v-btn :loading="saving" color="primary" prepend-icon="mdi-content-save" variant="elevated" @click="saveAll">保存全部设置</v-btn>
               <v-btn prepend-icon="mdi-refresh" variant="tonal" @click="loadAll">重新加载</v-btn>
@@ -163,13 +181,9 @@
           <v-alert v-if="timeSyncHintText" :type="timeSyncHintType" variant="tonal" density="comfortable" class="mt-4" :text="timeSyncHintText" />
         </template>
 
-        <!-- 作息时间 -->
-        <template v-else-if="activeTab === 'schedule'">
-          <schedule-settings-card :model="settings" @save="saveAll" @update="onSettingUpdate" />
-        </template>
-
-        <!-- 通知铃声 -->
+        <!-- 通知铃声与桌面通知 -->
         <template v-else-if="activeTab === 'notification'">
+          <desktop-notice-card v-if="isDesktop" :model="settings" @save="saveAll" @update="onSettingUpdate" />
           <notification-sound-card :model="settings" @save="saveAll" @update="onSettingUpdate" />
         </template>
 
@@ -216,6 +230,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useDisplay } from 'vuetify'
 import { getData, patchData, postData } from '@/lib/api'
 import { navigate, type PageName } from '@/lib/nav'
 import { markSettingsDirty } from '@/lib/settingsDirty'
@@ -244,7 +259,7 @@ import SettingsLinkGenerator from '@/components/settings/SettingsLinkGenerator.v
 import BackgroundSettingsCard from '@/components/settings/BackgroundSettingsCard.vue'
 import CardThemeCard from '@/components/settings/CardThemeCard.vue'
 import NotificationSoundCard from '@/components/settings/NotificationSoundCard.vue'
-import ScheduleSettingsCard from '@/components/settings/ScheduleSettingsCard.vue'
+import DesktopNoticeCard from '@/components/settings/DesktopNoticeCard.vue'
 import HitokotoSettingsCard from '@/components/settings/HitokotoSettingsCard.vue'
 import FormSkeleton from '@/components/skeleton/FormSkeleton.vue'
 import { syncUpdateSchedule } from '@/lib/updateScheduleSync'
@@ -288,8 +303,11 @@ async function go(page: PageName): Promise<void> {
   navigate(page)
 }
 
-const isMobile = computed(() => isMobileUi.value)
-const drawer = ref(true)
+const { mdAndUp } = useDisplay()
+const compactNav = computed(() => isMobileUi.value || !mdAndUp.value)
+const drawer = ref(!compactNav.value)
+const content = ref<HTMLElement | null>(null)
+watch(compactNav, (narrow) => { drawer.value = !narrow })
 const activeTab = ref('index')
 
 const dirty = ref(false)
@@ -300,23 +318,47 @@ const themeMode = ref('dark')
 const studentCount = ref(0)
 const snack = reactive({ show: false, text: '', color: 'success' })
 
-const tabs = [
-  { title: '首页', icon: 'mdi-home', value: 'index' },
-  { title: '服务器', icon: 'mdi-server', value: 'server' },
-  { title: '科目', icon: 'mdi-book-edit', value: 'subject' },
-  { title: '花名册', icon: 'mdi-account-group', value: 'student' },
-  { title: '预配链接', icon: 'mdi-share', value: 'share' },
-  { title: '编辑', icon: 'mdi-pencil', value: 'edit' },
-  { title: '显示', icon: 'mdi-eye', value: 'display' },
-  { title: '时间同步', icon: 'mdi-timer-sync-outline', value: 'timeSync' },
-  { title: '作息时间', icon: 'mdi-school', value: 'schedule' },
-  { title: '通知铃声', icon: 'mdi-bell-ring', value: 'notification' },
-  { title: '一言', icon: 'mdi-comment-quote', value: 'hitokoto' },
-  { title: '随机点名', icon: 'mdi-dice-multiple', value: 'randomPicker' },
-  { title: '主题', icon: 'mdi-image', value: 'theme' },
-  { title: '备份迁移', icon: 'mdi-cloud-sync-outline', value: 'transfer' },
-  { title: '关于', icon: 'mdi-information', value: 'about' },
+const tabGroups = [
+  { label: '常用', items: [
+    { title: '设置首页', icon: 'mdi-home', value: 'index', hint: '保存、教程与设备绑定' },
+    { title: '主题', icon: 'mdi-image', value: 'theme', hint: '卡片主题、磨砂玻璃与壁纸' },
+    { title: '显示', icon: 'mdi-eye', value: 'display', hint: '深浅模式与看板显示项目' },
+    { title: '编辑', icon: 'mdi-pencil', value: 'edit', hint: '作业保存与编辑行为' },
+  ] },
+  { label: '班级与看板', items: [
+    { title: '科目', icon: 'mdi-book-edit', value: 'subject', hint: '科目管理与作业模板' },
+    { title: '花名册', icon: 'mdi-account-group', value: 'student', hint: '学生和教师名单' },
+    { title: '随机点名', icon: 'mdi-dice-multiple', value: 'randomPicker', hint: '抽取方式、人数与排除规则' },
+    { title: '通知铃声', icon: 'mdi-bell-ring', value: 'notification', hint: '通知与紧急通知的声音' },
+    { title: '一言', icon: 'mdi-comment-quote', value: 'hitokoto', hint: '一言来源与刷新频率' },
+  ] },
+  { label: '数据与设备', items: [
+    { title: '服务器', icon: 'mdi-server', value: 'server', hint: '数据来源与本地数据' },
+    { title: '时间同步', icon: 'mdi-timer-sync-outline', value: 'timeSync', hint: '校时来源与同步频率' },
+    { title: '预配链接', icon: 'mdi-share', value: 'share', hint: '生成可复用的配置链接' },
+    { title: '备份迁移', icon: 'mdi-cloud-sync-outline', value: 'transfer', hint: '导入导出与备份' },
+    { title: '关于', icon: 'mdi-information', value: 'about', hint: '版本、授权与服务状态' },
+  ] },
 ]
+const tabs = tabGroups.flatMap((section) => section.items)
+const currentTab = computed(() => tabs.find((tab) => tab.value === activeTab.value) ?? tabs[0]!)
+const tabQuery = ref('')
+const visibleGroups = computed(() => {
+  const query = tabQuery.value.trim().toLowerCase()
+  return tabGroups.map((section) => ({
+    ...section,
+    items: section.items.filter((tab) => (tab.title + ' ' + tab.hint + ' ' + section.label).toLowerCase().includes(query)),
+  })).filter((section) => section.items.length > 0)
+})
+
+function selectTab(value: string): void {
+  activeTab.value = value
+  if (compactNav.value) drawer.value = false
+}
+
+watch(activeTab, () => {
+  content.value?.closest('.v-main')?.scrollTo(0, 0)
+}, { flush: 'post' })
 
 // 支持从首页「导入导出」等入口带 ?tab= 直接定位（必须放在 tabs 之后，避免 TDZ）
 const wantedTab = new URLSearchParams(window.location.search).get('tab')
@@ -574,11 +616,6 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushOnLeave()
   })
-  drawer.value = !isMobile.value
-  // 设备模式变化（含一体机 / 强制桌面）时自动收起或展开左侧设置导航
-  watch(isMobile, (narrow) => {
-    drawer.value = !narrow
-  })
   // 本地模式（未登录）没有 /device/me 可读，直接跳过，避免 401
   if (!session.classInfo && session.token) {
     try {
@@ -614,6 +651,32 @@ onMounted(async () => {
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+.settings-bar { border-bottom: 1px solid var(--border); }
+.settings-bar-title { color: var(--text-1); font-weight: 700; }
+.settings-drawer { background: var(--bg-card); }
+.settings-search { padding: 18px 14px 8px; }
+.settings-nav { padding: 4px 10px; }
+.settings-nav :deep(.v-list-subheader) { color: var(--text-2); font-weight: 700; font-size: .76rem; }
+.settings-nav :deep(.v-list-item) { min-height: 44px; border-radius: var(--r-xs); }
+.settings-nav :deep(.v-list-item__prepend > .v-icon) { margin-inline-end: 14px; }
+.settings-no-results { padding: 12px 18px; color: var(--text-2); font-size: .875rem; line-height: 1.55; }
+.settings-device { display: grid; gap: 3px; margin: 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-xs); color: var(--text-2); font-size: .8rem; overflow-wrap: anywhere; }
+.settings-content { padding: clamp(14px, 3vw, 36px); }
+.settings-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border-strong); }
+.settings-heading-icon { flex: 0 0 auto; display: grid; place-items: center; width: 50px; height: 50px; border-radius: var(--r-sm); color: var(--sf-accent-primary, var(--brand-1)); background: var(--brand-soft); }
+.settings-heading-text { min-width: 0; flex: 1; }
+.settings-heading h1 { margin: 0; color: var(--text-1); font-size: clamp(1.4rem, 2.6vw, 2rem); line-height: 1.2; font-weight: 750; }
+.settings-heading p, .settings-scope { color: var(--text-2); font-size: .86rem; line-height: 1.5; margin: 4px 0 0; }
+.settings-scope { margin: -7px 0 15px; display: flex; align-items: center; gap: 6px; }
+.settings-category { min-height: 44px; }
+.settings-content :deep(.v-card-actions) { flex-wrap: wrap; gap: 6px; }
+.settings-content :deep(.v-card-actions > .v-btn) { margin-inline-start: 0 !important; }
+@media (max-width: 450px) {
+  .settings-heading { gap: 10px; }
+  .settings-heading-icon { width: 39px; height: 39px; }
+  .settings-category { padding-inline: 10px; }
 }
 
 /* 滚动到底时给左下角常驻版本号留位置，避免最后一行被徽标压住 */

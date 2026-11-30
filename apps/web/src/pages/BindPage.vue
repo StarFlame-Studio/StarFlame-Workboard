@@ -1,75 +1,67 @@
 <template>
-  <div class="bind-wrap d-flex align-center justify-center">
-    <v-card class="bind-card pa-2" max-width="520" width="100%" variant="flat">
-      <v-card-item class="text-center pt-6">
-        <img alt="星焰作业板" class="brand-logo mx-auto mb-4" :src="logoUrl" />
-        <v-card-title class="text-h4 font-weight-bold">星焰作业板</v-card-title>
-        <v-card-subtitle class="mt-1">把今天交给大屏</v-card-subtitle>
-      </v-card-item>
+  <main class="bind-wrap">
+    <div class="bind-layout">
+      <v-btn class="bind-back" prepend-icon="mdi-arrow-left" variant="text" @click="goWelcome">返回欢迎页</v-btn>
+      <section class="bind-card" aria-labelledby="bind-title">
+        <header class="bind-header">
+          <div class="bind-brand"><img alt="" class="brand-logo" :src="logoUrl" /> 星焰作业板</div>
+          <h1 id="bind-title">登录班级</h1>
+          <p>输入老师提供的班级码，将这台设备连接到作业看板。</p>
+        </header>
 
-      <v-card-text class="px-6 pb-2">
-        <v-form @submit.prevent="submit">
+        <v-form class="bind-form" @submit.prevent="submit">
           <v-text-field
             v-model="classCode"
             autocomplete="off"
-            class="mb-2"
+            autocapitalize="off"
+            density="comfortable"
             hint="由班主任或管理员提供"
             label="班级码"
             persistent-hint
             placeholder="例如 xingyan-2026"
             prepend-inner-icon="mdi-key-variant"
             :rules="[codeRule(classCode, '班级码')]"
+            :spellcheck="false"
+            variant="outlined"
           />
           <v-text-field
             v-model="accessCode"
             autocomplete="off"
-            class="mb-2 mt-4"
-            hint="可留空：留空即以游客身份只读浏览"
-            label="授权码（可留空）"
+            autocapitalize="off"
+            density="comfortable"
+            hint="由班主任或管理员提供；留空为游客只读"
+            label="授权码（可选）"
             persistent-hint
-            placeholder="留空为游客只读"
             prepend-inner-icon="mdi-key-chain-variant"
             :rules="[accessCodeRule(accessCode)]"
+            :spellcheck="false"
+            variant="outlined"
           />
           <v-text-field
             v-model="deviceName"
             autocomplete="off"
-            class="mb-2 mt-4"
             counter="64"
-            hint="可留空：自动用授权码的设备类型命名（一体机 / 老师 / 学生 / 家长；未填授权码则为「游客」）"
+            density="comfortable"
+            hint="留空会按设备类型自动命名"
             label="设备名称（可选）"
             maxlength="64"
             persistent-hint
             placeholder="例如 高二(18)班一体机"
             prepend-inner-icon="mdi-monitor"
+            variant="outlined"
           />
-          <v-chip v-if="!accessCode.trim()" class="mt-3" color="warning" prepend-icon="mdi-account-outline" size="small" variant="tonal">
-            游客登录：只能看，不能改
-          </v-chip>
-          <v-chip v-if="autoLoginLink" class="mt-3 ml-2" color="primary" prepend-icon="mdi-link-variant" size="small" variant="tonal">
-            预配链接：正在自动登录
-          </v-chip>
-          <v-alert v-if="error" class="mb-4" density="compact" type="error" variant="tonal">
-            {{ error }}
-          </v-alert>
-          <v-btn
-            block
-            color="primary"
-            :disabled="!canSubmit"
-            :loading="loading"
-            size="large"
-            type="submit"
-            variant="flat"
-          >
-            登录大屏
-          </v-btn>
-          <div class="text-center mt-3">
-            <v-btn size="small" variant="text" @click="goWelcome">返回欢迎页</v-btn>
+          <div v-if="!accessCode.trim() || autoLoginLink" class="bind-status" role="status">
+            <div v-if="autoLoginLink"><v-icon aria-hidden="true" icon="mdi-link-variant" size="18" /> 正在通过预配链接自动登录</div>
+            <div v-if="!accessCode.trim()"><v-icon aria-hidden="true" icon="mdi-account-outline" size="18" /> 游客只能查看作业，不能修改。</div>
           </div>
+          <v-alert v-if="error" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
+          <v-btn block color="primary" :disabled="!canSubmit" :loading="loading" size="large" type="submit" variant="flat">
+            登录并进入看板
+          </v-btn>
         </v-form>
-      </v-card-text>
-    </v-card>
-  </div>
+      </section>
+    </div>
+  </main>
 </template>
 
 <script setup lang="ts">
@@ -200,37 +192,55 @@ async function submit(): Promise<boolean> {
 </script>
 
 <style scoped>
-.brand-logo {
-  width: 66px;
-  height: 66px;
-  border-radius: 18px;
-  display: block;
-  box-shadow: 0 10px 24px rgba(244, 81, 30, 0.22);
-}
 .bind-wrap {
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background:
-    radial-gradient(1200px 600px at 15% 10%, rgba(255, 138, 31, 0.14), transparent 60%),
-    radial-gradient(900px 500px at 85% 90%, rgba(244, 81, 30, 0.1), transparent 55%),
-    var(--bg-page);
-  padding: 24px;
+  background: var(--bg-page-accent), var(--bg-page);
+  color: var(--text-1);
 }
+
+.bind-layout {
+  max-width: 540px;
+  margin-inline: auto;
+  padding: clamp(10px, 4vw, 32px) clamp(14px, 4vw, 24px) calc(66px + env(safe-area-inset-bottom));
+}
+
+.bind-back { min-height: 44px; margin-bottom: 8px; }
+
 .bind-card {
-  /* 内容比视口高时仍可完整滚到，不会被 flex 居中裁掉顶部 */
-  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-xl);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-lg);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
 }
-.brand-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: 20px;
+
+.bind-header,
+.bind-form { padding: clamp(16px, 5vw, 30px); }
+
+.bind-header {
+  border-bottom: 1px solid var(--border);
+  background: radial-gradient(ellipse at 100% 0%, var(--brand-soft), transparent 76%), var(--bg-card-sub);
+}
+
+.bind-brand { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; font-weight: 750; }
+.brand-logo { width: 36px; height: 36px; border-radius: var(--r-xs); }
+.bind-header h1 { margin: 12px 0 5px; font-size: clamp(1.65rem, 6vw, 2.1rem); line-height: 1.2; }
+.bind-header p { color: var(--text-2); font-size: 0.9rem; line-height: 1.55; }
+.bind-form { display: grid; gap: 13px; }
+
+.bind-status {
   display: grid;
-  place-items: center;
-  background: var(--grad-brand);
-  box-shadow: var(--shadow-warm);
+  gap: 5px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--bg-card-sub);
+  color: var(--text-2);
+  font-size: 0.84rem;
 }
+
+.bind-status > div { display: flex; align-items: center; gap: 7px; }
 </style>

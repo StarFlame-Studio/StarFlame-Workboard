@@ -56,7 +56,7 @@ export function mountAdminPage(page: Component, active: string, title: string): 
   installLogoutHandler()
   const app = createApp({
     name: 'AdminPageRoot',
-    render: () => h(AdminShell, { active }, { default: () => h(page) }),
+    render: () => h(AdminShell, { active, title }, { default: () => h(page) }),
   })
   app.use(createPinia())
   app.use(vuetify)

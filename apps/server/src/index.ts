@@ -6,6 +6,7 @@ import { pingDatabase } from './db/index.js'
 import { initSocket } from './realtime/socket.js'
 import { warmupTimeSync } from './lib/ntp.js'
 import { warmupHitokotoPool } from './services/hitokotoPool.js'
+import { startNoticeScheduler } from './services/noticeScheduler.js'
 
 const app = createApp()
 const server = http.createServer(app)
@@ -17,6 +18,9 @@ warmupTimeSync()
 
 // 启动即在后台补满一言缓存池，大屏首屏不必等一次补池
 warmupHitokotoPool()
+
+// 启动定时通知调度器：到点自动把定时通知发布到大屏
+const stopScheduler = startNoticeScheduler()
 
 server.listen(env.port, () => {
   logger.info('星焰作业板 API 已启动: http://127.0.0.1:' + env.port + '/api/health')
@@ -32,6 +36,7 @@ pingDatabase().then((ok) => {
 
 function shutdown(signal: string): void {
   logger.info('收到 ' + signal + '，正在关闭服务')
+  stopScheduler()
   server.close(() => process.exit(0))
   setTimeout(() => process.exit(1), 8000).unref()
 }

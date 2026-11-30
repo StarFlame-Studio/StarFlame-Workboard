@@ -24,7 +24,7 @@ html.ct-liquid .has-glass {
    注意必须排除「自己已经定位」的宿主：浮动工具栏是 position: absolute + bottom: 24px
    贴底居中的，如果这里再把它改成 relative，它就会掉回 0 高度的容器里、被顶出视口，
    看起来就是整条胶囊容器凭空消失了。 */
-html.ct-liquid .has-glass:not(.floating-toolbar) {
+html.ct-liquid .has-glass:not(.floating-toolbar):not(.board-corner-badge) {
   position: relative;
 }
 

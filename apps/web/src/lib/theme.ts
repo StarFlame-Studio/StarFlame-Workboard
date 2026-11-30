@@ -49,7 +49,6 @@ function withFallbackTransition(run: () => void): void {
 export function toggleTheme(origin?: { x: number; y: number }): ThemeMode {
   const next: ThemeMode = currentTheme() === 'dark' ? 'light' : 'dark'
   const apply = (): void => applyTheme(next)
-
   const doc = document as Document & {
     startViewTransition?: (cb: () => void) => { ready: Promise<void> }
   }

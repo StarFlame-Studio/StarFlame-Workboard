@@ -7,6 +7,8 @@
 @use './glass';
 // 液态玻璃同理，压在毛玻璃之后（两个主题互斥，只是留个明确的顺序）
 @use './liquid-glass';
+// 首页两角角标（版本号 / 备案号）跟随卡片主题，放在最后盖掉页面原有底色
+@use './board-corner-badges';
 
 html,
 body,

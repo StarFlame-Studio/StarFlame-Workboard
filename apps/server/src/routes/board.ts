@@ -10,6 +10,8 @@ import {
   homeworkBatchSchema,
   homeworkUpsertSchema,
   noticeCreateSchema,
+  noticeDisplayRuleError,
+  noticeReplyCreateSchema,
   noticeUpdateSchema,
   studentCreateSchema,
   studentImportSchema,
@@ -29,6 +31,7 @@ import {
   exams,
   homework,
   noticeReads,
+  noticeReplies,
   notices,
   studentLists,
   students,
@@ -40,6 +43,7 @@ import { badRequest, conflict, forbidden, notFound, ok, param } from '../lib/htt
 import { newAccessCode, newId } from '../lib/ids.js'
 import { writeAudit } from '../lib/audit.js'
 import { broadcastChange } from '../realtime/socket.js'
+import { getGlobalSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireUserOrDevice, requireWritable } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validate.js'
@@ -119,6 +123,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
       .where(
         and(
           eq(notices.classId, classId),
+          lte(notices.publishAt, new Date()),
           or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
         ),
       )
@@ -134,6 +139,31 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
     for (const row of noticeReadRows) {
       noticeReadCount.set(row.noticeId, (noticeReadCount.get(row.noticeId) ?? 0) + 1)
       if (req.device && row.deviceId === req.device.id) noticeMyRead.set(row.noticeId, row.readAt)
+    }
+
+    const noticeReplyRows = noticeIds.length
+      ? await db
+          .select()
+          .from(noticeReplies)
+          .where(inArray(noticeReplies.noticeId, noticeIds))
+          .orderBy(asc(noticeReplies.createdAt))
+      : []
+    const noticeReplyCount = new Map<string, number>()
+    const noticeMyReplies = new Map<string, { id: string; noticeId: string; deviceId: string | null; authorName: string | null; content: string; createdAt: string }[]>()
+    for (const row of noticeReplyRows) {
+      noticeReplyCount.set(row.noticeId, (noticeReplyCount.get(row.noticeId) ?? 0) + 1)
+      if (req.device && row.deviceId === req.device.id) {
+        const list = noticeMyReplies.get(row.noticeId) ?? []
+        list.push({
+          id: row.id,
+          noticeId: row.noticeId,
+          deviceId: row.deviceId,
+          authorName: row.authorName,
+          content: row.content,
+          createdAt: row.createdAt.toISOString(),
+        })
+        noticeMyReplies.set(row.noticeId, list)
+      }
     }
 
     const studentRows = await db
@@ -153,7 +183,18 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
       .from(attendanceRecords)
       .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
 
-    const settings = { ...DEFAULT_BOARD_SETTINGS, ...((classRow.settings as Record<string, unknown>) ?? {}) }
+    // 基础设置按设备同步（仅一体机写入）；作息安排为全局，先铺全局作息再叠加本设备设置。
+    let deviceSettings: Record<string, unknown> = {}
+    if (req.device) {
+      const deviceRows = await db
+        .select({ settings: devices.settings })
+        .from(devices)
+        .where(eq(devices.id, req.device.id))
+        .limit(1)
+      deviceSettings = withoutScheduleSettings(deviceRows[0]?.settings as Record<string, unknown> | null)
+    }
+    const globalSchedule = await getGlobalSchedule()
+    const settings = { ...DEFAULT_BOARD_SETTINGS, ...globalSchedule, ...deviceSettings }
 
     ok(res, {
       class: { id: classRow.id, name: classRow.name, grade: classRow.grade, school: classRow.school },
@@ -202,8 +243,12 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
         publishAt: n.publishAt,
         expireAt: n.expireAt,
         popup: n.popup,
+        fullscreen: n.fullscreen,
+        speak: n.speak,
         readAt: noticeMyRead.get(n.id)?.toISOString() ?? null,
         readCount: noticeReadCount.get(n.id) ?? 0,
+        replyCount: noticeReplyCount.get(n.id) ?? 0,
+        myReplies: noticeMyReplies.get(n.id) ?? [],
       })),
       students: studentRows.map((s) => ({
         id: s.id,
@@ -939,7 +984,11 @@ router.get('/notices', readLimiter, async (req, res, next) => {
       .where(
         includeExpired
           ? eq(notices.classId, classId)
-          : and(eq(notices.classId, classId), or(isNull(notices.expireAt), gte(notices.expireAt, new Date()))),
+          : and(
+              eq(notices.classId, classId),
+              lte(notices.publishAt, new Date()),
+              or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
+            ),
       )
       .orderBy(desc(notices.pinned), desc(notices.publishAt))
       .limit(50)
@@ -953,6 +1002,31 @@ router.get('/notices', readLimiter, async (req, res, next) => {
       .from(devices)
       .where(and(eq(devices.classId, classId), eq(devices.status, 'active')))
       .orderBy(asc(devices.createdAt))
+
+    const replyRows = ids.length
+      ? await db
+          .select()
+          .from(noticeReplies)
+          .where(inArray(noticeReplies.noticeId, ids))
+          .orderBy(asc(noticeReplies.createdAt))
+      : []
+    const replyCount = new Map<string, number>()
+    const myReplies = new Map<string, { id: string; noticeId: string; deviceId: string | null; authorName: string | null; content: string; createdAt: string }[]>()
+    for (const row of replyRows) {
+      replyCount.set(row.noticeId, (replyCount.get(row.noticeId) ?? 0) + 1)
+      if (req.device && row.deviceId === req.device.id) {
+        const list = myReplies.get(row.noticeId) ?? []
+        list.push({
+          id: row.id,
+          noticeId: row.noticeId,
+          deviceId: row.deviceId,
+          authorName: row.authorName,
+          content: row.content,
+          createdAt: row.createdAt.toISOString(),
+        })
+        myReplies.set(row.noticeId, list)
+      }
+    }
 
     const readCount = new Map<string, number>()
     const byNotice = new Map<string, { deviceId: string; readAt: string }[]>()
@@ -973,11 +1047,15 @@ router.get('/notices', readLimiter, async (req, res, next) => {
         level: n.level,
         pinned: n.pinned,
         popup: n.popup,
+        fullscreen: n.fullscreen,
+        speak: n.speak,
         publishAt: n.publishAt,
         expireAt: n.expireAt,
         readCount: readCount.get(n.id) ?? 0,
         readAt: myRead.get(n.id) ?? null,
         reads: byNotice.get(n.id) ?? [],
+        replyCount: replyCount.get(n.id) ?? 0,
+        myReplies: myReplies.get(n.id) ?? [],
       })),
       devices: deviceRows,
       deviceCount: deviceRows.length,
@@ -996,9 +1074,15 @@ router.post('/notices', writeLimiter, requireWritable, validateBody(noticeCreate
       level: 'info' | 'urgent'
       pinned: boolean
       popup: boolean
+      fullscreen?: boolean
+      speak?: boolean
       expireAt?: string | null
     }
-    if (!input.pinned && !input.popup) throw badRequest('弹窗提醒与置顶通知至少需要开启一项')
+    // 弹窗提醒与整屏展示互斥：开启整屏时自动关闭弹窗；两者与置顶至少开启一项
+    const fullscreen = input.fullscreen === true
+    const popup = fullscreen ? false : input.popup
+    const displayError = noticeDisplayRuleError({ pinned: input.pinned, popup, fullscreen })
+    if (displayError) throw badRequest(displayError)
     const id = newId()
     const actorId = req.user?.id ?? req.device?.id ?? ''
     await db.insert(notices).values({
@@ -1008,7 +1092,9 @@ router.post('/notices', writeLimiter, requireWritable, validateBody(noticeCreate
       content: input.content,
       level: input.level,
       pinned: input.pinned,
-      popup: input.popup,
+      popup,
+      fullscreen,
+      speak: input.speak === true,
       publishAt: new Date(),
       expireAt: input.expireAt ? new Date(input.expireAt) : null,
       createdBy: actorId,
@@ -1045,11 +1131,19 @@ router.patch('/notices/:id', writeLimiter, requireWritable, validateBody(noticeU
     if (input.level !== undefined) patch.level = input.level
     if (input.pinned !== undefined) patch.pinned = input.pinned
     if (input.popup !== undefined) patch.popup = input.popup
+    if (input.fullscreen !== undefined) {
+      patch.fullscreen = input.fullscreen === true
+      // 开启整屏展示时关闭弹窗提醒（两者互斥）
+      if (input.fullscreen === true) patch.popup = false
+    }
+    if (input.speak !== undefined) patch.speak = input.speak === true
     if (input.expireAt !== undefined) patch.expireAt = input.expireAt ? new Date(input.expireAt as string) : null
     if (Object.keys(patch).length === 0) throw badRequest('没有需要更新的字段')
     const nextPinned = (patch.pinned as boolean | undefined) ?? rows[0].pinned
     const nextPopup = (patch.popup as boolean | undefined) ?? rows[0].popup
-    if (!nextPinned && !nextPopup) throw badRequest('弹窗提醒与置顶通知至少需要开启一项')
+    const nextFullscreen = (patch.fullscreen as boolean | undefined) ?? rows[0].fullscreen
+    const displayError = noticeDisplayRuleError({ pinned: nextPinned, popup: nextPopup, fullscreen: nextFullscreen })
+    if (displayError) throw badRequest(displayError)
     await db.update(notices).set(patch).where(eq(notices.id, noticeId))
     broadcastChange({ classId, scope: 'notice', action: 'update' })
     ok(res, { id: noticeId, updated: true })
@@ -1110,6 +1204,88 @@ router.post('/notices/:id/read', readLimiter, async (req, res, next) => {
       .from(noticeReads)
       .where(eq(noticeReads.noticeId, noticeId))
     ok(res, { id: noticeId, readAt: readAt ? readAt.toISOString() : null, readCount: total?.value ?? 0 })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 一体机用文字回复通知：同一台设备可以多次回复 */
+router.post('/notices/:id/reply', writeLimiter, requireWritable, validateBody(noticeReplyCreateSchema), async (req, res, next) => {
+  try {
+    const classId = await resolveClassId(req)
+    const noticeId = param(req, 'id')
+    const input = req.validated as { content: string; authorName?: string | null }
+    const rows = await db
+      .select({ id: notices.id })
+      .from(notices)
+      .where(and(eq(notices.id, noticeId), eq(notices.classId, classId)))
+      .limit(1)
+    if (!rows[0]) throw notFound('通知不存在')
+
+    const deviceId = req.device?.id ?? null
+    const replyId = newId()
+    await db.insert(noticeReplies).values({
+      id: replyId,
+      noticeId,
+      deviceId,
+      authorName: input.authorName?.trim() ? input.authorName.trim() : null,
+      content: input.content,
+    })
+    broadcastChange({ classId, scope: 'notice', action: 'update', actor: deviceId ?? undefined })
+    const [total] = await db.select({ value: count() }).from(noticeReplies).where(eq(noticeReplies.noticeId, noticeId))
+    ok(res, {
+      reply: {
+        id: replyId,
+        noticeId,
+        deviceId,
+        authorName: input.authorName?.trim() ? input.authorName.trim() : null,
+        content: input.content,
+        createdAt: new Date().toISOString(),
+      },
+      replyCount: total?.value ?? 0,
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 通知的全部回复（班级内可见）：列表与详情页刷新回复用 */
+router.get('/notices/:id/replies', readLimiter, async (req, res, next) => {
+  try {
+    const classId = await resolveClassId(req)
+    const noticeId = param(req, 'id')
+    const rows = await db
+      .select({ id: notices.id })
+      .from(notices)
+      .where(and(eq(notices.id, noticeId), eq(notices.classId, classId)))
+      .limit(1)
+    if (!rows[0]) throw notFound('通知不存在')
+    const replyRows = await db
+      .select({
+        id: noticeReplies.id,
+        noticeId: noticeReplies.noticeId,
+        deviceId: noticeReplies.deviceId,
+        deviceName: devices.name,
+        authorName: noticeReplies.authorName,
+        content: noticeReplies.content,
+        createdAt: noticeReplies.createdAt,
+      })
+      .from(noticeReplies)
+      .leftJoin(devices, eq(devices.id, noticeReplies.deviceId))
+      .where(eq(noticeReplies.noticeId, noticeId))
+      .orderBy(asc(noticeReplies.createdAt))
+    ok(res, {
+      items: replyRows.map((row) => ({
+        id: row.id,
+        noticeId: row.noticeId,
+        deviceId: row.deviceId,
+        deviceName: row.deviceName,
+        authorName: row.authorName,
+        content: row.content,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total: replyRows.length,
+    })
   } catch (error) {
     next(error)
   }
@@ -1195,13 +1371,27 @@ router.delete('/custom-cards/:id', writeLimiter, requireWritable, async (req, re
 router.patch('/settings', writeLimiter, requireWritable, validateBody(boardSettingsSchema), async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
+    if (!req.device) {
+      throw badRequest('基础设置按设备同步，请在设备端或后台「设备管理」中修改')
+    }
+    const deviceRows = await db
+      .select({ id: devices.id, role: devices.role, settings: devices.settings })
+      .from(devices)
+      .where(eq(devices.id, req.device.id))
+      .limit(1)
+    const deviceRow = deviceRows[0]
+    if (!deviceRow) throw notFound('设备不存在')
+    if (deviceRow.role !== 'terminal') {
+      throw forbidden('仅一体机设备参与设置同步')
+    }
     const input = req.validated as { settings: Record<string, unknown> }
-    const rows = await db.select({ settings: classes.settings }).from(classes).where(eq(classes.id, classId)).limit(1)
-    const current = ((rows[0]?.settings as Record<string, unknown>) ?? {}) as Record<string, unknown>
-    const merged = { ...current, ...input.settings }
-    await db.update(classes).set({ settings: merged as never }).where(eq(classes.id, classId))
+    // 作息安排走全局接口，这里忽略作息键，只写设备级基础设置
+    const patch = withoutScheduleSettings(input.settings)
+    const current = (deviceRow.settings as Record<string, unknown> | null) ?? {}
+    const merged = { ...current, ...patch }
+    await db.update(devices).set({ settings: merged as never }).where(eq(devices.id, deviceRow.id))
     broadcastChange({ classId, scope: 'settings', action: 'update' })
-    ok(res, { settings: merged })
+    ok(res, { settings: { ...(await getGlobalSchedule()), ...merged } })
   } catch (error) {
     next(error)
   }

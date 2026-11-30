@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { and, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
 import {
   classCreateSchema,
   classJoinSchema,
@@ -7,10 +7,12 @@ import {
   noticeBatchSchema,
   noticeBroadcastSchema,
   noticeDeleteBatchSchema,
+  noticeDisplayRuleError,
   accessCodeCreateSchema,
   accessCodeUpdateSchema,
   userCreateSchema,
   userUpdateSchema,
+  DEVICE_ROLE_LABEL,
   type DeviceRole,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
@@ -22,6 +24,7 @@ import {
   devices,
   homework,
   noticeReads,
+  noticeReplies,
   notices,
   students,
   subjects,
@@ -48,8 +51,10 @@ import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireAdmin, requireUser } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validate.js'
 import { seedSubjects } from '../services/classService.js'
+import { getGlobalSchedule, saveGlobalSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
 import {
+  broadcastAllChange,
   broadcastChange,
   deviceCommandState,
   disconnectDeviceSockets,
@@ -1212,6 +1217,17 @@ router.post('/devices/revoke-batch', writeLimiter, async (req, res, next) => {
 /** 通知列表单次最多扫描行数 */
 const NOTICE_LIST_SCAN_LIMIT = 1000
 
+/** 解析发送时间：未来时间进入定时队列（scheduled），否则立即发送（sent） */
+function resolveSchedule(raw: string | null | undefined): { publishAt: Date; status: 'scheduled' | 'sent' } {
+  if (raw) {
+    const parsed = new Date(raw)
+    if (!Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() + 1000) {
+      return { publishAt: parsed, status: 'scheduled' }
+    }
+  }
+  return { publishAt: new Date(), status: 'sent' }
+}
+
 router.get('/notices', async (req, res, next) => {
   try {
     const { page, pageSize, offset } = pageParams(req.query as Record<string, unknown>)
@@ -1237,6 +1253,9 @@ router.get('/notices', async (req, res, next) => {
         level: notices.level,
         pinned: notices.pinned,
         popup: notices.popup,
+        fullscreen: notices.fullscreen,
+        speak: notices.speak,
+        status: notices.status,
         publishAt: notices.publishAt,
         expireAt: notices.expireAt,
         createdAt: notices.createdAt,
@@ -1247,11 +1266,67 @@ router.get('/notices', async (req, res, next) => {
       .orderBy(desc(notices.createdAt))
       .limit(NOTICE_LIST_SCAN_LIMIT)
     const [totalRow] = await db.select({ value: count() }).from(notices).leftJoin(classes, eq(classes.id, notices.classId)).where(where)
+    const pageRows = rows.slice(offset, offset + pageSize)
+    const pageIds = pageRows.map((row) => row.id)
+    const replyCountRows = pageIds.length
+      ? await db
+          .select({ noticeId: noticeReplies.noticeId, value: count() })
+          .from(noticeReplies)
+          .where(inArray(noticeReplies.noticeId, pageIds))
+          .groupBy(noticeReplies.noticeId)
+      : []
+    const replyCountMap = new Map(replyCountRows.map((row) => [row.noticeId, Number(row.value)]))
     ok(res, {
-      items: rows.slice(offset, offset + pageSize),
+      items: pageRows.map((row) => ({ ...row, replyCount: replyCountMap.get(row.id) ?? 0 })),
       total: totalRow?.value ?? 0,
       page,
       pageSize,
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 某条通知下的全部文字回复（含设备名与班级），后台查看用 */
+router.get('/notices/:id/replies', async (req, res, next) => {
+  try {
+    const noticeId = param(req, 'id')
+    const noticeRows = await db
+      .select({ id: notices.id, classId: notices.classId, title: notices.title, className: classes.name })
+      .from(notices)
+      .leftJoin(classes, eq(classes.id, notices.classId))
+      .where(eq(notices.id, noticeId))
+      .limit(1)
+    const noticeRow = noticeRows[0]
+    if (!noticeRow) throw notFound('通知不存在')
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds && !scopedIds.includes(noticeRow.classId)) throw forbidden('无权访问该通知')
+
+    const rows = await db
+      .select({
+        id: noticeReplies.id,
+        deviceId: noticeReplies.deviceId,
+        deviceName: devices.name,
+        authorName: noticeReplies.authorName,
+        content: noticeReplies.content,
+        createdAt: noticeReplies.createdAt,
+      })
+      .from(noticeReplies)
+      .leftJoin(devices, eq(devices.id, noticeReplies.deviceId))
+      .where(eq(noticeReplies.noticeId, noticeId))
+      .orderBy(asc(noticeReplies.createdAt))
+
+    ok(res, {
+      notice: { id: noticeRow.id, title: noticeRow.title, className: noticeRow.className },
+      items: rows.map((row) => ({
+        id: row.id,
+        deviceId: row.deviceId,
+        deviceName: row.deviceName,
+        authorName: row.authorName,
+        content: row.content,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total: rows.length,
     })
   } catch (error) {
     next(error)
@@ -1284,17 +1359,25 @@ router.post('/notices/broadcast', writeLimiter, validateBody(noticeBroadcastSche
       level: 'info' | 'urgent'
       pinned: boolean
       popup: boolean
+      fullscreen?: boolean
+      speak?: boolean
+      publishAt?: string | null
       expireAt?: string | null
     }
     if (!input.title.trim() && !input.content.trim()) throw badRequest('标题与内容不能同时为空')
-    if (!input.pinned && !input.popup) throw badRequest('弹窗提醒与置顶通知至少需要开启一项')
+    const fullscreen = input.fullscreen === true
+    const popup = fullscreen ? false : input.popup
+    const displayError = noticeDisplayRuleError({ pinned: input.pinned, popup, fullscreen })
+    if (displayError) throw badRequest(displayError)
     const targets = await resolveTargetClasses(input.classIds)
     const scopedIds = await accessibleClassIds(req)
     if (scopedIds) {
       const accessible = new Set(scopedIds)
       if (targets.some((target) => !accessible.has(target.id))) throw forbidden('无权向其他班级发送通知')
     }
-    const publishAt = new Date()
+    const schedule = resolveSchedule(input.publishAt)
+    const publishAt = schedule.publishAt
+    const status = schedule.status
     const expireAt = input.expireAt ? new Date(input.expireAt) : null
     const actorId = req.user!.id
     const created: { id: string; classId: string }[] = []
@@ -1307,13 +1390,16 @@ router.post('/notices/broadcast', writeLimiter, validateBody(noticeBroadcastSche
         content: input.content,
         level: input.level,
         pinned: input.pinned,
-        popup: input.popup,
+        popup,
+        fullscreen,
+        speak: input.speak === true,
+        status,
         publishAt,
         expireAt,
         createdBy: actorId,
       })
       created.push({ id, classId: target.id })
-      broadcastChange({ classId: target.id, scope: 'notice', action: 'create', actor: actorId })
+      if (status === 'sent') broadcastChange({ classId: target.id, scope: 'notice', action: 'create', actor: actorId })
     }
     await writeAudit({
       actorType: 'user',
@@ -1321,7 +1407,7 @@ router.post('/notices/broadcast', writeLimiter, validateBody(noticeBroadcastSche
       action: 'notice.broadcast',
       // audit_logs.target 只有 128 字符，多班级群发时拼接全部 id 会超长导致审计写入失败
       target: created.length === 1 ? created[0].id : 'batch:' + created.length,
-      detail: { count: created.length, classIds: targets.map((item) => item.id), title: input.title, level: input.level },
+      detail: { count: created.length, classIds: targets.map((item) => item.id), title: input.title, level: input.level, status, publishAt: publishAt.toISOString() },
       ip: clientIp(req),
     })
     ok(res, { created: created.length, classIds: created.map((item) => item.classId) })
@@ -1341,13 +1427,18 @@ router.post('/notices/batch', writeLimiter, validateBody(noticeBatchSchema), asy
         level: 'info' | 'urgent'
         pinned: boolean
         popup: boolean
+        fullscreen?: boolean
+        speak?: boolean
+        publishAt?: string | null
         expireAt?: string | null
       }>
     }
     const filled = input.items.filter((item) => item.title.trim() || item.content.trim())
     if (filled.length === 0) throw badRequest('请至少填写一条通知内容')
-    const invalid = filled.find((item) => !item.pinned && !item.popup)
-    if (invalid) throw badRequest('每条通知的弹窗提醒与置顶通知至少需要开启一项')
+    const invalid = filled.find(
+      (item) => noticeDisplayRuleError({ pinned: item.pinned, popup: item.popup, fullscreen: item.fullscreen }) !== null,
+    )
+    if (invalid) throw badRequest('每条通知的弹窗提醒、整屏展示和置顶通知至少要开启一项，且弹窗与整屏只能二选一')
     const targets = await resolveTargetClasses(filled.map((item) => item.classId))
     const scopedIds = await accessibleClassIds(req)
     if (scopedIds) {
@@ -1355,11 +1446,12 @@ router.post('/notices/batch', writeLimiter, validateBody(noticeBatchSchema), asy
       if (targets.some((target) => !accessible.has(target.id))) throw forbidden('无权向其他班级发送通知')
     }
     const classNames = new Map(targets.map((row) => [row.id, row.name]))
-    const publishAt = new Date()
     const actorId = req.user!.id
     const created: { id: string; classId: string; className: string }[] = []
+    let scheduledCount = 0
     for (const item of filled) {
       const id = newId()
+      const schedule = resolveSchedule(item.publishAt)
       await db.insert(notices).values({
         id,
         classId: item.classId,
@@ -1367,20 +1459,24 @@ router.post('/notices/batch', writeLimiter, validateBody(noticeBatchSchema), asy
         content: item.content,
         level: item.level,
         pinned: item.pinned,
-        popup: item.popup,
-        publishAt,
+        popup: item.fullscreen === true ? false : item.popup,
+        fullscreen: item.fullscreen === true,
+        speak: item.speak === true,
+        status: schedule.status,
+        publishAt: schedule.publishAt,
         expireAt: item.expireAt ? new Date(item.expireAt) : null,
         createdBy: actorId,
       })
       created.push({ id, classId: item.classId, className: classNames.get(item.classId) ?? '' })
-      broadcastChange({ classId: item.classId, scope: 'notice', action: 'create', actor: actorId })
+      if (schedule.status === 'scheduled') scheduledCount += 1
+      else broadcastChange({ classId: item.classId, scope: 'notice', action: 'create', actor: actorId })
     }
     await writeAudit({
       actorType: 'user',
       actorId,
       action: 'notice.batch',
       target: created.length === 1 ? created[0].id : 'batch:' + created.length,
-      detail: { count: created.length, classIds: created.map((item) => item.classId) },
+      detail: { count: created.length, classIds: created.map((item) => item.classId), scheduled: scheduledCount },
       ip: clientIp(req),
     })
     ok(res, { created: created.length, items: created })
@@ -1488,6 +1584,105 @@ router.put('/settings', requireOwner, writeLimiter, async (req, res, next) => {
       ip: clientIp(req),
     })
     ok(res, { saved: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/devices/:id/settings', requireAdmin, async (req, res, next) => {
+  try {
+    const scoped = await accessibleClassIds(req)
+    const rows = await db
+      .select({
+        id: devices.id,
+        name: devices.name,
+        role: devices.role,
+        classId: devices.classId,
+        className: classes.name,
+        settings: devices.settings,
+      })
+      .from(devices)
+      .leftJoin(classes, eq(classes.id, devices.classId))
+      .where(eq(devices.id, param(req, 'id')))
+      .limit(1)
+    const device = rows[0]
+    if (!device) throw notFound('设备不存在')
+    if (scoped && !scoped.includes(device.classId)) throw forbidden('无权访问该设备')
+    ok(res, {
+      device: {
+        id: device.id,
+        name: device.name,
+        role: device.role,
+        roleLabel: DEVICE_ROLE_LABEL[device.role],
+        classId: device.classId,
+        className: device.className,
+        synced: device.role === 'terminal',
+      },
+      // 只返回设备级基础设置，作息安排由全局页管理
+      settings: withoutScheduleSettings(device.settings as Record<string, unknown> | null),
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.put('/devices/:id/settings', requireAdmin, writeLimiter, async (req, res, next) => {
+  try {
+    const scoped = await accessibleClassIds(req)
+    const rows = await db
+      .select({ id: devices.id, classId: devices.classId, name: devices.name, role: devices.role, settings: devices.settings })
+      .from(devices)
+      .where(eq(devices.id, param(req, 'id')))
+      .limit(1)
+    const device = rows[0]
+    if (!device) throw notFound('设备不存在')
+    if (scoped && !scoped.includes(device.classId)) throw forbidden('无权访问该设备')
+    const body = req.body as Record<string, unknown>
+    const raw = body?.settings
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw badRequest('settings 必须是对象')
+    // 忽略作息键，只保存设备级基础设置
+    const patch = withoutScheduleSettings(raw as Record<string, unknown>)
+    const current = (device.settings as Record<string, unknown> | null) ?? {}
+    const merged = { ...current, ...patch }
+    await db.update(devices).set({ settings: merged as never }).where(eq(devices.id, device.id))
+    broadcastChange({ classId: device.classId, scope: 'settings', action: 'update' })
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'device.settings.update',
+      target: device.id,
+      detail: { keys: Object.keys(patch) },
+      ip: clientIp(req),
+    })
+    ok(res, { settings: merged })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/schedule', requireAdmin, async (_req, res, next) => {
+  try {
+    ok(res, { settings: await getGlobalSchedule() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.put('/schedule', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const body = req.body as Record<string, unknown>
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw badRequest('请求体必须是对象')
+    const merged = await saveGlobalSchedule(body)
+    // 作息对全部设备生效，广播给所有在线客户端
+    broadcastAllChange({ scope: 'settings', action: 'update', actor: req.user!.id })
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'schedule.update',
+      detail: { keys: Object.keys(body) },
+      ip: clientIp(req),
+    })
+    ok(res, { settings: merged })
   } catch (error) {
     next(error)
   }

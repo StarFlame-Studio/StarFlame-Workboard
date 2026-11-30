@@ -1,19 +1,16 @@
 import { computed } from 'vue'
-import { isSmallDeviceMode, isTerminal } from '@/lib/deviceMode'
 import { useSessionStore } from '@/stores/session'
 
 /**
  * 云端设置同步范围。
  *
- * 只有「一体机」参与班级设置的云端同步：一体机上的改动写进班级设置，同一班级的所有大屏同步生效。
- * 手机 / 平板 / 老师办公室电脑等设备打开时仍会读取一次班级设置作为底稿，
- * 但之后的改动只保存在本机（localStorage），不会推送到云端 ——
- * 避免在手机上误改一个开关就把整个班级的大屏一起改掉。
+ * 是否参与班级设置的云端同步，只由「绑定授权码的类型」决定：
+ * - 一体机授权码（role === 'terminal'）：设置写进云端，同一班级的所有大屏同步生效；
+ * - 其他授权码（老师 / 学生 / 家长 / 游客）：只读取云端设置作底稿，之后的改动仅保存在本机。
  *
- * 判定「一体机」有两条依据，命中任意一条即可：
- * 1. 设备模式是一体机（自动识别，或在「关于 → 设备模式」里手动指定）；
- * 2. 绑定身份是一体机（用一体机授权码绑定的教室大屏；即使屏幕被浏览器缩放、外接投影，
- *    自动识别成了桌面模式，也应该继续参与云端同步）。
+ * 不再参考屏幕尺寸或自动识别的设备模式：同一台机器换浏览器缩放、外接投影，
+ * 或手动指定「设备模式」，都不会改变它的同步身份。
+ * 服务端同样只按设备 role 判定（见 apps/server/src/routes/board.ts 的 PATCH /settings）。
  */
 const terminalRole = computed(() => {
   try {
@@ -24,21 +21,12 @@ const terminalRole = computed(() => {
   }
 })
 
-/**
- * 当前设备是否参与班级设置的云端同步（响应式）。
- *
- * 手机 / 平板模式下一律不参与（即使用一体机授权码绑定）；
- * 一体机模式参与；另有终端授权身份时，只要不是手机 / 平板模式也参与
- * （防止个别一体机被浏览器缩放误判成桌面模式后失去同步）。
- */
-export const settingsCloudSyncEnabled = computed(
-  () => isTerminal.value || (terminalRole.value && !isSmallDeviceMode.value),
-)
+/** 当前设备是否参与班级设置的云端同步（响应式）：只看授权码类型 */
+export const settingsCloudSyncEnabled = computed(() => terminalRole.value)
 
 /** 当前设备是否参与班级设置的云端同步（普通函数里用） */
 export function canSyncSettingsToCloud(): boolean {
   return settingsCloudSyncEnabled.value
 }
 
-/** 当前是否手机 / 平板模式：这两种模式下一体机模式被强制关闭（实现见 lib/deviceMode.ts） */
-export { isSmallDeviceMode }
+export { isSmallDeviceMode } from '@/lib/deviceMode'

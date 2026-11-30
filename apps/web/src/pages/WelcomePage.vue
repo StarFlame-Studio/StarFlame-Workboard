@@ -1,11 +1,14 @@
 <template>
-  <div class="init-overlay">
-    <div class="init-container">
-      <div class="init-header">
-        <img class="brand-logo" :src="logoUrl" alt="星焰作业板" />
-        <div class="title">欢迎使用 星焰作业板</div>
-        <div class="subtitle">请选择你的使用方式</div>
-      </div>
+  <div class="welcome-scroll">
+    <main class="welcome-content">
+      <header class="welcome-hero">
+        <div class="welcome-brand">
+          <img class="brand-logo" :src="logoUrl" alt="" />
+          <span>星焰作业板</span>
+        </div>
+        <h1>把今天交给大屏</h1>
+        <p>在班级大屏集中展示作业。登录班级连接云端，或直接从本地模式开始。</p>
+      </header>
 
       <v-alert
         v-if="offline && !offlineDismissed"
@@ -16,90 +19,61 @@
         variant="tonal"
         @click:close="offlineDismissed = true"
       >
-        离线模式<br />
-        <span class="text-caption">显示缓存数据，联网后将自动同步</span>
+        <strong>当前处于离线模式</strong><br />
+        <span class="text-body-2">显示缓存数据，联网后将自动同步</span>
       </v-alert>
 
-      <!-- 主要选择卡片 -->
-      <div class="main-card-row">
-        <v-card
-          v-for="entry in entries"
-          :key="entry.key"
-          class="main-service-card clickable"
-          :class="[entry.gradient, { 'card-disabled': entry.disabled }]"
-          elevation="4"
-          @click="handleEntry(entry)"
-        >
-          <v-card-item>
-            <div class="card-horizontal-layout">
-              <div class="card-icon-wrapper">
-                <v-icon :color="entry.color" class="entry-icon"> {{ entry.icon }} </v-icon>
-              </div>
-              <div class="card-content">
-                <div class="d-flex align-center" style="gap: 8px">
-                  <span class="text-h6 font-weight-bold">{{ entry.title }}</span>
-                  <v-chip v-if="entry.badge" color="primary" size="x-small" variant="flat">{{ entry.badge }}</v-chip>
-                </div>
-                <div class="text-body-2 text-medium-emphasis mt-1">{{ entry.desc }}</div>
-              </div>
-            </div>
-          </v-card-item>
-        </v-card>
-      </div>
-
-      <!-- 网页端专用：引导下载 Windows 桌面端（桌面端应用内不再显示） -->
-      <div v-if="showDesktopCard" class="desktop-card">
-        <div class="desktop-card-inner">
-          <div class="desktop-icon">
-            <v-icon color="primary" size="34">mdi-microsoft-windows</v-icon>
-          </div>
-          <div class="desktop-body">
-            <div class="d-flex align-center flex-wrap" style="gap: 8px">
-              <span class="text-subtitle-1 font-weight-bold">下载 Windows 桌面端</span>
-              <v-chip color="primary" size="x-small" variant="flat">推荐一体机</v-chip>
-            </div>
-            <div class="desktop-desc">
-              与网页端同一套界面与功能，开机自动启动、断网可用，支持一键更新。约 70–86 MB。
-            </div>
-            <div class="desktop-links">
-              <v-btn
-                class="desktop-download-btn"
-                color="primary"
-                :href="DOWNLOAD_PAGE_URL"
-                prepend-icon="mdi-download"
-                rel="noopener"
-                size="small"
-                target="_blank"
-                variant="flat"
-              >
-                前往下载页
-              </v-btn>
-              <span class="desktop-tip">Win10 / 11 与 Win7 均有对应版本，页面会自动推荐合适的架构</span>
-            </div>
-          </div>
+      <section class="mode-section" aria-labelledby="mode-title">
+        <h2 id="mode-title">选择使用方式</h2>
+        <div class="mode-grid">
+          <button
+            v-for="entry in entries"
+            :key="entry.key"
+            :class="['mode-button', 'mode-button--' + entry.key]"
+            type="button"
+            @click="handleEntry(entry)"
+          >
+            <span class="mode-icon" aria-hidden="true"><v-icon :icon="entry.icon" size="23" /></span>
+            <span class="mode-copy">
+              <span class="mode-title">{{ entry.title }}</span>
+              <span class="mode-description">{{ entry.desc }}</span>
+            </span>
+            <v-icon class="mode-arrow" aria-hidden="true" :icon="entry.key === 'admin' ? 'mdi-open-in-new' : 'mdi-arrow-right'" size="20" />
+          </button>
         </div>
-      </div>
+      </section>
 
-      <div class="options-buttons">
+      <section v-if="showDesktopCard" class="desktop-card" aria-labelledby="desktop-title">
+        <span class="mode-icon" aria-hidden="true"><v-icon icon="mdi-microsoft-windows" size="23" /></span>
+        <div class="desktop-body">
+          <h2 id="desktop-title">Windows 桌面端 <span>推荐一体机</span></h2>
+          <p>支持开机自启、离线使用和一键更新。Win10 / 11 与 Win7 均有对应版本，约 70–86 MB。</p>
+        </div>
+        <v-btn
+          class="desktop-download"
+          :href="DOWNLOAD_PAGE_URL"
+          prepend-icon="mdi-download"
+          rel="noopener"
+          target="_blank"
+          variant="outlined"
+        >
+          前往下载页
+        </v-btn>
+      </section>
+
+      <nav class="welcome-options" aria-label="其他入口">
         <v-btn
           v-for="action in actions"
           :key="action.key"
           :prepend-icon="action.icon"
-          size="small"
-          variant="tonal"
+          variant="text"
           @click="action.run()"
         >
           {{ action.title }}
         </v-btn>
-        <v-btn prepend-icon="mdi-code-tags" size="small" variant="tonal" @click="aboutOpen = true">
-          查看版本信息
-        </v-btn>
-      </div>
-
-      <div class="footer-hint">
-        没有授权码也可以直接点「使用本地模式」：看板用本机数据，之后登录会自动接上云端。
-      </div>
-    </div>
+        <v-btn prepend-icon="mdi-code-tags" variant="text" @click="aboutOpen = true">查看版本信息</v-btn>
+      </nav>
+    </main>
 
     <!-- 输入设备令牌 -->
     <v-dialog v-model="tokenOpen" max-width="500">
@@ -230,9 +204,9 @@ interface Entry {
 const entries = computed<Entry[]>(() => [
   {
     key: 'new',
-    title: '初次使用',
-    desc: '用班级码 + 授权码登录这台设备，开始使用作业看板',
-    icon: 'mdi-new-box',
+    title: '登录班级',
+    desc: '用班级码登录。填写授权码可按权限管理看板。',
+    icon: 'mdi-key-variant',
     color: 'primary',
     gradient: 'gradient-new',
     badge: 'NEW',
@@ -241,7 +215,7 @@ const entries = computed<Entry[]>(() => [
   {
     key: 'local',
     title: '使用本地模式',
-    desc: '免登录、断网也能用，看板直接用本机数据；之后登录会自动接上云端',
+    desc: '免登录，断网也能用。之后登录可连接班级云端。',
     icon: 'mdi-harddisk',
     color: 'success',
     gradient: 'gradient-registered',
@@ -330,216 +304,185 @@ onMounted(() => {
 })
 </script>
 <style scoped>
-/*
- * 欢迎页自己就是滚动容器：全局 body 设了 overflow:hidden，
- * 页面不自己开滚动的话，窄屏上内容超出视口后就再也滚不到（下面的按钮看不见）。
- */
-.init-overlay {
-  position: relative;
-  /* 100% 而非 100vh：桌面端 zoom 下 vh 不随缩放会超出视口被裁 */
-  height: 100%;
-  overflow-x: hidden;
+.welcome-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
+  background: var(--bg-page-accent), var(--bg-page);
+  color: var(--text-1);
 }
 
-.init-container {
-  max-width: 900px;
-  margin: 0 auto;
-  /* 底部多留一截，避免左下角版本徽标压住最后一屏内容 */
-  padding: 24px 16px calc(64px + env(safe-area-inset-bottom));
+.welcome-content {
+  max-width: 1000px;
+  margin-inline: auto;
+  padding: clamp(18px, 4vw, 48px) clamp(16px, 4vw, 32px) calc(68px + env(safe-area-inset-bottom));
 }
 
-.init-header .brand-logo {
-  display: block;
-  width: 66px;
-  height: 66px;
-  margin: 0 auto 14px;
-  border-radius: 18px;
-  box-shadow: 0 10px 26px rgba(244, 81, 30, 0.28);
+.welcome-hero {
+  padding: clamp(22px, 5vw, 50px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl);
+  background: radial-gradient(ellipse at 100% 0%, var(--brand-soft), transparent 68%), var(--bg-card);
 }
 
-.init-header .title {
-  font-size: 28px;
-  font-weight: 700;
-  text-align: left;
-  margin-bottom: 8px;
-}
-
-.init-header .subtitle {
-  font-size: 14px;
-  opacity: 0.75;
-  text-align: left;
-}
-
-.welcome-offline {
-  margin-top: 16px;
-  max-width: 320px;
-  font-size: 0.8rem;
-}
-
-/* 主要卡片 */
-.main-card-row {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-top: 32px;
-}
-
-.main-service-card {
-  min-height: 100px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.main-service-card:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-}
-
-.main-service-card .v-card-item {
-  padding: 20px 24px;
-}
-
-.card-horizontal-layout {
+.welcome-brand {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
+  font-size: 0.93rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
 }
 
-.card-icon-wrapper {
-  flex-shrink: 0;
+.brand-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-xs);
+  box-shadow: var(--shadow-sm);
 }
 
-.entry-icon {
-  font-size: 48px;
-  width: 48px;
-  height: 48px;
+.welcome-hero h1 {
+  margin: 16px 0 8px;
+  font-size: clamp(1.95rem, 5.8vw, 3.15rem);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
 }
 
-.card-content {
-  flex: 1;
-  text-align: left;
-}
-
-.gradient-new {
-  background: linear-gradient(135deg, rgba(33, 150, 243, 0.12), rgba(103, 80, 164, 0.08) 60%);
-  border: 2px solid rgba(33, 150, 243, 0.2);
-}
-
-.gradient-registered {
-  background: linear-gradient(135deg, rgba(76, 175, 80, 0.12), rgba(0, 184, 212, 0.08) 60%);
-  border: 2px solid rgba(76, 175, 80, 0.2);
-}
-
-.card-disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-  filter: saturate(0.6);
-}
-
-.card-disabled:hover {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-}
-
-/* 桌面端下载卡 */
-.desktop-card {
-  margin-top: 16px;
-}
-
-.desktop-card-inner {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-  padding: 18px 22px;
-  border-radius: 16px;
-  border: 1px dashed rgba(var(--v-theme-primary), 0.45);
-  background: rgba(var(--v-theme-primary), 0.06);
-}
-
-.desktop-icon {
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 14px;
-  background: rgba(var(--v-theme-primary), 0.12);
-}
-
-.desktop-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.desktop-desc {
-  margin-top: 4px;
-  font-size: 13px;
+.welcome-hero p,
+.desktop-card p {
+  max-width: 40rem;
+  color: var(--text-2);
+  font-size: 0.9rem;
   line-height: 1.65;
-  opacity: 0.75;
 }
 
-.desktop-links {
-  margin-top: 12px;
-  display: flex;
+.welcome-offline,
+.mode-section {
+  margin-top: clamp(18px, 4vw, 28px);
+}
+
+.mode-section h2 {
+  margin-bottom: 10px;
+  font-size: 1rem;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mode-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.desktop-tip {
-  font-size: 12px;
-  opacity: 0.6;
-}
-
-/* 其他选项 */
-.options-buttons {
-  margin-top: 24px;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
-
-.clickable {
+  width: 100%;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-card);
+  color: var(--text-1);
+  text-align: start;
   cursor: pointer;
 }
 
-.footer-hint {
-  margin-top: 24px;
-  font-size: 13px;
-  opacity: 0.7;
-  text-align: left;
+.mode-button--new {
+  border-color: color-mix(in srgb, var(--brand-2) 43%, var(--border-strong));
+  background: color-mix(in srgb, var(--brand-soft) 52%, var(--bg-card));
 }
 
-@media (max-width: 768px) {
-  .card-horizontal-layout {
-    gap: 16px;
-  }
+.mode-button--admin {
+  grid-column: 1 / -1;
+  min-height: 70px;
+}
 
-  .card-icon-wrapper .entry-icon {
-    font-size: 40px !important;
-    width: 40px !important;
-    height: 40px !important;
-  }
+.mode-button:hover {
+  border-color: var(--brand-2);
+  background: var(--bg-hover);
+}
 
-  .desktop-card-inner {
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px;
-  }
+.mode-button:focus-visible {
+  outline: 2px solid var(--brand-2);
+  outline-offset: 3px;
+}
 
-  .desktop-links .v-btn {
-    width: 100%;
-  }
+.mode-title,
+.mode-description {
+  display: block;
+}
 
-  .options-buttons {
-    flex-direction: column;
-  }
+.mode-title {
+  font-weight: 750;
+}
 
-  .options-buttons .v-btn {
-    width: 100%;
-  }
+.mode-description {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.mode-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-xs);
+  background: var(--bg-card-sub);
+  color: var(--text-2);
+}
+
+.mode-button--new .mode-icon {
+  background: var(--grad-brand-btn);
+  color: white;
+}
+
+.mode-arrow { color: var(--text-2); }
+
+.desktop-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg-card-sub);
+}
+
+.desktop-card h2 { font-size: 0.94rem; }
+.desktop-card p { margin-top: 4px; font-size: 0.83rem; }
+.desktop-card h2 span {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--text-2);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.welcome-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.welcome-options :deep(.v-btn),
+.desktop-download { min-height: 44px; }
+
+@media (max-width: 620px) {
+  .mode-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mode-button { min-height: 74px; padding: 12px; }
+  .desktop-card { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .desktop-download { grid-column: 2; justify-self: start; }
+  .welcome-options { gap: 0; }
+  .welcome-options :deep(.v-btn) { padding-inline: 8px; }
 }
 </style>

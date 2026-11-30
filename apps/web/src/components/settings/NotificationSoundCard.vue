@@ -39,9 +39,65 @@
               :max="100"
               :min="0"
               :step="10"
-              style="max-width: 220px"
+              class="volume-slider"
               thumb-label
               @update:model-value="(v) => update('notification.volume', Number(v))"
+            />
+          </template>
+        </v-list-item>
+      </v-list>
+
+      <v-divider class="my-4" />
+      <div class="text-subtitle-2 mb-2">通知朗读</div>
+      <v-list class="mb-4">
+        <v-list-item>
+          <template #prepend><v-icon class="mr-3" icon="mdi-account-voice" /></template>
+          <v-list-item-title>启用通知朗读</v-list-item-title>
+          <v-list-item-subtitle>老师勾选「朗读」的通知，一体机收到后自动语音播报标题与正文</v-list-item-subtitle>
+          <template #append>
+            <v-switch
+              :model-value="speakEnabled"
+              color="primary"
+              density="comfortable"
+              hide-details
+              inset
+              @update:model-value="(v) => update('notification.speakEnabled', v)"
+            />
+          </template>
+        </v-list-item>
+        <v-divider class="my-2" />
+        <v-list-item>
+          <template #prepend><v-icon class="mr-3" icon="mdi-account-voice" /></template>
+          <v-list-item-title>朗读音色</v-list-item-title>
+          <v-list-item-subtitle>{{ speakVoiceDesc }}</v-list-item-subtitle>
+          <template #append>
+            <div class="d-flex align-center" style="gap: 8px">
+              <v-select
+                :model-value="speakVoice"
+                :items="voiceOptions"
+                density="compact"
+                hide-details
+                style="max-width: 240px"
+                @update:model-value="(v) => update('notification.speakVoice', v)"
+              />
+              <v-btn prepend-icon="mdi-play" size="small" variant="tonal" @click="previewVoice">试听</v-btn>
+            </div>
+          </template>
+        </v-list-item>
+        <v-list-item>
+          <template #prepend><v-icon class="mr-3" icon="mdi-volume-high" /></template>
+          <v-list-item-title>朗读音量</v-list-item-title>
+          <v-list-item-subtitle>{{ speakVolume }}%</v-list-item-subtitle>
+          <template #append>
+            <v-slider
+              :model-value="speakVolume"
+              hide-details
+              :max="100"
+              :min="0"
+              :step="10"
+              class="volume-slider"
+              thumb-label
+              @update:model-value="(v) => update('notification.speakVolume', Number(v))"
             />
           </template>
         </v-list-item>
@@ -133,6 +189,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive } from 'vue'
 import { DEFAULT_SINGLE_SOUND, DEFAULT_URGENT_SOUND, playTone, stopTone, TONE_PRESETS } from '@/lib/soundPresets'
+import { TTS_VOICE_OPTIONS, DEFAULT_SPEAK_VOICE } from '@/lib/ttsVoices'
+import { speakNotice, stopNoticeSpeech } from '@/lib/noticeSpeech'
 
 const props = defineProps<{ model: Record<string, unknown> }>()
 const emit = defineEmits<{
@@ -147,6 +205,24 @@ const enabled = computed(() => props.model['notification.enabled'] !== false)
 const volume = computed(() => Number(props.model['notification.volume'] ?? 70))
 const singleId = computed(() => String(props.model['notification.singleSound'] ?? DEFAULT_SINGLE_SOUND))
 const urgentId = computed(() => String(props.model['notification.urgentSound'] ?? DEFAULT_URGENT_SOUND))
+const speakEnabled = computed(() => props.model['notification.speakEnabled'] !== false)
+const speakVoice = computed(() => String(props.model['notification.speakVoice'] ?? DEFAULT_SPEAK_VOICE))
+const speakVolume = computed(() => Number(props.model['notification.speakVolume'] ?? 80))
+const voiceOptions = TTS_VOICE_OPTIONS.map((v) => ({ title: v.title + '（' + v.desc + '）', value: v.value }))
+const speakVoiceDesc = computed(() => {
+  const hit = TTS_VOICE_OPTIONS.find((v) => v.value === speakVoice.value)
+  return hit ? hit.title + ' · ' + hit.desc : speakVoice.value
+})
+
+function previewVoice(): void {
+  stopTone()
+  stopNoticeSpeech()
+  speakNotice({
+    text: '这是一条班级通知的朗读试听，' + (speakVoiceDesc.value.split(' · ')[0] ?? ''),
+    voice: speakVoice.value,
+    volume: speakVolume.value / 100,
+  })
+}
 
 function update(key: string, value: unknown): void {
   emit('update', key, value)
@@ -171,5 +247,11 @@ onBeforeUnmount(stopTone)
 <style scoped>
 .settings-card {
   margin-bottom: 16px;
+}
+.volume-slider {
+  flex: 0 0 auto;
+  width: min(200px, 40vw);
+  min-width: 120px;
+  margin-inline-start: 8px;
 }
 </style>

@@ -6,4 +6,4 @@ export const GITEE_REPO_URL = 'https://gitee.com/starflame-studio/starflame-work
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases`
 export const GITEE_RELEASES_URL = `${GITEE_REPO_URL}/releases`
 /** 系统状态页：设置页首页与关于页页尾的跳转入口 */
-export const STATUS_PAGE_URL = 'https://status.yanhuoyiyou.cn/status/starflame-workboard/'
+export const STATUS_PAGE_URL = 'https://status.yanhuoyiyou.cn/'

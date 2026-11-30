@@ -7,8 +7,9 @@ import { initDeviceMode } from '@/lib/deviceMode'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { ROUTES } from '@/lib/nav'
 import { applyStoredTheme } from '@/lib/theme'
-import { applyStoredCardTheme } from '@/lib/cardTheme'
-import { hydrateLocalSettings, reloadLocalSettings } from '@/lib/localSettings'
+import { applyStoredCardTheme, CARD_THEME_KEY } from '@/lib/cardTheme'
+import { hydrateLocalSettings, reloadLocalSettings, writeLocalSetting } from '@/lib/localSettings'
+import { APP_VERSION_CODE } from '@starflame/shared'
 import VersionBadge from '@/components/VersionBadge.vue'
 import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
@@ -80,6 +81,27 @@ function migrateLiquidGlassDefaults(): void {
   }
 }
 
+/**
+ * 下一版本强制切回磨砂玻璃。
+ *
+ * 液态玻璃仍有卡顿（尤其低配一体机），1.2.2 起默认材质改回「玻璃」：
+ * 升级到该版本后首次启动时一次性把本机 theme.card 写回 glass，
+ * 用户之后仍可在设置里自行切回液态玻璃。
+ */
+const CARD_THEME_GLASS_VERSION = 1015
+const CARD_THEME_GLASS_MARK = 'sf.cardThemeGlass.v'
+function migrateCardThemeToGlass(): void {
+  try {
+    if (Number(localStorage.getItem(CARD_THEME_GLASS_MARK) || 0) >= CARD_THEME_GLASS_VERSION) return
+    // 版本号尚未到下一版（当前 1014）时先不动，等发版后首次启动再执行
+    if (APP_VERSION_CODE < CARD_THEME_GLASS_VERSION) return
+    writeLocalSetting(CARD_THEME_KEY, 'glass')
+    localStorage.setItem(CARD_THEME_GLASS_MARK, String(CARD_THEME_GLASS_VERSION))
+  } catch {
+    // 隐私模式拿不到 localStorage：保持原选择即可
+  }
+}
+
 export function mountPage(PageComponent: Component, options?: { public?: boolean; versionBadge?: boolean }): void {
   const app = createApp({
     // 版本号徽标只在首页显示（首页入口传 versionBadge: true），其他页面不再挂它
@@ -121,6 +143,7 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
 
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色
   migrateLiquidGlassDefaults()
+  migrateCardThemeToGlass()
   applyStoredTheme()
   applyStoredCardTheme()
   // 背景图存在 IndexedDB（体积超过 localStorage 配额），异步补读，读到后响应式自动生效

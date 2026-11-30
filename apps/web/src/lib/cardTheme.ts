@@ -3,7 +3,7 @@
  *
  * 三个选项：
  * · 默认 —— Vuetify 原生卡片/按钮外观（有底色、投影）；
- * · 玻璃 —— 半透明底色 + 白色包边 + backdrop 模糊的毛玻璃，见 styles/glass.scss；
+ * · 玻璃（界面称「磨砂玻璃」）—— 半透明底色 + 白色包边 + backdrop 模糊，见 styles/glass.scss；
  * · 液态玻璃 —— <GlassSurface> 在卡片边缘做背景折射，见 styles/liquid-glass.scss。
  *
  * 实现方式：往 <html> 上挂类名 + 一个响应式的当前模式，样式全部由 styles/*.scss 承担；
@@ -57,6 +57,6 @@ export function applyCardTheme(mode: CardThemeMode): void {
 
 export const CARD_THEME_LABEL: Record<CardThemeMode, string> = {
   default: '默认',
-  glass: '玻璃',
+  glass: '磨砂玻璃',
   liquid: '液态玻璃',
 }

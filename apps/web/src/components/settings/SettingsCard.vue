@@ -1,10 +1,10 @@
 <template>
-  <v-card :border="border" class="settings-card rounded-lg" elevation="2">
+  <v-card :border="border" class="settings-card" elevation="0">
     <v-card-item>
       <template #prepend>
-        <v-icon :icon="icon" class="mr-2" size="large" />
+        <span class="settings-card-icon"><v-icon :icon="icon" size="21" /></span>
       </template>
-      <v-card-title class="text-h6">{{ title }}</v-card-title>
+      <v-card-title tag="h2" class="settings-card-title">{{ title }}</v-card-title>
       <v-card-subtitle v-if="subtitle">{{ subtitle }}</v-card-subtitle>
     </v-card-item>
 
@@ -34,7 +34,25 @@ withDefaults(
 
 <style scoped>
 .settings-card {
-  height: 100%;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+}
+
+.settings-card-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline-end: 10px;
+  border-radius: var(--r-xs);
+  background: var(--brand-soft);
+  color: var(--sf-accent-primary, var(--brand-1));
+}
+
+.settings-card-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-1);
+  line-height: 1.4;
+  white-space: normal;
 }
 </style>

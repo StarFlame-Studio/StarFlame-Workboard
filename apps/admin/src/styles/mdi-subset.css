@@ -84,6 +84,9 @@
 .mdi-bell-outline::before {
   content: "\F009C";
 }
+.mdi-bell-ring::before {
+  content: "\F009E";
+}
 .mdi-book-open-page-variant::before {
   content: "\F05DA";
 }
@@ -108,8 +111,17 @@
 .mdi-calendar-blank-outline::before {
   content: "\F0B66";
 }
+.mdi-calendar-check::before {
+  content: "\F00EF";
+}
+.mdi-calendar-clock::before {
+  content: "\F00F0";
+}
 .mdi-calendar-clock-outline::before {
   content: "\F16E1";
+}
+.mdi-calendar-today::before {
+  content: "\F00F6";
 }
 .mdi-card-plus-outline::before {
   content: "\F1200";
@@ -315,6 +327,12 @@
 .mdi-refresh::before {
   content: "\F0450";
 }
+.mdi-reply-outline::before {
+  content: "\F0F20";
+}
+.mdi-restore::before {
+  content: "\F099B";
+}
 .mdi-send::before {
   content: "\F048A";
 }
@@ -330,11 +348,20 @@
 .mdi-timer-sync-outline::before {
   content: "\F1AED";
 }
+.mdi-timetable::before {
+  content: "\F0520";
+}
 .mdi-trash-can-outline::before {
   content: "\F0A7A";
 }
+.mdi-tune-variant::before {
+  content: "\F1542";
+}
 .mdi-unfold-more-horizontal::before {
   content: "\F054F";
+}
+.mdi-update::before {
+  content: "\F06B0";
 }
 .mdi-upload::before {
   content: "\F0552";

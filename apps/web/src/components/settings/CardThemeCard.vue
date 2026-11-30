@@ -46,7 +46,11 @@
       </button>
     </div>
     <p class="ct-hint">
-      液态玻璃的贴边折射需要 Chromium 内核（Chrome / Edge / 桌面端）；其他浏览器会自动退回相近的毛玻璃质感。卡片主题与全部参数都只在本机生效。
+      液态玻璃的贴边折射需要 Chromium 内核（Chrome / Edge / 桌面端）；其他浏览器会自动退回相近的磨砂玻璃质感。卡片主题与全部参数都只在本机生效。
+    </p>
+    <p v-if="current === 'liquid'" class="ct-warn">
+      <v-icon icon="mdi-alert" size="16" />
+      当前液态玻璃模式可能存在卡顿问题，仍在持续优化中；如遇卡顿可先切回「磨砂玻璃」。
     </p>
 
     <!-- 选中液态玻璃后展开：所有可调参数，改完立刻作用于看板上的所有玻璃卡片 / 胶囊 -->
@@ -97,7 +101,7 @@ const emit = defineEmits<{ update: [key: string, value: unknown] }>()
 
 const OPTIONS: Array<{ value: CardThemeMode; title: string }> = [
   { value: 'default', title: '默认' },
-  { value: 'glass', title: '玻璃' },
+  { value: 'glass', title: '磨砂玻璃' },
   { value: 'liquid', title: '液态玻璃' },
 ]
 
@@ -283,6 +287,19 @@ function resetAll(): void {
   color: var(--text-3);
   font-size: 12px;
   line-height: 1.7;
+}
+
+.ct-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(226, 104, 60, 0.1);
+  color: #c8873c;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 /* ---------- 参数面板 ---------- */

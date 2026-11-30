@@ -1,12 +1,12 @@
 <template>
   <div>
-    <v-card class="pa-4" variant="flat">
-      <div class="list-toolbar">
-        <div class="text-subtitle-1 font-weight-bold">大屏设备</div>
-        <v-spacer />
-        <v-btn icon="mdi-refresh" :loading="loading" variant="text" @click="load()" />
-      </div>
+    <AdminPageHeader title="设备管理" description="查看大屏设备的连接状态，并按设备类型、平台或客户端筛选。">
+      <template #actions>
+        <v-btn prepend-icon="mdi-refresh" :loading="loading" variant="tonal" @click="load()">刷新设备</v-btn>
+      </template>
+    </AdminPageHeader>
 
+    <v-card class="admin-panel pa-4" variant="flat">
       <div class="device-filters">
         <v-text-field
           v-model="keyword"
@@ -19,7 +19,7 @@
           variant="outlined"
           @click:clear="keyword = ''"
         />
-        <v-btn-toggle v-model="statusFilter" density="compact" divided mandatory variant="outlined">
+        <v-btn-toggle v-model="statusFilter" aria-label="按在线状态筛选" class="device-status-filter" density="compact" divided mandatory variant="outlined">
           <v-btn size="small" value="all">全部 {{ allCount }}</v-btn>
           <v-btn size="small" value="online">
             <span class="status-dot is-online mr-2" />在线 {{ onlineCount }}
@@ -50,7 +50,7 @@
         />
         <v-select
           v-model="runtimeFilter"
-          class="filter-select"
+          class="filter-select filter-select--runtime"
           clearable
           density="compact"
           hide-details
@@ -60,7 +60,7 @@
         />
         <div class="live-hint text-caption text-medium-emphasis">
           <v-icon icon="mdi-autorenew" size="14" />
-          <span class="ml-1">每 30 秒自动刷新</span>
+          <span>每 30 秒自动刷新</span>
         </div>
       </div>
 
@@ -99,6 +99,7 @@
 
       <v-data-table-server
         v-model="selected"
+        class="admin-data-table device-table"
         :headers="headers"
         :items="items"
         :items-length="total"
@@ -143,47 +144,50 @@
           </span>
         </template>
         <template #item.actions="{ item }">
-          <v-btn size="small" variant="text" @click="openDetail(item)">详情</v-btn>
-          <!-- 非桌面端设备（浏览器 / 未上报 UA）上没有可卸载的客户端：按钮保留但置灰 -->
-          <span v-if="!isDesktopClient(item)" :title="remoteUninstallHint(item)">
-            <v-btn disabled size="small" variant="text">卸载</v-btn>
-          </span>
-          <v-chip
-            v-else-if="item.uninstallPending"
-            color="warning"
-            size="small"
-            variant="tonal"
-          >
-            卸载待送达
-          </v-chip>
-          <v-btn
-            v-else-if="remoteUninstallReady(item)"
-            color="warning"
-            size="small"
-            variant="text"
-            @click="askUninstall(item)"
-          >
-            卸载
-          </v-btn>
-          <v-chip
-            v-else
-            color="default"
-            size="small"
-            variant="tonal"
-            :title="remoteUninstallHint(item)"
-          >
-            需升级
-          </v-chip>
-          <v-chip
-            v-if="item.commandAck?.status === 'failed'"
-            color="error"
-            size="small"
-            variant="tonal"
-            :title="item.commandAck?.message || '设备执行卸载失败'"
-          >
-            卸载失败
-          </v-chip>
-          <v-btn color="error" size="small" variant="text" @click="askRevoke(item)">吊销</v-btn>
+          <div class="admin-row-actions">
+            <v-btn size="small" variant="text" @click="openDetail(item)">详情</v-btn>
+            <v-btn v-if="item.role === 'terminal'" size="small" variant="text" @click="openSettings(item)">设置</v-btn>
+            <!-- 非桌面端设备（浏览器 / 未上报 UA）上没有可卸载的客户端：按钮保留但置灰 -->
+            <span v-if="!isDesktopClient(item)" :title="remoteUninstallHint(item)">
+              <v-btn disabled size="small" variant="text">卸载</v-btn>
+            </span>
+            <v-chip
+              v-else-if="item.uninstallPending"
+              color="warning"
+              size="small"
+              variant="tonal"
+            >
+              卸载待送达
+            </v-chip>
+            <v-btn
+              v-else-if="remoteUninstallReady(item)"
+              color="warning"
+              size="small"
+              variant="text"
+              @click="askUninstall(item)"
+            >
+              卸载
+            </v-btn>
+            <v-chip
+              v-else
+              color="default"
+              size="small"
+              variant="tonal"
+              :title="remoteUninstallHint(item)"
+            >
+              需升级
+            </v-chip>
+            <v-chip
+              v-if="item.commandAck?.status === 'failed'"
+              color="error"
+              size="small"
+              variant="tonal"
+              :title="item.commandAck?.message || '设备执行卸载失败'"
+            >
+              卸载失败
+            </v-chip>
+            <v-btn color="error" size="small" variant="text" @click="askRevoke(item)">吊销</v-btn>
+          </div>
         </template>
         <template #no-data>
           <div class="py-8 text-medium-emphasis">{{ emptyText }}</div>
@@ -372,15 +376,23 @@
     </v-dialog>
 
     <v-snackbar v-model="snack.show" :color="snack.color" timeout="2600">{{ snack.text }}</v-snackbar>
+
+    <DeviceSettingsDialog
+      v-model="settingsOpen"
+      :device-id="settingsTarget?.id ?? ''"
+      @saved="load()"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { DEVICE_ROLE_LABEL, type DeviceRole } from '@starflame/shared'
 import { deleteData, getData, postData } from '@/lib/api'
 import SfTableSkeleton from '@/components/skeleton/SfTableSkeleton.vue'
+import DeviceSettingsDialog from '@/components/device/DeviceSettingsDialog.vue'
 import { parseUserAgent } from '@/lib/uaInfo'
 
 interface DeviceRow {
@@ -752,6 +764,15 @@ function openDetail(item: DeviceRow): void {
   detailOpen.value = true
 }
 
+// ---------- 设备设置 ----------
+const settingsOpen = ref(false)
+const settingsTarget = ref<DeviceRow | null>(null)
+
+function openSettings(item: DeviceRow): void {
+  settingsTarget.value = item
+  settingsOpen.value = true
+}
+
 /** 远程卸载回执的展示文案：失败时把设备给的原因直接说清楚 */
 function commandAckLabel(ack: DeviceRow['commandAck']): string {
   if (!ack) return '已下发，等待设备回执'
@@ -813,23 +834,33 @@ async function copyUa(): Promise<void> {
 
 <style scoped>
 .device-filters {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: center;
-  gap: 12px;
-  margin: 4px 0 12px;
+  gap: 10px;
+  margin-bottom: 14px;
 }
-.filter-search {
-  max-width: 320px;
-  min-width: 220px;
+.filter-search,
+.device-status-filter {
+  grid-column: span 3;
+  min-width: 0;
 }
 .filter-select {
-  min-width: 148px;
-  max-width: 190px;
+  grid-column: span 2;
+  min-width: 0;
+}
+.device-status-filter {
+  justify-self: end;
+  max-width: 100%;
+}
+.device-status-filter .v-btn {
+  min-width: 0;
 }
 .live-hint {
+  grid-column: 1 / -1;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
 }
 .bulk-bar {
   display: flex;
@@ -912,10 +943,36 @@ async function copyUa(): Promise<void> {
   word-break: break-all;
   color: rgba(var(--v-theme-on-surface), 0.8);
 }
-@media (max-width: 600px) {
-  .filter-search {
-    max-width: none;
-    width: 100%;
+@media (max-width: 760px) {
+  .filter-search,
+  .device-status-filter {
+    grid-column: 1 / -1;
+  }
+
+  .device-status-filter {
+    justify-self: stretch;
+  }
+
+  .device-status-filter .v-btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 420px) {
+  .device-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filter-select {
+    grid-column: span 1;
+  }
+
+  .filter-select--runtime {
+    grid-column: 1 / -1;
+  }
+
+  .device-table .admin-row-actions {
+    min-width: 68px;
   }
 }
 </style>
