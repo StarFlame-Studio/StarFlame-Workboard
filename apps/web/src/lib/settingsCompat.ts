@@ -10,6 +10,8 @@
  * 读取侧统一走这里：新键优先，旧键兜底，都没有才用 fallback。这样老班级的历史设置不会丢，
  * 新设置的开关也能真正生效。
  */
+import { parseGalleryWallpaperConfig, type GalleryWallpaperConfig } from './wallpaperSources'
+
 export type SettingsMap = Record<string, unknown>
 
 /** 新键 -> 旧扁平键（仅在这些键需要兜底时使用） */
@@ -129,16 +131,19 @@ export interface BackgroundView {
   url: string
   blur: number
   opacity: number
+  gallery: GalleryWallpaperConfig
 }
 
 /** 背景设置：新键 background.* 优先，旧键 bgEnabled/bgUrl/bgBlur/bgOpacity 兜底 */
 export function backgroundSetting(settings: SettingsMap): BackgroundView {
   const imageData = stringSetting(settings, 'background.imageData', '')
   const remoteUrl = stringSetting(settings, 'background.url', '')
+  const gallery = parseGalleryWallpaperConfig(settings['background.gallery'])
   return {
-    enabled: boolSetting(settings, 'background.enabled', false),
+    enabled: boolSetting(settings, 'background.enabled', false) || gallery.enabled,
     url: imageData || remoteUrl,
     blur: Math.max(0, Math.min(40, numberSetting(settings, 'background.blur', 10))),
     opacity: Math.max(0, Math.min(90, numberSetting(settings, 'background.opacity', 30))),
+    gallery,
   }
 }

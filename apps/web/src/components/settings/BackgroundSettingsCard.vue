@@ -13,7 +13,14 @@
           <template #prepend><v-icon class="mr-3" icon="mdi-image-outline" /></template>
           <v-list-item-title>启用自定义背景</v-list-item-title>
           <template #append>
-            <v-switch :model-value="enabled" density="comfortable" hide-details @update:model-value="(v) => update('background.enabled', v)" />
+            <v-switch
+              :model-value="enabled"
+              color="primary"
+              density="comfortable"
+              hide-details
+              inset
+              @update:model-value="(v) => update('background.enabled', v)"
+            />
           </template>
         </v-list-item>
       </v-list>
@@ -37,6 +44,8 @@
         <v-btn-toggle v-model="imageSource" class="mb-4" color="primary" density="comfortable" mandatory rounded="xl">
           <v-btn prepend-icon="mdi-link-variant" value="url">网络地址</v-btn>
           <v-btn prepend-icon="mdi-upload" value="upload">本地上传</v-btn>
+          <v-btn prepend-icon="mdi-image" value="gallery">壁纸图库</v-btn>
+          <v-btn prepend-icon="mdi-cached" value="online">在线随机</v-btn>
         </v-btn-toggle>
 
         <div v-if="imageSource === 'url'" class="mb-4">
@@ -66,7 +75,7 @@
           </div>
         </div>
 
-        <div v-else class="mb-4">
+        <div v-else-if="imageSource === 'upload'" class="mb-4">
           <div
             class="upload-area rounded-xl pa-6 text-center mb-3"
             :class="{ 'upload-hover': isDragging }"
@@ -88,6 +97,93 @@
           <div v-if="imageData" class="d-flex align-center" style="gap: 8px">
             <v-chip color="success" prepend-icon="mdi-check-circle" size="small">已上传本地图片</v-chip>
             <v-btn color="error" prepend-icon="mdi-delete" size="small" variant="text" @click="update('background.imageData', '')">清除</v-btn>
+          </div>
+        </div>
+
+        <div v-else-if="imageSource === 'gallery'" class="mb-4">
+          <v-list density="compact" class="mb-2 pa-0">
+            <v-list-item class="px-0">
+              <v-list-item-title>启用壁纸图库</v-list-item-title>
+              <v-list-item-subtitle>从下方内置壁纸中选择一张或多张作为背景</v-list-item-subtitle>
+              <template #append>
+                <v-switch
+                  :model-value="galleryConfig.enabled"
+                  color="primary"
+                  density="comfortable"
+                  hide-details
+                  inset
+                  @update:model-value="(v) => setGallery({ enabled: Boolean(v) })"
+                />
+              </template>
+            </v-list-item>
+            <v-list-item class="px-0">
+              <v-list-item-title>每天轮换</v-list-item-title>
+              <v-list-item-subtitle>开启后在你选中的壁纸里每天自动切换一张</v-list-item-subtitle>
+              <template #append>
+                <v-switch
+                  :model-value="galleryConfig.daily"
+                  color="primary"
+                  density="comfortable"
+                  hide-details
+                  inset
+                  :disabled="!galleryConfig.enabled || galleryConfig.ids.length < 2"
+                  @update:model-value="(v) => setGallery({ daily: Boolean(v) })"
+                />
+              </template>
+            </v-list-item>
+          </v-list>
+
+          <div class="d-flex align-center mb-2" style="gap: 8px">
+            <v-chip color="primary" size="small" variant="tonal">已选 {{ galleryConfig.ids.length }} 张</v-chip>
+            <v-btn
+              v-if="galleryConfig.ids.length"
+              size="small"
+              variant="text"
+              prepend-icon="mdi-delete-outline"
+              @click="setGallery({ ids: [] })"
+            >
+              清空
+            </v-btn>
+            <v-spacer />
+            <span v-if="galleryConfig.enabled && !galleryConfig.ids.length" class="text-caption text-warning">请至少选择一张壁纸</span>
+          </div>
+
+          <div class="gallery-grid">
+            <div
+              v-for="item in ALL_WALLPAPERS"
+              :key="item.id"
+              class="gallery-item"
+              :class="{ 'gallery-item--active': galleryConfig.ids.includes(item.id) }"
+              :style="{ backgroundImage: 'url(' + item.thumbnail + ')' }"
+              :title="item.name + ' · ' + item.category"
+              @click="toggleWallpaper(item.id)"
+            >
+              <v-icon v-if="galleryConfig.ids.includes(item.id)" class="gallery-check" color="white" icon="mdi-check-circle" />
+              <span class="gallery-name">{{ item.name }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="mb-4">
+          <div class="text-caption text-medium-emphasis mb-2">
+            选择一个在线图源，大屏每天自动换一张；同一天内保持稳定，点击「换一张」立即随机。
+          </div>
+          <div class="online-grid">
+            <div
+              v-for="source in DYNAMIC_WALLPAPER_SOURCES"
+              :key="source.id"
+              class="online-item"
+              :class="{ 'online-item--active': activeOnlineSourceId === source.id }"
+              @click="selectOnlineSource(source.id)"
+            >
+              <v-icon class="mb-2" color="primary" icon="mdi-image" size="28" />
+              <div class="online-name">{{ source.name }}</div>
+              <div class="online-desc">{{ source.description }}</div>
+            </div>
+          </div>
+          <div v-if="activeOnlineSourceId" class="d-flex align-center mt-3" style="gap: 8px">
+            <v-chip color="primary" size="small" variant="tonal">当前：{{ activeOnlineSourceName }}</v-chip>
+            <v-btn prepend-icon="mdi-cached" size="small" variant="text" @click="shuffleOnline">换一张</v-btn>
           </div>
         </div>
 
@@ -154,13 +250,23 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import {
+  ALL_WALLPAPERS,
+  DYNAMIC_WALLPAPER_SOURCES,
+  localWallpaperDate,
+  onlineWallpaperSource,
+  onlineWallpaperToken,
+  parseGalleryWallpaperConfig,
+  resolveWallpaperSource,
+  type GalleryWallpaperConfig,
+} from '@/lib/wallpaperSources'
 
 const props = defineProps<{ model: Record<string, unknown> }>()
 const emit = defineEmits<{
   update: [key: string, value: unknown]
 }>()
 
-const imageSource = ref<'url' | 'upload'>('url')
+const imageSource = ref<'url' | 'upload' | 'gallery' | 'online'>('url')
 const isDragging = ref(false)
 const uploadWarning = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -170,16 +276,61 @@ const urlPresets = [
   { label: '山水风光', url: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
   { label: '森林晨光', url: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
   { label: '森林秘境', url: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
-  { label: '随机风景', url: 'https://picsum.photos/1920/1080' },
+  { label: '随机风景', url: 'https://imgapi.cn/api.php?zd=zhutu&fl=fengjing' },
 ]
 
 const enabled = computed(() => Boolean(props.model['background.enabled']))
 const url = computed(() => String(props.model['background.url'] ?? ''))
+// 已保存过在线随机壁纸时，直接切到「在线随机」页签
+if (imageSource.value === 'url' && url.value.startsWith('builtin-wallpaper:online:')) imageSource.value = 'online'
+
 const imageData = computed(() => String(props.model['background.imageData'] ?? ''))
 const blur = computed(() => Number(props.model['background.blur'] ?? 10))
 const opacity = computed(() => Number(props.model['background.opacity'] ?? 30))
 
-const previewImage = computed(() => imageData.value || url.value)
+const galleryConfig = computed<GalleryWallpaperConfig>(() => parseGalleryWallpaperConfig(props.model['background.gallery']))
+
+function setGallery(patch: Partial<GalleryWallpaperConfig>): void {
+  update('background.gallery', { ...galleryConfig.value, ...patch })
+}
+
+function toggleWallpaper(id: string): void {
+  const ids = galleryConfig.value.ids.includes(id)
+    ? galleryConfig.value.ids.filter(x => x !== id)
+    : [...galleryConfig.value.ids, id]
+  setGallery({ ids })
+}
+
+const activeOnlineSourceId = computed(() => {
+  const prefix = 'builtin-wallpaper:online:'
+  if (!url.value.startsWith(prefix)) return ''
+  return url.value.slice(prefix.length).split(':')[0] ?? ''
+})
+
+const activeOnlineSourceName = computed(() => onlineWallpaperSource(activeOnlineSourceId.value)?.name ?? '')
+
+function selectOnlineSource(id: string): void {
+  update('background.gallery', { ...galleryConfig.value, enabled: false })
+  update('background.enabled', true)
+  update('background.url', onlineWallpaperToken(id))
+}
+
+function shuffleOnline(): void {
+  if (!activeOnlineSourceId.value) return
+  update('background.enabled', true)
+  update('background.url', onlineWallpaperToken(activeOnlineSourceId.value, String(Date.now())))
+}
+
+const previewImage = computed(() => {
+  if (galleryConfig.value.enabled && galleryConfig.value.ids.length) {
+    const first = ALL_WALLPAPERS.find(w => w.id === galleryConfig.value.ids[0])
+    if (first) return first.url
+  }
+  if (url.value.startsWith('builtin-wallpaper:')) {
+    return resolveWallpaperSource(url.value, localWallpaperDate(new Date())).url
+  }
+  return imageData.value || url.value
+})
 
 const previewContainerStyle = computed(() => ({ position: 'relative' as const }))
 
@@ -209,6 +360,7 @@ function resetAll(): void {
   update('background.imageData', '')
   update('background.blur', 10)
   update('background.opacity', 30)
+  update('background.gallery', { enabled: false, daily: true, ids: [] })
 }
 
 function triggerFileInput(): void {
@@ -277,5 +429,85 @@ function handleDrop(event: DragEvent): void {
 
 .cursor-pointer {
   cursor: pointer;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.gallery-item {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background-size: cover;
+  background-position: center;
+  cursor: pointer;
+  overflow: hidden;
+  border: 2px solid transparent;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.gallery-item:hover {
+  transform: scale(1.03);
+}
+
+.gallery-item--active {
+  border-color: rgb(var(--v-theme-primary));
+  box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.35);
+}
+
+.gallery-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.gallery-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #fff;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.online-item {
+  border: 2px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 12px;
+  padding: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.online-item:hover {
+  border-color: rgb(var(--v-theme-primary));
+}
+.online-item--active {
+  border-color: rgb(var(--v-theme-primary));
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+.online-name {
+  font-weight: 700;
+}
+.online-desc {
+  font-size: 12px;
+  margin-top: 2px;
+  opacity: 0.7;
 }
 </style>

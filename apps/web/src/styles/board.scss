@@ -1,0 +1,10 @@
+/* 首页亮色材质使用偏暖的浅底，保留玻璃的透明度与原有滤镜。 */
+.v-theme--light .board-content {
+  --bg-card: #f7f3ee;
+  --bg-card-sub: #efe9e1;
+  --v-theme-surface: 247, 243, 238;
+}
+
+html.ct-glass .v-theme--light .board-content {
+  --glass-bg: rgba(239, 232, 224, 0.52);
+}

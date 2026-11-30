@@ -11,9 +11,33 @@ export interface AdminNotice {
   pinned: boolean
   /** 发布时是否弹窗提醒（与 pinned 至少开启一项） */
   popup: boolean
+  /** 是否在桌面端（一体机）全屏展示 */
+  fullscreen: boolean
+  /** 是否让一体机自动朗读该通知内容 */
+  speak: boolean
+  /** 发送状态：scheduled=定时待发送，sent=已发送 */
+  status: 'scheduled' | 'sent'
   publishAt: string
   expireAt: string | null
   createdAt: string
+  /** 一体机提交的文字回复数 */
+  replyCount?: number
+}
+
+/** 后台查看通知回复 */
+export interface AdminNoticeReply {
+  id: string
+  deviceId: string | null
+  deviceName: string | null
+  authorName: string | null
+  content: string
+  createdAt: string
+}
+
+export interface AdminNoticeReplyResult {
+  notice: { id: string; title: string; className: string | null }
+  items: AdminNoticeReply[]
+  total: number
 }
 
 export interface NoticeListResult {
@@ -30,11 +54,22 @@ export interface AdminNoticeInput {
   level: 'info' | 'urgent'
   pinned: boolean
   popup: boolean
+  /** 是否在桌面端（一体机）全屏展示通知 */
+  fullscreen?: boolean
+  /** 是否让一体机自动朗读该通知内容 */
+  speak?: boolean
+  /** 定时发送时间（ISO 字符串）：留空立即发送 */
+  publishAt?: string | null
   expireAt?: string | null
 }
 
 export function listAdminNotices(params: { page?: number; pageSize?: number; keyword?: string; classId?: string }) {
   return getData<NoticeListResult>('/admin/notices', params)
+}
+
+/** 某条通知的一体机文字回复 */
+export function getAdminNoticeReplies(id: string) {
+  return getData<AdminNoticeReplyResult>('/admin/notices/' + id + '/replies')
 }
 
 export function deleteAdminNotice(id: string) {

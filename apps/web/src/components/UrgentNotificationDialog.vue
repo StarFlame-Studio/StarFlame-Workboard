@@ -8,7 +8,7 @@
         <v-btn icon="mdi-close" variant="text" @click="close" />
       </v-card-title>
       <v-card-subtitle>
-        开启「弹窗提醒」后一体机大屏会立即弹窗，需点击「我已阅读」才会关闭；勾选「置顶」的通知会固定在首页通知区显示。弹窗提醒与置顶至少要开启一项
+        开启「弹窗提醒」后一体机大屏会立即弹窗，需点击「我已阅读」才会关闭；「整屏展示」会覆盖一体机整块大屏，与「弹窗提醒」只能二选一；勾选「置顶」的通知会固定在首页通知区显示。三者至少要开启一项
       </v-card-subtitle>
       <v-divider />
       <v-card-text class="pa-4">
@@ -46,10 +46,28 @@
 
         <div class="d-flex align-center flex-wrap mt-1">
           <v-switch v-model="form.urgent" color="error" hide-details inset label="紧急（红色强调）" />
-          <v-switch v-model="form.popup" class="ml-4" color="primary" hide-details inset label="弹窗提醒（大屏立即弹出）" />
+          <v-switch
+            :model-value="form.popup"
+            class="ml-4"
+            color="primary"
+            hide-details
+            inset
+            label="弹窗提醒（大屏立即弹出）"
+            @update:model-value="setPopup"
+          />
+          <v-switch
+            :model-value="form.fullscreen"
+            class="ml-4"
+            color="deep-purple"
+            hide-details
+            inset
+            label="整屏展示（覆盖一体机整块大屏）"
+            @update:model-value="setFullscreen"
+          />
+          <v-switch v-model="form.speak" class="ml-4" color="teal" hide-details inset label="朗读（一体机自动语音播报）" />
           <v-switch v-model="form.pinned" class="ml-4" color="primary" hide-details inset label="置顶（首页常驻显示）" />
         </div>
-        <div v-if="!form.popup && !form.pinned" class="text-caption text-error">弹窗提醒与置顶通知至少需要开启一项，否则家长和大屏都看不到这条通知</div>
+        <div v-if="!form.popup && !form.fullscreen && !form.pinned" class="text-caption text-error">弹窗提醒、整屏展示和置顶通知至少要开启一项，否则大屏看不到这条通知</div>
 
         <v-alert v-if="error" class="mt-3" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
 
@@ -75,6 +93,8 @@
               <span class="text-truncate font-weight-medium">{{ item.title || '通知' }}</span>
               <v-chip v-if="!item.readAt" class="ml-2" color="error" size="x-small" variant="tonal">本机未读</v-chip>
               <v-chip v-if="!item.popup" class="ml-1" size="x-small" variant="text">不弹窗</v-chip>
+              <v-chip v-if="item.fullscreen" class="ml-1" color="deep-purple" size="x-small" variant="tonal">整屏</v-chip>
+              <v-chip v-if="item.speak" class="ml-1" color="teal" size="x-small" variant="tonal">朗读</v-chip>
               <v-chip v-if="!item.pinned" class="ml-1" size="x-small" variant="text">不置顶</v-chip>
               <v-spacer />
               <v-chip class="mr-1" size="x-small" variant="tonal">已读 {{ item.readCount ?? 0 }} / {{ deviceTotal }}</v-chip>
@@ -83,7 +103,7 @@
             <v-expansion-panel-text>
               <div class="text-body-2 mb-2" style="white-space: pre-wrap">{{ item.content || '（无正文）' }}</div>
               <div class="text-caption text-medium-emphasis mb-2">
-                {{ item.level === 'urgent' ? '加急' : '普通' }} · {{ item.popup === false ? '不弹窗' : '弹窗提醒' }} · 发布 {{ formatTime(item.publishAt) }} · {{ expireText(item.expireAt) }}
+                {{ item.level === 'urgent' ? '加急' : '普通' }} · {{ item.popup === false ? '不弹窗' : '弹窗提醒' }} · {{ item.fullscreen ? '整屏展示' : '窗口展示' }} · 发布 {{ formatTime(item.publishAt) }} · {{ expireText(item.expireAt) }}
               </div>
               <div class="read-grid mb-2">
                 <v-chip
@@ -109,7 +129,7 @@
       <v-card-actions class="pa-4">
         <v-btn variant="text" @click="close">取消</v-btn>
         <v-spacer />
-        <v-btn v-if="!readOnly" :disabled="(!form.title.trim() && !form.content.trim()) || (!form.popup && !form.pinned)" :loading="sending" color="primary" data-tutorial-anchor="notice-send" variant="elevated" @click="submit">
+        <v-btn v-if="!readOnly" :disabled="(!form.title.trim() && !form.content.trim()) || (!form.popup && !form.fullscreen && !form.pinned)" :loading="sending" color="primary" data-tutorial-anchor="notice-send" variant="elevated" @click="submit">
           {{ editingId ? '保存修改' : '发送' }}
         </v-btn>
       </v-card-actions>
@@ -134,6 +154,8 @@ interface NoticeRow {
   level: 'info' | 'urgent'
   pinned: boolean
   popup: boolean
+  fullscreen?: boolean
+  speak?: boolean
   publishAt: string
   expireAt: string | null
   readAt?: string | null
@@ -158,7 +180,18 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 
-const form = reactive({ title: '', content: '', urgent: false, pinned: true, popup: true })
+const form = reactive({ title: '', content: '', urgent: false, pinned: false, popup: true, fullscreen: false, speak: false })
+
+/** 弹窗提醒与整屏展示互斥：开启一个自动关闭另一个 */
+function setPopup(value: boolean | null): void {
+  form.popup = value === true
+  if (form.popup) form.fullscreen = false
+}
+
+function setFullscreen(value: boolean | null): void {
+  form.fullscreen = value === true
+  if (form.fullscreen) form.popup = false
+}
 
 // 进阶教程「发送通知」用：内容框第一次有文字时通知一次，教程据此推进
 let contentFilledEmitted = false
@@ -252,8 +285,10 @@ function resetForm(): void {
   form.title = ''
   form.content = ''
   form.urgent = false
-  form.pinned = true
+  form.pinned = false
   form.popup = true
+  form.fullscreen = false
+  form.speak = false
   duration.value = '30'
   customExpire.value = ''
   error.value = ''
@@ -267,6 +302,10 @@ function startEdit(item: NoticeRow): void {
   form.urgent = item.level === 'urgent'
   form.pinned = item.pinned
   form.popup = item.popup !== false
+  form.fullscreen = item.fullscreen === true
+  // 历史数据可能同时开着弹窗与整屏，编辑时按「整屏优先」归一
+  if (form.fullscreen) form.popup = false
+  form.speak = item.speak === true
   if (item.expireAt) {
     const date = new Date(item.expireAt)
     duration.value = 'custom'
@@ -297,8 +336,8 @@ async function submit(): Promise<void> {
     return
   }
   if (sending.value || (!form.title.trim() && !form.content.trim())) return
-  if (!form.popup && !form.pinned) {
-    error.value = '弹窗提醒与置顶通知至少需要开启一项'
+  if (!form.popup && !form.fullscreen && !form.pinned) {
+    error.value = '弹窗提醒、整屏展示和置顶通知至少要开启其中一个'
     return
   }
   sending.value = true
@@ -310,6 +349,8 @@ async function submit(): Promise<void> {
       level: form.urgent ? 'urgent' : 'info',
       pinned: form.pinned,
       popup: form.popup,
+      fullscreen: form.fullscreen,
+      speak: form.speak,
       // 未置顶的通知只弹窗，不需要有效期
       expireAt: form.pinned ? resolveExpireAt() : null,
     }

@@ -1,16 +1,13 @@
 <template>
   <div>
-    <v-card class="pa-4" variant="flat">
-      <div class="list-toolbar">
-        <div>
-          <div class="text-subtitle-1 font-weight-bold">通知管理</div>
-          <div class="text-caption text-medium-emphasis">跨班级查看通知、群发同一份内容，或为每个班级单独发送内容</div>
-        </div>
-        <v-spacer />
-        <v-btn prepend-icon="mdi-refresh" variant="tonal" :loading="loading" @click="load">刷新</v-btn>
-      </div>
+    <AdminPageHeader title="通知管理" description="跨班级查看通知，群发同一份内容，或给每个班级发送不同的通知。">
+      <template #actions>
+        <v-btn prepend-icon="mdi-refresh" variant="tonal" :loading="loading" @click="load">刷新通知</v-btn>
+      </template>
+    </AdminPageHeader>
 
-      <v-tabs v-model="tab" color="primary" density="comfortable" class="mb-4">
+    <v-card class="admin-panel pa-4" variant="flat">
+      <v-tabs v-model="tab" aria-label="通知管理方式" class="notice-tabs mb-4" color="primary" density="comfortable" show-arrows>
         <v-tab value="list">通知列表</v-tab>
         <v-tab value="broadcast">群发通知</v-tab>
         <v-tab value="batch">批量发送</v-tab>
@@ -58,8 +55,10 @@
           <v-btn size="small" variant="text" @click="selected = []">清除选择</v-btn>
         </div>
 
+        <p class="notice-scroll-hint admin-panel__summary">左右滑动表格可查看全部列</p>
         <v-data-table-server
           v-model="selected"
+          class="admin-data-table notice-table"
           :headers="headers"
           :items="items"
           :items-length="total"
@@ -91,10 +90,30 @@
           </template>
           <template #item.popup="{ item }">
             <v-chip v-if="item.popup" color="primary" size="small" variant="tonal">弹窗</v-chip>
+            <v-chip v-if="item.fullscreen" class="ml-1" color="deep-purple" size="small" variant="tonal">整屏</v-chip>
+            <v-chip v-if="item.speak" class="ml-1" color="teal" size="small" variant="tonal">朗读</v-chip>
+            <span v-if="!item.popup && !item.fullscreen && !item.speak" class="text-medium-emphasis">—</span>
+          </template>
+          <template #item.status="{ item }">
+            <v-chip v-if="item.status === 'scheduled'" color="info" size="small" variant="tonal">定时</v-chip>
+            <v-chip v-else color="success" size="small" variant="tonal">已发送</v-chip>
+          </template>
+          <template #item.publishAt="{ item }">{{ item.status === 'scheduled' ? '定时 ' : '' }}{{ formatDate(item.publishAt) }}</template>
+          <template #item.expireAt="{ item }">{{ item.expireAt ? formatDate(item.expireAt) : '不过期' }}</template>
+          <template #item.replyCount="{ item }">
+            <v-btn
+              v-if="item.replyCount"
+              color="primary"
+              density="comfortable"
+              prepend-icon="mdi-reply-outline"
+              size="small"
+              variant="tonal"
+              @click="openReplies(item)"
+            >
+              {{ item.replyCount }}
+            </v-btn>
             <span v-else class="text-medium-emphasis">—</span>
           </template>
-          <template #item.publishAt="{ item }">{{ formatDate(item.publishAt) }}</template>
-          <template #item.expireAt="{ item }">{{ item.expireAt ? formatDate(item.expireAt) : '不过期' }}</template>
           <template #item.actions="{ item }">
             <v-btn color="error" size="small" variant="text" @click="askRemove(item)">删除</v-btn>
           </template>
@@ -121,13 +140,30 @@
           multiple
           variant="outlined"
         />
-        <v-text-field v-model="broadcast.title" class="mt-3" counter maxlength="64" label="标题" variant="outlined" />
+        <v-text-field v-model="broadcast.title" class="mt-3" counter maxlength="64" label="标题（可选）" variant="outlined" />
         <v-textarea v-model="broadcast.content" class="mt-3" counter maxlength="2000" label="内容" rows="6" variant="outlined" />
         <div class="form-grid form-grid--broadcast">
           <v-select v-model="broadcast.level" :items="levelOptions" density="compact" hide-details label="级别" variant="outlined" />
+          <v-text-field v-model="broadcast.publishAt" density="compact" hide-details label="定时发送（留空立即发送）" type="datetime-local" variant="outlined" />
           <v-text-field v-model="broadcast.expireAt" density="compact" hide-details label="过期日期（可选）" type="date" variant="outlined" />
           <v-switch v-model="broadcast.pinned" color="primary" density="compact" hide-details label="置顶" />
-          <v-switch v-model="broadcast.popup" color="primary" density="compact" hide-details label="弹窗提醒" />
+          <v-switch
+            :model-value="broadcast.popup"
+            color="primary"
+            density="compact"
+            hide-details
+            label="弹窗提醒"
+            @update:model-value="setBroadcastPopup"
+          />
+          <v-switch
+            :model-value="broadcast.fullscreen"
+            color="deep-purple"
+            density="compact"
+            hide-details
+            label="整屏展示（覆盖整块大屏，与弹窗二选一）"
+            @update:model-value="setBroadcastFullscreen"
+          />
+          <v-switch v-model="broadcast.speak" color="teal" density="compact" hide-details label="朗读（一体机自动播报）" />
           <v-btn
             :loading="broadcasting"
             color="primary"
@@ -148,24 +184,40 @@
             <div class="d-flex align-center ga-2 mb-2">
               <div class="text-subtitle-2">第 {{ index + 1 }} 条</div>
               <v-spacer />
-              <v-btn color="error" density="compact" icon="mdi-delete-outline" variant="text" @click="removeBatchRow(index)" />
+              <v-btn :aria-label="'移除第 ' + (index + 1) + ' 条通知'" color="error" density="compact" icon="mdi-delete-outline" variant="text" @click="removeBatchRow(index)" />
             </div>
             <div class="form-grid form-grid--batch-top">
               <v-select v-model="row.classId" :items="classOptions" density="compact" hide-details item-title="name" item-value="id" label="班级" variant="outlined" />
-              <v-text-field v-model="row.title" counter density="compact" maxlength="64" label="标题" variant="outlined" />
+              <v-text-field v-model="row.title" counter density="compact" maxlength="64" label="标题（可选）" variant="outlined" />
             </div>
             <v-textarea v-model="row.content" class="mt-2" counter density="compact" maxlength="2000" label="内容" rows="3" variant="outlined" />
             <div class="form-grid form-grid--batch-bottom">
               <v-select v-model="row.level" :items="levelOptions" density="compact" hide-details label="级别" variant="outlined" />
+              <v-text-field v-model="row.publishAt" density="compact" hide-details label="定时发送（留空立即发送）" type="datetime-local" variant="outlined" />
               <v-text-field v-model="row.expireAt" density="compact" hide-details label="过期日期（可选）" type="date" variant="outlined" />
               <v-switch v-model="row.pinned" color="primary" density="compact" hide-details label="置顶" />
-              <v-switch v-model="row.popup" color="primary" density="compact" hide-details label="弹窗提醒" />
+              <v-switch
+                :model-value="row.popup"
+                color="primary"
+                density="compact"
+                hide-details
+                label="弹窗提醒"
+                @update:model-value="(value) => setRowPopup(row, value)"
+              />
+              <v-switch
+                :model-value="row.fullscreen"
+                color="deep-purple"
+                density="compact"
+                hide-details
+                label="整屏展示（与弹窗二选一）"
+                @update:model-value="(value) => setRowFullscreen(row, value)"
+              />
+              <v-switch v-model="row.speak" color="teal" density="compact" hide-details label="朗读（一体机自动播报）" />
             </div>
           </v-card>
         </div>
-        <div class="d-flex ga-2">
+        <div class="notice-batch-actions">
           <v-btn prepend-icon="mdi-plus" variant="tonal" @click="addBatchRow">添加一条</v-btn>
-          <v-spacer />
           <v-btn :loading="batching" color="primary" prepend-icon="mdi-send" variant="flat" @click="submitBatch">批量发送</v-btn>
         </div>
       </div>
@@ -190,21 +242,54 @@
       </v-card>
     </v-dialog>
 
+    <v-dialog v-model="replyOpen" max-width="640" scrollable>
+      <v-card v-if="replyNotice" class="rounded-xl">
+        <v-card-title class="d-flex align-center pa-4 text-h6">
+          <v-icon class="mr-2" color="primary">mdi-reply-outline</v-icon>
+          <span class="text-truncate">一体机回复</span>
+          <v-spacer />
+          <v-btn icon="mdi-close" variant="text" @click="replyOpen = false" />
+        </v-card-title>
+        <v-divider />
+        <v-card-text class="pa-4">
+          <div class="text-subtitle-1 font-weight-bold mb-1">{{ replyNotice.title || '（无标题）' }}</div>
+          <div class="text-caption text-medium-emphasis mb-3">
+            {{ replyNotice.className || '（已删除班级）' }} · 共 {{ replyItems.length }} 条回复
+          </div>
+          <div v-if="replyLoading" class="py-6 text-center text-medium-emphasis">加载中…</div>
+          <div v-else-if="replyItems.length === 0" class="py-6 text-center text-medium-emphasis">暂无回复</div>
+          <div v-else class="reply-list">
+            <div v-for="reply in replyItems" :key="reply.id" class="reply-item">
+              <div class="reply-item__meta">
+                <strong>{{ reply.authorName || '匿名' }}</strong>
+                <span>{{ reply.deviceName || '未知设备' }}</span>
+                <span class="ml-auto">{{ formatDate(reply.createdAt) }}</span>
+              </div>
+              <div class="reply-item__text">{{ reply.content }}</div>
+            </div>
+          </div>
+        </v-card-text>
+      </v-card>
+    </v-dialog>
+
     <v-snackbar v-model="snack.show" :color="snack.color" timeout="2600">{{ snack.text }}</v-snackbar>
   </div>
 </template>
 
 <script setup lang="ts">
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { loadAllClasses } from '@/lib/classList'
 import SfTableSkeleton from '@/components/skeleton/SfTableSkeleton.vue'
 import {
   deleteAdminNotice,
   deleteAdminNotices,
+  getAdminNoticeReplies,
   listAdminNotices,
   broadcastNotice,
   batchSendNotices,
   type AdminNotice,
+  type AdminNoticeReply,
 } from '@/lib/noticesApi'
 
 interface ClassOption {
@@ -219,6 +304,9 @@ interface BatchRow {
   level: 'info' | 'urgent'
   pinned: boolean
   popup: boolean
+  fullscreen: boolean
+  speak: boolean
+  publishAt: string
   expireAt: string
 }
 
@@ -235,8 +323,10 @@ const headers = [
   { title: '级别', key: 'level', sortable: false },
   { title: '置顶', key: 'pinned', sortable: false },
   { title: '弹窗提醒', key: 'popup', sortable: false },
-  { title: '发布时间', key: 'publishAt' },
+  { title: '状态', key: 'status', sortable: false },
+  { title: '发送时间', key: 'publishAt' },
   { title: '过期时间', key: 'expireAt' },
+  { title: '回复', key: 'replyCount', sortable: false },
   { title: '操作', key: 'actions', sortable: false, align: 'end' as const },
 ]
 
@@ -284,6 +374,27 @@ async function load(): Promise<void> {
   }
 }
 
+// ---- 回复查看 ----
+const replyOpen = ref(false)
+const replyLoading = ref(false)
+const replyNotice = ref<AdminNotice | null>(null)
+const replyItems = ref<AdminNoticeReply[]>([])
+
+async function openReplies(item: AdminNotice): Promise<void> {
+  replyNotice.value = item
+  replyItems.value = []
+  replyOpen.value = true
+  replyLoading.value = true
+  try {
+    const result = await getAdminNoticeReplies(item.id)
+    replyItems.value = result.items
+  } catch (error) {
+    notify(error instanceof Error ? error.message : '加载回复失败', 'error')
+  } finally {
+    replyLoading.value = false
+  }
+}
+
 function onOptionsChange(options: { page: number; itemsPerPage: number }): void {
   page.value = options.page
   pageSize.value = options.itemsPerPage
@@ -306,9 +417,23 @@ const broadcast = reactive({
   level: 'info' as 'info' | 'urgent',
   pinned: false,
   popup: true,
+  fullscreen: false,
+  speak: false,
+  publishAt: '',
   expireAt: '',
 })
 const broadcasting = ref(false)
+
+/** 弹窗提醒与整屏展示互斥 */
+function setBroadcastPopup(value: boolean | null): void {
+  broadcast.popup = value === true
+  if (broadcast.popup) broadcast.fullscreen = false
+}
+
+function setBroadcastFullscreen(value: boolean | null): void {
+  broadcast.fullscreen = value === true
+  if (broadcast.fullscreen) broadcast.popup = false
+}
 
 async function submitBroadcast(): Promise<void> {
   if (broadcasting.value) return
@@ -320,8 +445,8 @@ async function submitBroadcast(): Promise<void> {
     notify('标题与内容不能同时为空', 'warning')
     return
   }
-  if (!broadcast.popup && !broadcast.pinned) {
-    notify('弹窗提醒与置顶通知至少需要开启一项', 'warning')
+  if (!broadcast.popup && !broadcast.fullscreen && !broadcast.pinned) {
+    notify('弹窗提醒、整屏展示和置顶通知至少要开启一项', 'warning')
     return
   }
   broadcasting.value = true
@@ -332,7 +457,10 @@ async function submitBroadcast(): Promise<void> {
       level: broadcast.level,
       pinned: broadcast.pinned,
       popup: broadcast.popup,
+      fullscreen: broadcast.fullscreen,
+      speak: broadcast.speak,
       expireAt: broadcast.expireAt ? new Date(broadcast.expireAt + 'T23:59:59').toISOString() : null,
+      publishAt: broadcast.publishAt ? new Date(broadcast.publishAt).toISOString() : null,
     })
     notify('已发布到 ' + result.created + ' 个班级')
     broadcast.classIds = []
@@ -341,7 +469,10 @@ async function submitBroadcast(): Promise<void> {
     broadcast.level = 'info'
     broadcast.pinned = false
     broadcast.popup = true
+    broadcast.fullscreen = false
+    broadcast.speak = false
     broadcast.expireAt = ''
+    broadcast.publishAt = ''
     page.value = 1
     await load()
     tab.value = 'list'
@@ -357,11 +488,22 @@ const batchRows = ref<BatchRow[]>([])
 const batching = ref(false)
 
 function emptyRow(): BatchRow {
-  return { classId: '', title: '', content: '', level: 'info', pinned: false, popup: true, expireAt: '' }
+  return { classId: '', title: '', content: '', level: 'info', pinned: false, popup: true, fullscreen: false, speak: false, publishAt: '', expireAt: '' }
 }
 
 function addBatchRow(): void {
   batchRows.value.push(emptyRow())
+}
+
+/** 批量行内：弹窗提醒与整屏展示互斥 */
+function setRowPopup(row: BatchRow, value: boolean | null): void {
+  row.popup = value === true
+  if (row.popup) row.fullscreen = false
+}
+
+function setRowFullscreen(row: BatchRow, value: boolean | null): void {
+  row.fullscreen = value === true
+  if (row.fullscreen) row.popup = false
 }
 
 function removeBatchRow(index: number): void {
@@ -379,8 +521,8 @@ async function submitBatch(): Promise<void> {
     notify('每条通知都需要选择一个班级', 'warning')
     return
   }
-  if (filled.some((row) => !row.popup && !row.pinned)) {
-    notify('每条通知的弹窗提醒与置顶通知至少需要开启一项', 'warning')
+  if (filled.some((row) => !row.popup && !row.fullscreen && !row.pinned)) {
+    notify('每条通知的弹窗提醒、整屏展示和置顶通知至少要开启一项', 'warning')
     return
   }
   batching.value = true
@@ -393,7 +535,10 @@ async function submitBatch(): Promise<void> {
         level: row.level,
         pinned: row.pinned,
         popup: row.popup,
+        fullscreen: row.fullscreen,
+        speak: row.speak,
         expireAt: row.expireAt ? new Date(row.expireAt + 'T23:59:59').toISOString() : null,
+        publishAt: row.publishAt ? new Date(row.publishAt).toISOString() : null,
       })),
     )
     notify('已发送 ' + result.created + ' 条通知')
@@ -479,6 +624,26 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.notice-tabs {
+  border-bottom: 1px solid var(--border);
+}
+
+.notice-scroll-hint {
+  display: none;
+  margin-bottom: 8px;
+}
+
+.notice-table .cell-title {
+  min-width: 8em;
+}
+
+.notice-batch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .notice-filters {
   display: grid;
   gap: 12px;
@@ -537,8 +702,46 @@ onMounted(async () => {
   justify-items: start;
 }
 
+.form-grid > .v-input {
+  width: 100%;
+  min-width: 0;
+}
+
 .form-grid > .v-btn {
   justify-self: end;
+}
+
+.reply-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reply-item {
+  padding: 10px 14px;
+  border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 12px;
+  background: rgba(var(--v-theme-surface-variant), 0.35);
+}
+
+.reply-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: rgba(var(--v-theme-on-surface), 0.62);
+}
+
+.reply-item__meta strong {
+  font-size: 13px;
+  color: rgba(var(--v-theme-on-surface), 0.92);
+}
+
+.reply-item__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.6;
 }
 
 @media (max-width: 900px) {
@@ -556,6 +759,14 @@ onMounted(async () => {
 @media (max-width: 720px) {
   .notice-filters {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .notice-scroll-hint {
+    display: block;
+  }
+
+  .notice-batch-actions > .v-btn {
+    flex: 1 1 auto;
   }
 }
 </style>

@@ -13,6 +13,26 @@
         <span class="ct-stage">
           <span aria-hidden="true" class="ct-stage__art" />
           <span class="ct-card" :class="`ct-card--${opt.value}`">
+            <!-- 液态玻璃的预览是真的玻璃层：底座渐变就是它的折射背景，所见即所得 -->
+            <GlassSurface
+              v-if="opt.value === 'liquid'"
+              :background-opacity="cfg.backgroundOpacity"
+              :border-radius="10"
+              :blue-offset="cfg.blueOffset"
+              class="ct-card__glass"
+              :displace="cfg.displace"
+              :distortion-scale="cfg.distortionScale"
+              :edge-bend="cfg.edgeBend"
+              :green-offset="cfg.greenOffset"
+              height="100%"
+              :red-offset="cfg.redOffset"
+              :refraction="cfg.refraction"
+              renderer="svg"
+              :saturation="cfg.saturation"
+              :x-channel="cfg.xChannel"
+              :y-channel="cfg.yChannel"
+              width="100%"
+            />
             <span class="ct-card__bar" />
             <span class="ct-card__title" />
             <span class="ct-card__line" />
@@ -26,10 +46,14 @@
       </button>
     </div>
     <p class="ct-hint">
-      液态玻璃的贴边折射需要 Chromium 内核（Chrome / Edge / 桌面端）；其他浏览器会自动退回相近的毛玻璃质感。
+      液态玻璃的贴边折射需要 Chromium 内核（Chrome / Edge / 桌面端）；其他浏览器会自动退回相近的磨砂玻璃质感。卡片主题与全部参数都只在本机生效。
+    </p>
+    <p v-if="current === 'liquid'" class="ct-warn">
+      <v-icon icon="mdi-alert" size="16" />
+      当前液态玻璃模式可能存在卡顿问题，仍在持续优化中；如遇卡顿可先切回「磨砂玻璃」。
     </p>
 
-    <!-- 选中液态玻璃后展开：所有可调参数，改完立刻作用于全局所有玻璃卡片 / 胶囊 -->
+    <!-- 选中液态玻璃后展开：所有可调参数，改完立刻作用于看板上的所有玻璃卡片 / 胶囊 -->
     <v-expand-transition>
       <div v-if="current === 'liquid'" class="ct-tuning">
         <div class="ct-tuning__head">
@@ -65,7 +89,9 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import GlassSurface from '@/components/ui/GlassSurface.vue'
 import { CARD_THEME_KEY, cardThemeSetting, type CardThemeMode } from '@/lib/cardTheme'
+import { liquidGlassConfig } from '@/lib/liquidGlass'
 import { getDefault, keysByPrefix } from '@/lib/settingDefs'
 import SettingsCard from './SettingsCard.vue'
 import SettingItem from './SettingItem.vue'
@@ -75,7 +101,7 @@ const emit = defineEmits<{ update: [key: string, value: unknown] }>()
 
 const OPTIONS: Array<{ value: CardThemeMode; title: string }> = [
   { value: 'default', title: '默认' },
-  { value: 'glass', title: '玻璃' },
+  { value: 'glass', title: '磨砂玻璃' },
   { value: 'liquid', title: '液态玻璃' },
 ]
 
@@ -83,6 +109,7 @@ const OPTIONS: Array<{ value: CardThemeMode; title: string }> = [
 const liquidKeys = keysByPrefix('liquid')
 
 const current = computed(() => cardThemeSetting(props.model))
+const cfg = computed(() => liquidGlassConfig.value)
 
 function choose(value: CardThemeMode): void {
   if (value === current.value) return
@@ -101,7 +128,6 @@ function resetAll(): void {
 
 <style lang="scss" scoped>
 @use '../../styles/glass-mixins' as g;
-@use '../../styles/liquid-glass-mixins' as lg;
 
 .ct-options {
   display: flex;
@@ -132,7 +158,7 @@ function resetAll(): void {
     box-shadow 0.18s ease;
 }
 
-/* 预览底板：故意用高彩度渐变，透镜的折射与色散才看得出来 */
+/* 预览底板：故意用高彩度渐变，玻璃的透光与折射才看得出来 */
 .ct-stage__art {
   position: absolute;
   inset: 0;
@@ -172,30 +198,24 @@ function resetAll(): void {
   position: absolute;
 }
 
-/* 液态玻璃：小预览只模拟背景柔化与高光，真实折射在看板上可见。 */
+/* 液态玻璃：底色由 GlassSurface 画，这里只保证圆角与层级 */
 .ct-card--liquid {
-  --lg-frost: rgba(94, 89, 85, 0.14);
-  --lg-rim: rgba(255, 255, 255, 0.34);
-  --lg-sheen: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.128) 0%,
-    rgba(255, 255, 255, 0.024) 36%,
-    rgba(255, 255, 255, 0) 62%,
-    rgba(255, 255, 255, 0.064) 100%
-  );
-  --lg-shadow:
-    inset 0 0 2px 1px rgba(255, 255, 255, 0.3),
-    inset 0 0 10px 4px rgba(255, 255, 255, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 8px 20px rgba(0, 0, 0, 0.28);
-  @include lg.surface;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-
-  /* 混入里带了 position: relative（为看板上的真实卡片准备），预览这里要还原成绝对定位 */
   position: absolute;
-  /* 让预览的圆角与看板卡片一致，矩形预览看不出玻璃厚度 */
-  border-radius: 12px !important;
+  padding: 8px 10px;
+}
+
+.ct-card__glass {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 10px;
+}
+
+.ct-card--liquid .ct-card__bar,
+.ct-card--liquid .ct-card__title,
+.ct-card--liquid .ct-card__line {
+  position: relative;
+  z-index: 1;
 }
 
 .ct-card__bar {
@@ -267,6 +287,19 @@ function resetAll(): void {
   color: var(--text-3);
   font-size: 12px;
   line-height: 1.7;
+}
+
+.ct-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(226, 104, 60, 0.1);
+  color: #c8873c;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 /* ---------- 参数面板 ---------- */

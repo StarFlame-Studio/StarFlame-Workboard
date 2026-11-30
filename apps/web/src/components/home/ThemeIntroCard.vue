@@ -1,13 +1,13 @@
 <template>
-  <v-card border class="theme-intro-card mt-4" variant="flat">
-    <liquid-glass />
+  <v-card border class="theme-intro-card mt-4 has-glass" variant="flat">
+    <GlassLayer />
     <v-card-title class="d-flex align-center text-subtitle-1">
       卡片主题
       <v-spacer />
       <v-icon class="mr-2" icon="mdi-palette" size="30" />
     </v-card-title>
     <v-card-subtitle class="theme-sub">
-      学科卡片、底栏按钮、通知与考试安排都能换外观：默认、毛玻璃、液态玻璃三种材质，设置后只在本机生效。
+      学科卡片、底栏按钮、通知与考试安排都能换外观：默认、磨砂玻璃、液态玻璃三种材质，设置后只在本机生效。
     </v-card-subtitle>
 
     <v-card-text class="pt-1">
@@ -38,25 +38,28 @@
       <div class="text-caption text-medium-emphasis mt-3">
         当前材质：{{ currentTitle }}。切换后立即生效，每台设备各自保留自己的选择。
       </div>
+      <div v-if="current === 'liquid'" class="theme-warn text-caption mt-1">
+        当前液态玻璃模式可能存在卡顿问题，仍在持续优化中。
+      </div>
     </v-card-text>
   </v-card>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import GlassLayer from '@/components/ui/GlassLayer.vue'
 import { cardThemeMode, type CardThemeMode } from '@/lib/cardTheme'
 
 const emit = defineEmits<{ 'open-settings': [] }>()
 
 const OPTIONS: Array<{ value: CardThemeMode; title: string; desc: string }> = [
   { value: 'default', title: '默认', desc: '不透明卡片，加载最轻' },
-  { value: 'glass', title: '毛玻璃', desc: '半透明磨砂，默认材质' },
-  { value: 'liquid', title: '液态玻璃', desc: '带高光折射的玻璃质感' },
+  { value: 'glass', title: '磨砂玻璃', desc: '半透明磨砂，默认材质' },
+  { value: 'liquid', title: '液态玻璃', desc: '带边缘折射的玻璃质感' },
 ]
 
 const current = computed<CardThemeMode>(() => cardThemeMode.value)
-const currentTitle = computed(() => OPTIONS.find((item) => item.value === current.value)?.title ?? '毛玻璃')
+const currentTitle = computed(() => OPTIONS.find((item) => item.value === current.value)?.title ?? '磨砂玻璃')
 </script>
 
 <style scoped>
@@ -120,5 +123,8 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 .theme-goto {
   text-transform: none;
   font-weight: 600;
+}
+.theme-warn {
+  color: #c8873c;
 }
 </style>

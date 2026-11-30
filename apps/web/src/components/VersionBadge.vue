@@ -1,7 +1,13 @@
 <template>
-  <!-- 左下角常驻版本号：点击打开版本信息弹窗 -->
-  <button class="version-badge" type="button" :title="'查看版本信息（当前 ' + versionText + '）'" @click="open">
-    {{ versionText }}
+  <!-- 左下角常驻版本号：点击打开版本信息弹窗；外观跟随卡片主题（见 styles/_board-corner-badges.scss） -->
+  <button
+    class="version-badge board-corner-badge has-glass"
+    type="button"
+    :title="'查看版本信息（当前 ' + versionText + '）'"
+    @click="open"
+  >
+    <GlassLayer />
+    <span class="board-corner-badge__label">{{ versionText }}</span>
   </button>
 
   <v-dialog v-model="dialog" max-width="600" scrollable>
@@ -116,6 +122,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ChangelogBody from '@/components/ChangelogBody.vue'
+import GlassLayer from '@/components/ui/GlassLayer.vue'
 import { appVersion, appVersionCode, loadAppVersion } from '@/lib/appVersion'
 import logoUrl from '@/assets/logo.svg'
 import { CHANGELOG, compareVersion, findChangelog, type ChangelogEntry } from '@/lib/changelog'

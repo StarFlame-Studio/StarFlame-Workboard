@@ -96,6 +96,7 @@ export const SETTING_GROUPS: MirrorGroup[] = [
     fields: [
       bool('notification.enabled', '启用通知提示音', true, '收到新通知时播放提示音'),
       num('notification.volume', '提示音音量', 70, 0, 100, 10, '单位：%'),
+      num('notification.speakVolume', '朗读音量', 80, 0, 100, 10, '单位：%'),
       select('notification.singleSound', '单次通知铃声', 'star', TONE_OPTIONS, '普通通知播放一次'),
       select('notification.urgentSound', '紧急通知铃声', 'alert', TONE_OPTIONS, '紧急通知循环播放'),
     ],
@@ -121,7 +122,7 @@ export const SETTING_GROUPS: MirrorGroup[] = [
     title: '主题',
     icon: 'mdi-image-outline',
     fields: [
-      // 卡片主题、液态玻璃参数与背景图都已改为本机设置（每台设备各自生效），不再由班级设置下发。
+      // 卡片主题与背景图都已改为本机设置（每台设备各自生效），不再由班级设置下发。
       // 后台不再提供这些字段，避免管理员改了一个「看起来生效、实际被本机值覆盖」的开关。
     ],
   },

@@ -1,108 +1,80 @@
 <template>
-  <v-container class="py-4 sf-page-scroll" max-width="900">
-    <div class="d-flex align-center mb-4">
-      <v-btn icon="mdi-arrow-left" variant="text" @click="go('board')" />
-      <div class="text-h6 font-weight-bold ml-2">作业模板设置</div>
-      <v-spacer />
-      <v-btn :loading="saving" color="primary" prepend-icon="mdi-content-save" variant="elevated" @click="save">保存</v-btn>
-    </div>
-
-    <v-alert class="mb-4" density="compact" type="info" variant="tonal">
-      这里配置的内容会出现在作业编辑弹窗里：点课本展开页码，点页码往文本里插入「课本 页码」；快捷操作会作为蓝色按钮。
-    </v-alert>
-
-    <template v-if="loading">
-      <form-skeleton :rows-per-section="2" :sections="3" />
+  <FeaturePage
+    title="作业模板设置"
+    description="配置作业编辑弹窗中的课本、页码和快捷操作。"
+    icon="mdi-book-open-variant"
+    @back="go('board')"
+  >
+    <template #actions>
+      <v-btn :disabled="loading" :loading="saving" color="primary" prepend-icon="mdi-content-save" variant="flat" @click="save">保存模板</v-btn>
     </template>
+
+    <form-skeleton v-if="loading" :rows-per-section="2" :sections="3" />
     <template v-else>
-
-    <v-card class="mb-4 pa-4" variant="flat">
-      <div class="text-subtitle-1 font-weight-bold mb-3">提示语</div>
-      <v-text-field v-model="autoSaveText" class="mb-2" density="comfortable" label="自动保存时的提示" />
-      <v-text-field v-model="manualSaveText" density="comfortable" label="手动保存时的提示" />
-    </v-card>
-
-    <v-card class="mb-4 pa-4" variant="flat">
-      <div class="text-subtitle-1 font-weight-bold mb-3">快捷操作</div>
-      <v-text-field
-        v-model="actionsText"
-        density="comfortable"
-        hint="用逗号分隔，例如：导完,下一课,不交,明天交,今晚交,下周交"
-        persistent-hint
-        placeholder="导完,下一课,不交,明天交,今晚交,下周交"
-      />
-    </v-card>
-
-    <v-card class="mb-4 pa-4" variant="flat">
-      <div class="d-flex align-center mb-3">
-        <div class="text-subtitle-1 font-weight-bold">分科目课本</div>
-        <v-spacer />
-        <v-select v-model="currentSubject" class="mr-2" density="compact" hide-details :items="subjectOptions" style="max-width: 160px" variant="outlined" />
-        <v-btn color="primary" prepend-icon="mdi-plus" size="small" variant="tonal" @click="addBook(subjectBooks)">添加课本</v-btn>
-      </div>
-
-      <div v-if="subjectBooks.length === 0" class="text-center text-medium-emphasis py-4">
-        该科目还没有课本，点「添加课本」
-      </div>
-
-      <div v-for="(book, index) in subjectBooks" :key="index" class="mb-2">
-        <div class="d-flex align-center" style="gap: 8px">
-          <v-text-field v-model="book.name" density="compact" hide-details label="课本名" style="max-width: 160px" variant="outlined" />
-          <v-text-field
-            v-model="book.pagesText"
-            density="compact"
-            hide-details
-            hint="页码用逗号分隔，支持 1-10 范围"
-            label="页码"
-            persistent-hint
-            variant="outlined"
-          />
-          <v-btn color="error" icon="mdi-delete" size="small" variant="text" @click="subjectBooks.splice(index, 1)" />
-        </div>
-        <div class="text-caption text-medium-emphasis mt-1 ml-1">将生成 {{ parsePages(book.pagesText).length }} 个页码按钮</div>
-      </div>
-    </v-card>
-
-    <v-card class="mb-4 pa-4" variant="flat">
-      <div class="d-flex align-center mb-3">
-        <div class="text-subtitle-1 font-weight-bold">通用课本（所有科目都显示）</div>
-        <v-spacer />
-        <v-btn color="primary" prepend-icon="mdi-plus" size="small" variant="tonal" @click="addBook(commonBooks)">添加课本</v-btn>
-      </div>
-
-      <div v-if="commonBooks.length === 0" class="text-center text-medium-emphasis py-4">
-        还没有通用课本
-      </div>
-
-      <div v-for="(book, index) in commonBooks" :key="'c' + index" class="mb-2">
-        <div class="d-flex align-center" style="gap: 8px">
-          <v-text-field v-model="book.name" density="compact" hide-details label="课本名" style="max-width: 160px" variant="outlined" />
-          <v-text-field
-            v-model="book.pagesText"
-            density="compact"
-            hide-details
-            hint="页码用逗号分隔，支持 1-10 范围"
-            label="页码"
-            persistent-hint
-            variant="outlined"
-          />
-          <v-btn color="error" icon="mdi-delete" size="small" variant="text" @click="commonBooks.splice(index, 1)" />
-        </div>
-      </div>
-    </v-card>
-
-    <v-card class="pa-4" variant="flat">
-      <div class="d-flex align-center">
-        <div class="text-body-2 text-medium-emphasis">没有模板？可以一键生成一份常用示例，再自己改。</div>
-        <v-spacer />
+      <div class="template-guide">
+        <v-icon aria-hidden="true" icon="mdi-information-outline" size="20" />
+        <p>选中课本后会展开页码；再点页码，即可插入「课本 页码」。可先填充示例，再按需要调整；更改需手动保存。</p>
         <v-btn prepend-icon="mdi-auto-fix" variant="tonal" @click="fillSample">填充示例</v-btn>
       </div>
-    </v-card>
 
+      <section class="template-panel" aria-labelledby="template-actions">
+        <header class="template-section">
+          <div><h2 id="template-actions">快捷操作</h2><p>为作业编辑弹窗设置常用按钮。</p></div>
+        </header>
+        <v-text-field
+          v-model="actionsText"
+          density="comfortable"
+          hint="用逗号分隔，例如：导完,下一课,不交"
+          label="快捷操作文本"
+          persistent-hint
+          placeholder="导完,下一课,不交,明天交,今晚交,下周交"
+          variant="outlined"
+        />
+      </section>
+
+      <section class="template-panel" aria-labelledby="subject-books-title">
+        <header class="template-section">
+          <div><h2 id="subject-books-title">分科目课本</h2><p>仅在编辑该科目的作业时显示。</p></div>
+          <div class="template-controls">
+            <v-select v-model="currentSubject" density="compact" hide-details :items="subjectOptions" label="科目" variant="outlined" />
+            <v-btn prepend-icon="mdi-plus" variant="tonal" @click="addBook(subjectBooks)">添加课本</v-btn>
+          </div>
+        </header>
+        <p v-if="!subjectBooks.length" class="template-empty">当前科目还没有课本。</p>
+        <div v-for="(book, index) in subjectBooks" :key="index" class="book-row">
+          <v-text-field v-model="book.name" density="compact" hide-details label="课本名" variant="outlined" />
+          <v-text-field v-model="book.pagesText" density="compact" hide-details label="页码" placeholder="例如 1-10, 15" variant="outlined" />
+          <v-btn :aria-label="'删除课本 ' + (book.name || index + 1)" color="error" icon="mdi-delete" variant="text" @click="subjectBooks.splice(index, 1)" />
+          <p>将生成 {{ parsePages(book.pagesText).length }} 个页码按钮</p>
+        </div>
+      </section>
+
+      <section class="template-panel" aria-labelledby="common-books-title">
+        <header class="template-section">
+          <div><h2 id="common-books-title">通用课本</h2><p>在所有科目的作业编辑弹窗中显示。</p></div>
+          <v-btn prepend-icon="mdi-plus" variant="tonal" @click="addBook(commonBooks)">添加课本</v-btn>
+        </header>
+        <p v-if="!commonBooks.length" class="template-empty">还没有通用课本。</p>
+        <div v-for="(book, index) in commonBooks" :key="index" class="book-row">
+          <v-text-field v-model="book.name" density="compact" hide-details label="课本名" variant="outlined" />
+          <v-text-field v-model="book.pagesText" density="compact" hide-details label="页码" placeholder="例如 1-10, 15" variant="outlined" />
+          <v-btn :aria-label="'删除课本 ' + (book.name || index + 1)" color="error" icon="mdi-delete" variant="text" @click="commonBooks.splice(index, 1)" />
+          <p>将生成 {{ parsePages(book.pagesText).length }} 个页码按钮</p>
+        </div>
+      </section>
+
+      <section class="template-panel" aria-labelledby="template-prompts">
+        <header class="template-section">
+          <div><h2 id="template-prompts">保存提示语</h2><p>分别设置自动保存和手动保存时显示的说明。</p></div>
+        </header>
+        <div class="prompt-fields">
+          <v-text-field v-model="autoSaveText" density="comfortable" hide-details label="自动保存时的提示" variant="outlined" />
+          <v-text-field v-model="manualSaveText" density="comfortable" hide-details label="手动保存时的提示" variant="outlined" />
+        </div>
+      </section>
     </template>
-
     <v-snackbar v-model="snack.show" :color="snack.color" timeout="2400">{{ snack.text }}</v-snackbar>
-  </v-container>
+  </FeaturePage>
 </template>
 
 <script setup lang="ts">
@@ -111,6 +83,7 @@ import { getData } from '@/lib/api'
 import { mergeLocalSettings, saveSettingsPatch } from '@/lib/settingsWrite'
 import { navigate, type PageName } from '@/lib/nav'
 import FormSkeleton from '@/components/skeleton/FormSkeleton.vue'
+import FeaturePage from '@/components/FeaturePage.vue'
 
 function go(page: PageName): void {
   navigate(page)
@@ -294,3 +267,27 @@ async function save(): Promise<void> {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.template-guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); color: var(--text-2); font-size: 0.85rem; line-height: 1.55; }
+.template-guide .v-btn, .template-section .v-btn { min-height: 44px; }
+.template-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
+.template-section { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.template-section h2 { font-size: 1.1rem; }
+.template-section p { margin-top: 3px; color: var(--text-2); font-size: 0.85rem; }
+.template-controls { display: grid; grid-template-columns: minmax(110px, 172px) auto; gap: 8px; align-items: center; }
+.template-empty { padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-xs); background: var(--bg-card-sub); color: var(--text-2); font-size: 0.86rem; text-align: center; }
+.book-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: 6px 10px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-card-sub); }
+.book-row + .book-row { margin-top: 8px; }
+.book-row .v-btn { width: 40px; height: 44px; }
+.book-row p { grid-column: 1 / -1; color: var(--text-2); font-size: 0.77rem; }
+.prompt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 560px) {
+  .template-guide { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .template-guide .v-btn { grid-column: 2; justify-self: start; }
+  .template-controls { grid-template-columns: minmax(0, 1fr) auto; width: 100%; }
+  .prompt-fields { grid-template-columns: minmax(0, 1fr); }
+  .book-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .book-row .v-btn { grid-area: 1 / 2 / 3 / 3; }
+}
+</style>

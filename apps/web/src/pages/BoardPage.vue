@@ -1,17 +1,26 @@
 <template>
-  <template v-if="bg.enabled && bg.url">
+  <template v-if="bg.enabled && wallpaperUrl">
     <div class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
+    <!-- WebGL 液态玻璃需要一张真实的 <img> 当纹理源；它只参与采样，肉眼不可见 -->
+    <img
+      v-if="glassBackdropVisible"
+      ref="glassBackdropEl"
+      alt=""
+      aria-hidden="true"
+      class="bg-image bg-image--source"
+      :src="wallpaperUrl"
+    />
   </template>
 
-  <v-app-bar class="no-select" elevation="2" :height="isMobile ? 56 : 64">
+  <v-app-bar class="board-bar no-select" elevation="0" :height="isMobile ? 56 : 64">
     <v-app-bar-title class="board-title">
       <span class="board-brand">
         <img class="board-logo" :src="logoUrl" alt="星焰作业板" />
       </span>
       <span class="board-headings">
-        <span v-if="showBrandLine" class="board-overline">星焰作业板</span>
-        <span class="board-heading">{{ compact ? className || '星焰作业板' : titleText }}</span>
+        <span class="board-overline" :title="className || '星焰作业板'">{{ className || '星焰作业板' }}</span>
+        <span class="board-heading" :title="titleText">{{ compact && !isToday ? '历史作业' : titleText }}</span>
       </span>
     </v-app-bar-title>
 
@@ -23,10 +32,6 @@
       </v-chip>
       <v-chip v-else-if="isReadOnly" class="mx-2" color="warning" prepend-icon="mdi-lock-alert" variant="tonal">
         只读
-      </v-chip>
-
-      <v-chip v-if="className && !compact" class="mx-2" color="primary" prepend-icon="mdi-google-classroom" variant="tonal">
-        {{ className }}
       </v-chip>
 
       <v-chip
@@ -72,7 +77,7 @@
       </v-chip>
 
       <v-chip
-        v-if="isMobile && (offlineUi.status === 'offline' || ds.mode === 'local')"
+        v-if="compact && (offlineUi.status === 'offline' || ds.mode === 'local')"
         class="mx-1"
         color="warning"
         prepend-icon="mdi-cloud-off-outline"
@@ -83,7 +88,7 @@
         {{ offlineUi.status === 'offline' ? '离线' : '本地' }}
       </v-chip>
 
-      <template v-if="ds.mode !== 'local' && !ds.offline">
+      <template v-if="!compact && ds.mode !== 'local' && !ds.offline">
         <v-tooltip :text="realtimeTooltip" location="bottom">
           <template #activator="{ props }">
             <v-icon v-bind="props" class="realtime-icon" :color="statusTone" size="small">
@@ -129,7 +134,7 @@
         <v-list density="compact">
           <v-list-item :prepend-icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'" :title="isDark ? '切换到亮色模式' : '切换到暗色模式'" @click="onToggleTheme" />
           <v-list-item :prepend-icon="layoutMode === 'wall' ? 'mdi-view-grid-outline' : 'mdi-view-dashboard-variant-outline'" :title="layoutMode === 'wall' ? '切换为经典布局' : '切换为作业墙布局'" @click="toggleLayout" />
-          <v-list-item v-if="!isReadOnly" data-tutorial-anchor="notice-entry" prepend-icon="mdi-bullhorn-outline" title="发送通知" @click="openNoticeDialog" />
+          <v-list-item v-if="!isReadOnly" prepend-icon="mdi-bullhorn-outline" title="发送通知" @click="openNoticeDialog" />
         </v-list>
       </v-menu>
       <v-btn v-if="compact && !isReadOnly" aria-label="发送通知" class="act-notify mr-1" data-tutorial-anchor="notice-entry" icon="mdi-bullhorn-outline" title="发送通知" variant="tonal" @click="openNoticeDialog" />
@@ -153,7 +158,14 @@
     <board-skeleton v-else />
   </v-main>
 
-  <v-main v-if="dataReady">
+  <v-main v-if="dataReady" class="board-content">
+    <div v-if="!isToday" class="board-date-context">
+      <div class="board-date-label">
+        <v-icon icon="mdi-calendar-today" size="20" />
+        <span>正在查看 <time :datetime="board.date">{{ board.date }}</time> 的作业</span>
+      </div>
+      <v-btn :disabled="board.loading" color="primary" size="small" variant="tonal" @click="handleDateSelect(new Date())">回到今天</v-btn>
+    </div>
   <template v-if="layoutMode === 'wall'">
     <v-container class="wall-window no-select" fluid>
       <div class="wall">
@@ -168,10 +180,10 @@
 
           <div
             v-if="!isMobile && showAttendance && board.students.length > 0"
-            class="wall-att"
+            class="wall-att has-glass"
             @click="attDialogOpen = true"
           >
-            <liquid-glass />
+            <GlassLayer />
             <div class="wall-att-head">
               <v-icon color="primary" size="small">mdi-account-group</v-icon>
               <span>出勤统计</span>
@@ -207,13 +219,13 @@
             <v-card
               v-for="notification in wallNotices"
               :key="notification.id"
-              class="wall-notice"
+              class="wall-notice has-glass"
               :class="{ 'notice-urgent': notification.level === 'urgent' }"
               :color="notification.level === 'urgent' ? 'error' : 'primary'"
               variant="tonal"
               @click="openNotice(notification)"
             >
-              <liquid-glass />
+              <GlassLayer />
               <v-card-text class="d-flex align-center py-1">
                 <v-icon class="mr-2" size="small">
                   {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -231,16 +243,16 @@
             <article
               v-for="card in wallCards"
               :key="card.key"
-              class="wall-card"
+              class="wall-card has-glass"
               :class="{ 'is-empty': !card.content }"
               @click="openEditorById(card.key)"
             >
-              <liquid-glass />
+              <GlassLayer />
               <header class="wall-card-head">
                 <span class="wall-dot" :style="{ background: card.color }" />
                 <span class="wall-name">{{ card.name }}</span>
                 <v-spacer />
-                <v-icon v-if="card.content" class="wall-edit" size="x-small">mdi-pencil-outline</v-icon>
+                <v-icon v-if="!isReadOnly" class="wall-edit" size="small">{{ card.content ? 'mdi-pencil-outline' : 'mdi-plus' }}</v-icon>
               </header>
               <div class="wall-body" :style="contentStyle">
                 <template v-if="card.content">
@@ -253,11 +265,11 @@
 
           <div v-if="emptyCustomCards.length > 0 && !isReadOnly" class="wall-foot">
             <span class="wall-foot-label">自定义卡片</span>
-            <liquid-glass-pill v-for="card in emptyCustomCards" :key="card.id">
+            <GlassPill v-for="card in emptyCustomCards" :key="card.id">
               <v-chip color="primary" size="small" variant="tonal" @click="openEditorById('custom-' + card.id)">
                 <v-icon start size="small">mdi-plus</v-icon>{{ card.title }}
               </v-chip>
-            </liquid-glass-pill>
+            </GlassPill>
           </div>
         </section>
       </div>
@@ -290,7 +302,7 @@
     </v-container>
   </template>
 
-  <div v-else class="d-flex">
+  <div v-else class="board-classic d-flex">
     <v-container class="main-window flex-grow-1 no-select bloom-container" fluid>
       <!-- 与下方 homework-grid 同一条左/右基线，故不使用 v-row/v-col（负 margin 会外扩 12px） -->
       <div v-if="wallNotices.length > 0" class="notice-grid">
@@ -299,11 +311,11 @@
           :key="notification.id"
           :class="{ 'notice-urgent': notification.level === 'urgent' }"
           :color="notification.level === 'urgent' ? 'error' : 'primary'"
-          class="notice-card cursor-pointer"
+          class="notice-card cursor-pointer has-glass"
           variant="tonal"
           @click="openNotice(notification)"
         >
-          <liquid-glass />
+          <GlassLayer />
           <v-card-text class="d-flex align-center py-3 notice-card-body">
             <v-icon class="mr-2" size="small">
               {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -455,6 +467,7 @@
     :notice="readingNotice"
     :queue-total="noticeReadQueue.length"
     @read="confirmNoticeRead"
+    @replied="onNoticeReplied"
   />
 
   <exam-board-picker
@@ -513,6 +526,11 @@
         <div class="text-h4 font-weight-medium mb-4" style="line-height: 1.5">{{ activeNotice.title || '通知' }}</div>
         <div v-if="activeNotice.popup === false" class="text-caption text-medium-emphasis mb-2">该通知未开启弹窗提醒，仅在此处与首页通知区展示</div>
         <div class="text-subtitle-1 text-grey">{{ activeNotice.content }}</div>
+        <notice-reply-form
+          :notice-id="activeNotice.id"
+          :replies="activeNotice.myReplies"
+          @replied="onNoticeReplied"
+        />
       </v-card-text>
       <v-divider />
       <v-card-actions class="pa-4">
@@ -543,38 +561,49 @@
 
   <v-snackbar v-model="snack.show" :color="snack.color" :timeout="2400">{{ snack.text }}</v-snackbar>
   <a
-    class="icp-beian"
+    class="icp-beian board-corner-badge has-glass"
     href="https://beian.miit.gov.cn/"
     rel="noopener noreferrer"
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
-  >粤ICP备2026147155号-2</a>
+  >
+    <GlassLayer />
+    <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
+  </a>
 
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useDisplay } from 'vuetify'
-import type { ExamItem, ExamSubjectItem, NoticeItem, StudentItem, SubjectInfo } from '@starflame/shared'
+import type { ExamItem, ExamSubjectItem, NoticeItem, NoticeReplyItem, StudentItem, SubjectInfo } from '@starflame/shared'
 import { getData, patchData, postData } from '@/lib/api'
 import { playTone, unlockAudioOnFirstGesture } from '@/lib/soundPresets'
 import { ensureNoticePermission, sendSystemNotice } from '@/lib/systemNotify'
+import {
+  NOTICE_DISPLAY_MODES_KEY,
+  NOTICE_POPUP_POSITION_KEY,
+  normalizeNoticeDisplayModes,
+  normalizeNoticePopupPosition,
+  resolveNoticePopupPosition,
+} from '@/lib/noticeDisplay'
 import { onBoardChange, onLatency, onRealtimeStatus } from '@/lib/realtime'
+import { speakNotice } from '@/lib/noticeSpeech'
+import { DEFAULT_SPEAK_VOICE } from '@/lib/ttsVoices'
 import { captureSnapshot, discardPending, ds, flushPending } from '@/lib/dataSource'
 import { initOffline, offlineUi, retryNow, setOfflineNotify, setOfflineReloadHandler } from '@/lib/offline'
 import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/theme'
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { applyLiquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlassSettings'
-import { startGlassScrollDegrade, stopGlassScrollDegrade } from '@/lib/glassScroll'
+import { applyLiquidGlassConfig, glassBackdrop, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
-import LiquidGlass from '@/components/ui/LiquidGlass.vue'
-import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
+import GlassLayer from '@/components/ui/GlassLayer.vue'
+import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -598,6 +627,7 @@ import TutorialCard from '@/components/tutorial/TutorialCard.vue'
 import TeacherLoginDialog from '@/components/tutorial/TeacherLoginDialog.vue'
 import HomeworkTransferDialog from '@/components/home/HomeworkTransferDialog.vue'
 import NoticeReadDialog from '@/components/NoticeReadDialog.vue'
+import NoticeReplyForm from '@/components/NoticeReplyForm.vue'
 import ExamBoardPicker from '@/components/ExamBoardPicker.vue'
 import BoardSkeleton from '@/components/skeleton/BoardSkeleton.vue'
 import ExamConfigDialog from '@/components/home/ExamConfigDialog.vue'
@@ -618,9 +648,11 @@ import {
 } from '@/lib/tutorial'
 import { syncUpdateSchedule } from '@/lib/updateScheduleSync'
 import { resolveAutoBoardDate, type AutoDateResult } from '@/lib/boardAutoDate'
-import { deviceMode, isMobileUi } from '@/lib/deviceMode'
-import { isDesktop, toggleFullscreen as platformToggleFullscreen } from '@/lib/platform'
+import { isMobileUi } from '@/lib/deviceMode'
+import { isDesktop, setFullscreen as platformSetFullscreen, showNoticePopup, toggleFullscreen as platformToggleFullscreen, windowState as platformWindowState } from '@/lib/platform'
 import { readBellOffsetConfig } from '@/lib/bellOffset'
+import { useWallpaperDay } from '@/lib/useWallpaperDay'
+import { resolveGalleryWallpaper, resolveWallpaperSource } from '@/lib/wallpaperSources'
 import {
   backgroundSetting,
   boolSetting,
@@ -735,11 +767,6 @@ const isMobile = ref(false)
 const { smAndDown } = useDisplay()
 const compact = computed(() => isMobile.value || smAndDown.value)
 
-/**
- * 顶栏左侧品牌行「星焰作业板」：只在桌面模式与一体机模式下显示，
- * 手机/平板布局顶栏空间紧张，不显示。
- */
-const showBrandLine = computed(() => deviceMode.value === 'desktop' || deviceMode.value === 'terminal')
 const pwaPrompt = ref<{ prompt: () => Promise<void> } | null>(null)
 const highlightedCards = ref<Record<string, boolean>>({})
 const snack = reactive({ show: false, text: '', color: 'success' })
@@ -766,8 +793,8 @@ function enqueueUnreadNotices(items: NoticeItem[]): void {
   if (session.role !== 'terminal') return
   for (const item of items) {
     if (item.readAt) continue
-    // 关闭「弹窗提醒」的通知只在首页通知区/抽屉里展示，不打断大屏
-    if (item.popup === false) continue
+    // 关闭「弹窗提醒」的通知只在首页通知区/抽屉里展示；开启「整屏展示」的通知仍需入队后才全屏
+    if (item.popup === false && item.fullscreen !== true) continue
     if (noticeReadQueue.value.some((queued) => queued.id === item.id)) continue
     noticeReadQueue.value.push(item)
   }
@@ -789,6 +816,18 @@ async function markNoticeRead(item: NoticeItem): Promise<void> {
   item.readCount = result.readCount ?? (item.readCount ?? 0) + 1
 }
 
+/** 一体机回复通知后：同步本地缓存的回复数与回复列表 */
+function onNoticeReplied(item: NoticeReplyItem, replyCount: number): void {
+  const targets = [activeNotice.value, readingNotice.value, ...(board.data?.notices ?? [])]
+  for (const target of targets) {
+    if (!target || target.id !== item.noticeId) continue
+    if (!target.myReplies?.some((row) => row.id === item.id)) {
+      target.myReplies = [...(target.myReplies ?? []), item]
+    }
+    target.replyCount = replyCount
+  }
+}
+
 /** 弹窗里的「我已阅读」 */
 async function confirmNoticeRead(): Promise<void> {
   const item = readingNotice.value
@@ -804,6 +843,81 @@ async function confirmNoticeRead(): Promise<void> {
   }
 }
 
+/**
+ * 整屏通知：一体机收到「整屏展示」通知时把整块屏幕切成系统全屏，
+ * 让通知覆盖整个大屏（而不是只铺满应用窗口），读完再恢复原窗口状态。
+ */
+let noticeFullscreenPrev = false
+let noticeFullscreenActive = false
+let noticeFullscreenWaitingGesture = false
+
+/** 浏览器要求用户手势才能进入全屏：先撤掉等待手势的监听 */
+function clearNoticeFullscreenGesture(): void {
+  if (!noticeFullscreenWaitingGesture) return
+  noticeFullscreenWaitingGesture = false
+  window.removeEventListener('pointerdown', retryNoticeFullscreen)
+  window.removeEventListener('keydown', retryNoticeFullscreen)
+}
+
+/** 进入整屏展示：先记录原状态，老师原本就全屏时不重复进入、也不会被误退出 */
+async function enterNoticeFullscreen(): Promise<void> {
+  if (noticeFullscreenActive || readingNotice.value?.fullscreen !== true) return
+  try {
+    noticeFullscreenPrev = Boolean((await platformWindowState())?.fullscreen)
+  } catch {
+    noticeFullscreenPrev = Boolean(typeof document !== 'undefined' && document.fullscreenElement)
+  }
+  if (noticeFullscreenPrev) {
+    clearNoticeFullscreenGesture()
+    return
+  }
+  let entered = false
+  try {
+    entered = await platformSetFullscreen(true)
+  } catch {
+    entered = false
+  }
+  if (entered) {
+    noticeFullscreenActive = true
+    clearNoticeFullscreenGesture()
+    return
+  }
+  if (!noticeFullscreenWaitingGesture) {
+    // 浏览器在无手势时拒绝全屏：等这一屏上的第一次触摸/按键再重试
+    noticeFullscreenWaitingGesture = true
+    window.addEventListener('pointerdown', retryNoticeFullscreen)
+    window.addEventListener('keydown', retryNoticeFullscreen)
+  }
+}
+
+/** 手势到达后重试进入全屏 */
+function retryNoticeFullscreen(): void {
+  clearNoticeFullscreenGesture()
+  void enterNoticeFullscreen()
+}
+
+/** 退出整屏展示：只退出我们自己进入的全屏，老师原本的全屏保持不动 */
+async function exitNoticeFullscreen(): Promise<void> {
+  clearNoticeFullscreenGesture()
+  if (!noticeFullscreenActive) return
+  noticeFullscreenActive = false
+  if (noticeFullscreenPrev) return
+  try {
+    await platformSetFullscreen(false)
+  } catch {
+    // 退出全屏失败忽略
+  }
+}
+
+watch(
+  () => readingNotice.value?.fullscreen === true,
+  (want: boolean) => {
+    if (session.role !== 'terminal') return
+    if (want) void enterNoticeFullscreen()
+    else void exitNoticeFullscreen()
+  },
+)
+
 /** 轮询/实时收到新通知时：自动弹窗 + 系统通知 + 提示音 */
 function handleFreshNotices(): void {
   const notices = board.notices ?? []
@@ -818,15 +932,50 @@ function handleFreshNotices(): void {
 
   for (const item of fresh) knownNoticeIds.add(item.id)
 
+  // 只有授权码为「一体机」（terminal）的设备才弹窗 / 全屏 / 朗读；
+  // 其他设备（老师、学生、家长、游客）只在首页看置顶通知，或在右上角通知页看历史
+  if (!isTerminalDevice.value) return
+
   enqueueUnreadNotices(fresh)
+  // 朗读通知：老师勾选「朗读」的通知在一体机收到时自动播报标题+正文
+  if (settings.value['notification.speakEnabled'] !== false) {
+    const voice = String(settings.value['notification.speakVoice'] ?? DEFAULT_SPEAK_VOICE)
+    const speakVolume = Number(
+      settings.value['notification.speakVolume'] ?? settings.value['notification.volume'] ?? 80,
+    ) / 100
+    for (const item of fresh) {
+      if (item.speak !== true) continue
+      const text = [item.title, item.content].filter(Boolean).join('。')
+      if (text.trim()) speakNotice({ text, voice, volume: speakVolume })
+    }
+  }
   // 只有开启「弹窗提醒」的通知才走系统通知与提示音
   const popupFresh = fresh.filter((item) => item.popup !== false)
+  // 桌面端按「通知显示设置」分流：内置悬浮窗 / 系统通知（可多选，只存本机）；网页端没有悬浮窗，始终走系统通知
+  const displayModes = normalizeNoticeDisplayModes(localSettings.value[NOTICE_DISPLAY_MODES_KEY])
+  const wantsPopup = isDesktop && displayModes.includes('popup')
+  const wantsSystem = !isDesktop || displayModes.includes('system')
+  const popupPosition = resolveNoticePopupPosition(
+    displayModes,
+    normalizeNoticePopupPosition(localSettings.value[NOTICE_POPUP_POSITION_KEY]),
+  )
   for (const item of popupFresh) {
-    sendSystemNotice(
-      item.level === 'urgent' ? '加急通知 · ' + item.title : '班级通知 · ' + item.title,
-      item.content || '点击查看通知详情',
-      item.level === 'urgent',
-    )
+    const systemTitle = item.level === 'urgent' ? '加急通知 · ' + item.title : '班级通知 · ' + item.title
+    const systemBody = item.content || '点击查看通知详情'
+    const urgent = item.level === 'urgent'
+    if (wantsPopup) {
+      void showNoticePopup({
+        title: item.title,
+        content: item.content || '点击查看通知详情',
+        urgent,
+        position: popupPosition,
+        theme: currentTheme() === 'dark' ? 'dark' : 'light',
+      }).then((shown) => {
+        // 悬浮窗被系统拒绝（如显卡驱动/窗口创建失败）时兜底，至少别漏掉这条通知
+        if (!shown && !wantsSystem) sendSystemNotice(systemTitle, systemBody, urgent)
+      })
+    }
+    if (wantsSystem) sendSystemNotice(systemTitle, systemBody, urgent)
   }
 
   if (popupFresh.length === 0) return
@@ -965,6 +1114,8 @@ const wallNotices = computed(() =>
 
 const className = computed(() => session.classInfo?.name ?? '')
 const isReadOnly = computed(() => Boolean(session.device?.isReadOnly))
+// 是否为「一体机」授权设备：只有它才享受弹窗、整屏展示与语音朗读
+const isTerminalDevice = computed(() => session.role === 'terminal')
 // 随机点名入口常显：只有班级设置里明确关闭时才隐藏（花名册为空时由弹窗内部提示）
 const randomPickerFeature = computed(() => boolSetting(settings.value, 'randomPicker.enabled', true))
 const randomPickerEnabled = computed(
@@ -992,17 +1143,31 @@ const AUTO_DATE_INTERVAL = 30 * 1000
 const HOMEWORK_DATES_TTL = 10 * 60 * 1000
 
 // 卡片主题（默认 / 玻璃 / 液态玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
-// 液态玻璃还额外把 liquid.* 那组参数翻译成 CSS 变量 + 折射层 props。
+// 液态玻璃的每个参数都直接喂给 <GlassSurface>（见 lib/liquidGlass.ts），改完立刻生效。
 // 设置页改完返回看板时，bootstrap 会带回新的 settings，这里随之切换。
 watchEffect(() => {
-  // 卡片主题与 liquid.* 都是本机设置（localSettings），不随云端设置走
+  // 卡片主题是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
   applyCardTheme(mode)
   applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
-  // 只有毛玻璃主题需要在滚动时临时关掉背景模糊（见 lib/glassScroll.ts）；
-  // 液态玻璃改为滚动中保持实时折射，不再降级。
-  if (mode === 'glass') startGlassScrollDegrade()
-  else stopGlassScrollDegrade()
+})
+
+// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。选 svg/auto 时不渲染它。
+const glassBackdropEl = ref<HTMLImageElement | null>(null)
+const glassBackdropVisible = computed(
+  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer === 'webgl',
+)
+
+watch(
+  [glassBackdropEl, glassBackdropVisible],
+  () => {
+    glassBackdrop.value = glassBackdropVisible.value ? glassBackdropEl.value : null
+  },
+  { immediate: true, flush: 'post' },
+)
+
+onBeforeUnmount(() => {
+  glassBackdrop.value = null
 })
 
 // 作息时间表 -> 桌面主进程：上课时段暂停静默更新（网页端为空操作）
@@ -1144,8 +1309,15 @@ const weeklySchedule = computed<
 // background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）
 const bg = computed(() => backgroundSetting({ ...settings.value, ...localSettings.value }))
 
+const wallpaperDay = useWallpaperDay()
+const wallpaperUrl = computed(() => {
+  const fromGallery = resolveGalleryWallpaper(bg.value.gallery, wallpaperDay.value)
+  if (fromGallery) return fromGallery.url
+  return resolveWallpaperSource(bg.value.url, wallpaperDay.value).url
+})
+
 const bgImageStyle = computed(() => ({
-  backgroundImage: 'url(' + bg.value.url + ')',
+  backgroundImage: 'url(' + wallpaperUrl.value + ')',
   filter: 'blur(' + bg.value.blur + 'px)',
 }))
 
@@ -1209,7 +1381,7 @@ function parseDateString(value: string): Date {
 const isToday = computed(() => board.date.replace(/-/g, '') === formatDate(new Date()))
 
 const titleText = computed(() => {
-  // 班级名已在右侧 chip 展示，这里只放日期语义，避免长标题被省略号截断
+  // 上方副标题显示班级，这一行只显示当前作业日期。
   const current = board.date ? board.date.replace(/-/g, '') : ''
   if (!current) return '今天的作业'
   const today = new Date()
@@ -1963,7 +2135,6 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  stopGlassScrollDegrade()
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (autoDateTimer) window.clearInterval(autoDateTimer)
   stopRealtime?.()
@@ -1974,6 +2145,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('pageshow', onPageShow)
   setOfflineNotify(null)
   setOfflineReloadHandler(null)
+  clearNoticeFullscreenGesture()
+  void exitNoticeFullscreen()
 })
 </script>
 
@@ -2084,14 +2257,12 @@ onBeforeUnmount(() => {
   line-height: 1.1;
 }
 
-/* 品牌行：桌面 / 一体机模式下显示在「今天的作业」上方 */
+/* 班级与日期分两行，给窄屏工具栏保留操作空间。 */
 .board-overline {
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: .14em;
-  color: var(--brand-2, #f4511e);
-  opacity: .85;
+  font-size: .72rem;
+  font-weight: 650;
+  line-height: 1.25;
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2146,25 +2317,58 @@ onBeforeUnmount(() => {
   transform: scale(1.05);
 }
 
+/* WebGL 液态玻璃的纹理源：与 .bg-image 完全重合，只是自己不可见 */
+.bg-image--source {
+  object-fit: cover;
+  object-position: center;
+  opacity: 0;
+}
+
 .bg-overlay {
   background: #000;
 }
 
-.main-window {
-  overflow-y: auto;
-  max-height: calc(100vh - 64px);
-  padding-bottom: 110px;
+.board-bar {
+  border-bottom: 1px solid var(--border);
 }
 
-.wall-window {
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-  padding: 12px 16px 108px;
+.board-bar :deep(.v-toolbar__append) { gap: 2px; margin-inline-end: 10px; }
+.board-bar :deep(.v-toolbar__append .v-btn--icon) { width: 44px; height: 44px; }
+.board-bar :deep(.v-chip) { max-width: 220px; }
+.board-bar :deep(.v-chip__content) { overflow: hidden; text-overflow: ellipsis; display: block; }
+.board-classic, .main-window { min-width: 0; }
+.main-window, .wall-window { padding: 14px clamp(12px, 1.8vw, 26px) 42px; }
+
+.board-date-context {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 12px clamp(12px, 1.8vw, 26px) 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-card);
+  color: var(--text-1);
+}
+.board-date-label { display: flex; align-items: center; gap: 8px; font-size: .875rem; }
+.board-date-label time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.board-date-context :deep(.v-btn) { min-height: 40px; }
+
+@media (max-width: 599px) {
+  .board-bar :deep(.v-toolbar__append) { margin-inline-end: 4px; gap: 0; }
+  .board-bar :deep(.v-toolbar-title) { margin-inline-start: 10px; }
+  .board-bar :deep(.v-chip) { margin-inline: 2px !important; }
+  .board-bar :deep(.v-chip__prepend) { display: none; }
+  .board-bar :deep(.act-notify) { margin-inline-end: 0 !important; }
+  .main-window, .wall-window { padding-bottom: 70px; }
 }
 
 .wall {
   display: grid;
-  grid-template-columns: minmax(260px,22%) minmax(0,1fr);
+  grid-template-columns: minmax(220px, 22%) minmax(0, 1fr);
   gap: 14px;
   align-items: stretch;
   min-height: calc(100vh - 244px);
@@ -2338,8 +2542,8 @@ onBeforeUnmount(() => {
 
 .wall-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill,minmax(220px,1fr));
-  grid-auto-rows: minmax(120px,1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  grid-auto-rows: minmax(120px, auto);
   gap: 12px;
   flex: 1 1 auto;
   min-height: 0;
@@ -2360,14 +2564,16 @@ onBeforeUnmount(() => {
   transition: transform .2s var(--ease-spring, ease),box-shadow .2s ease;
 }
 
-.wall-card:hover {
+.wall-card.is-editable { cursor: pointer; }
+.wall-card:not(.is-editable) { cursor: default; }
+.wall-card.is-editable:focus-visible { outline: 2px solid var(--sf-accent-primary, var(--brand-1)); outline-offset: 2px; }
+.wall-card.is-editable:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, .2));
 }
 
 .wall-card.is-empty {
   border-style: dashed;
-  opacity: .55;
 }
 
 .wall-card-head {
@@ -2391,12 +2597,14 @@ onBeforeUnmount(() => {
 }
 
 .wall-edit {
-  opacity: 0;
+  color: var(--text-2);
+  opacity: .75;
   transition: opacity .2s ease;
 }
 
-.wall-card:hover .wall-edit {
-  opacity: .55;
+.wall-card:hover .wall-edit,
+.wall-card:focus-visible .wall-edit {
+  opacity: 1;
 }
 
 .wall-body {
@@ -2413,7 +2621,7 @@ onBeforeUnmount(() => {
 }
 
 .wall-placeholder {
-  color: var(--text-3, #8a8078);
+  color: var(--text-2);
   font-size: 13px;
 }
 
@@ -2431,6 +2639,11 @@ onBeforeUnmount(() => {
   letter-spacing: .04em;
 }
 
+/* 自定义卡片按钮不再包一层胶囊宿主，这里补回「不被压缩」的旧行为 */
+.wall-foot .v-chip {
+  flex: none;
+}
+
 @media(max-width:900px) {
   .wall {
     grid-template-columns: minmax(0,1fr);
@@ -2445,7 +2658,7 @@ onBeforeUnmount(() => {
   }
 
   .wall-grid {
-    grid-template-columns: repeat(auto-fill,minmax(160px,1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
   }
 }
 

@@ -1,6 +1,6 @@
 <template>
-  <v-card v-if="visible" border class="pwa-install-card mt-4" variant="flat">
-    <liquid-glass />
+  <v-card v-if="visible" border class="pwa-install-card mt-4 has-glass" variant="flat">
+    <GlassLayer />
     <v-card-title class="d-flex align-center text-subtitle-1">
       安装应用与授权
       <v-spacer />
@@ -38,7 +38,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import GlassLayer from '@/components/ui/GlassLayer.vue'
 
 interface Item {
   key: string

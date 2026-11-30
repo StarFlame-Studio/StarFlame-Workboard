@@ -42,7 +42,7 @@
         <v-card-title class="text-subtitle-1">{{ form.id ? '编辑通知' : '新建通知' }}</v-card-title>
         <v-card-text>
           <v-alert v-if="formError" type="error" variant="tonal" density="compact" class="mb-3">{{ formError }}</v-alert>
-          <v-text-field v-model="form.title" label="标题" density="compact" variant="outlined" maxlength="64" counter class="mb-3" />
+          <v-text-field v-model="form.title" label="标题（可选，留空则按正文显示）" density="compact" variant="outlined" maxlength="64" counter class="mb-3" />
           <v-textarea v-model="form.content" label="内容" rows="5" density="compact" variant="outlined" maxlength="2000" counter class="mb-3" />
           <v-row dense>
             <v-col cols="12" md="4">
@@ -147,12 +147,8 @@ function openEdit(notice: Notice) {
 }
 
 async function submit() {
-  if (!form.title.trim()) {
-    formError.value = '请填写标题'
-    return
-  }
-  if (!form.content.trim()) {
-    formError.value = '请填写内容'
+  if (!form.title.trim() && !form.content.trim()) {
+    formError.value = '标题与内容不能同时为空'
     return
   }
   if (!form.popup && !form.pinned) {

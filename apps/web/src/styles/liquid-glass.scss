@@ -1,246 +1,86 @@
 /* ============================================================
-   液态玻璃主题 · 全局规则（宿主皮肤）
+   液态玻璃主题（GlassSurface 版）
+   ------------------------------------------------------------
+   玻璃本体由 components/ui/GlassSurface.vue 绘制，这个文件只负责两件事：
 
-   延续 PR #1 的两层材质：
-     · 折射 —— <LiquidGlass> 铺在卡片里当背景层，负责 backdrop-filter: url(#…) 的位移，
-       让背后的画面沿圆角被真正弯折；
-     · 皮肤 —— 这份 CSS 负责霜层 / 135° 高光 / 玻璃厚度 / 外投影。
+   1) 让宿主卡片 / 胶囊变「透明」。
+      GlassSurface 用 backdrop-filter: url(#filter) 采样自己背后的真实画面，
+      宿主只要有不透明底色或阴影，折射层就采不到东西，看起来就只剩一层白雾。
 
-   胶囊按钮和 chip 使用普通背景模糊，保留原有的内容宽度和圆角。
+   2) 处理层级。
+      玻璃层是绝对定位的 z-index: 0，宿主内容必须压在上面。
+      液态玻璃刻意不做滚动降级：滚动过程中继续保持实时折射。
 
    开关：lib/cardTheme.ts 往 <html> 挂 .ct-liquid（卡片主题 = 液态玻璃时）。
-   放在 main.scss 最后 @use，用来盖掉 base.css 里 .v-card / .v-btn 的底色与阴影。
-
-   权重说明见 glass.scss —— base.css 里 .v-card 的阴影规则带 !important 且是 (0,4,0)，
-   所以每个 v-card 宿主都要再叠一个 .v-card（或再叠一次自身类名）把权重抬上去。
    ============================================================ */
 
-@use 'liquid-glass-mixins' as lg;
-
-html.ct-liquid {
-  /* ---- 亮色：冷白玻璃 ---- */
-  --lg-frost: rgba(255, 255, 255, 0.14);
-  --lg-pill-frost: rgba(255, 255, 255, 0.30);
-  --lg-pill-blur: 10px;
-  --lg-rim: rgba(255, 255, 255, 0.8);
-
-  /* 135° 斜向反光：左上偏亮、右下带一点回光 */
-  --lg-sheen: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.276) 0%,
-    rgba(255, 255, 255, 0.048) 36%,
-    rgba(255, 255, 255, 0.006) 62%,
-    rgba(255, 255, 255, 0.132) 100%
-  );
-  --lg-pill-sheen: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.30) 0%,
-    rgba(255, 255, 255, 0.042) 45%,
-    rgba(255, 255, 255, 0.132) 100%
-  );
-
-  /* inset 前两条对应组件 .glass-surface--svg 的「玻璃厚度」，第三条是顶部高光；
-     外面三条是组件那套 0/4/16 → 0/8/24 → 0/16/56 的柔和投影 */
-  --lg-shadow:
-    inset 0 0 2px 1px rgba(28, 25, 23, 0.06),
-    inset 0 0 10px 2px rgba(28, 25, 23, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 4px 16px rgba(17, 17, 26, 0.05),
-    0 8px 24px rgba(17, 17, 26, 0.05),
-    0 16px 56px rgba(17, 17, 26, 0.05);
-  --lg-pill-shadow:
-    inset 0 0 1px 1px rgba(28, 25, 23, 0.1),
-    inset 0 0 6px 2px rgba(28, 25, 23, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 3px 10px rgba(17, 17, 26, 0.06),
-    0 6px 18px rgba(17, 17, 26, 0.05);
+html.ct-liquid .has-glass {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
-/* ---- 深色：暖灰玻璃，描边转为亮色 ----
-   v-theme--dark 可能挂在 <html> 本身，也可能挂在 .v-application 上，两种都覆盖 */
-html.ct-liquid:is(.v-theme--dark, :has(.v-theme--dark)) {
-  --lg-frost: rgba(94, 89, 85, 0.14);
-  --lg-pill-frost: rgba(127, 122, 118, 0.24);
-  --lg-rim: rgba(255, 255, 255, 0.32);
-
-  --lg-sheen: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.128) 0%,
-    rgba(255, 255, 255, 0.024) 36%,
-    rgba(255, 255, 255, 0) 62%,
-    rgba(255, 255, 255, 0.064) 100%
-  );
-  --lg-pill-sheen: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.128) 0%,
-    rgba(255, 255, 255, 0.016) 45%,
-    rgba(255, 255, 255, 0.064) 100%
-  );
-
-  --lg-shadow:
-    inset 0 0 2px 1px rgba(255, 255, 255, 0.24),
-    inset 0 0 10px 4px rgba(255, 255, 255, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 4px 16px rgba(0, 0, 0, 0.28),
-    0 8px 24px rgba(0, 0, 0, 0.22),
-    0 16px 56px rgba(0, 0, 0, 0.18);
-  --lg-pill-shadow:
-    inset 0 0 1px 1px rgba(255, 255, 255, 0.12),
-    inset 0 0 6px 2px rgba(255, 255, 255, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.288);
+/* 给绝对定位的玻璃层提供定位上下文。
+   注意必须排除「自己已经定位」的宿主：浮动工具栏是 position: absolute + bottom: 24px
+   贴底居中的，如果这里再把它改成 relative，它就会掉回 0 高度的容器里、被顶出视口，
+   看起来就是整条胶囊容器凭空消失了。 */
+html.ct-liquid .has-glass:not(.floating-toolbar):not(.board-corner-badge) {
+  position: relative;
 }
 
-/* ---------- 卡片：作业卡 / 出勤卡 / 空科目卡 / 时间卡 / 一言卡 / 考试卡 / 作业墙 ----------
-   .wall-card、.wall-att 是 BoardPage 里的普通元素（没有 .v-card 类），
-   但那边写了 `.wall-card { background/box-shadow }` 这类 (0,3,0) 的规则，
-   所以这两个也要叠一次自身类名把权重抬到 (0,4,1)。 */
-$lg-cards:
-  '.grid-item > .v-card.v-card',
-  '.empty-subject-card.v-card.v-card',
-  '.time-card.v-card.v-card',
-  '.hitokoto-card.v-card.v-card',
-  '.concise-exam-card.v-card.v-card',
-  '.pwa-install-card.v-card.v-card',
-  '.theme-intro-card.v-card.v-card',
-  '.tutorial-card.v-card.v-card',
-  '.notice-card.v-card.v-card',
-  '.wall-notice.v-card.v-card',
-  '.wall-rail-time.v-card.v-card',
-  '.wall-rail-hitokoto.v-card.v-card',
-  '.wall-rail-exam.v-card.v-card',
-  '.wall-card.wall-card',
-  '.wall-att.wall-att';
-
-/* ---------- 胶囊：底栏功能按钮 / 空科目按钮 / 空科目 chip / 自定义卡片 chip ----------
-   HomeActions.vue 与 HomeworkGrid.vue 都是 scoped 样式，
-   其中带 !important 的底色/阴影规则加上 [data-v-xxx] 后能到 (0,4,0)，
-   这里再叠一个同类名把权重抬到 (0,5,1)。 */
-$lg-pills:
-  '.home-actions .act.act',
-  '.empty-buttons .empty-btn.empty-btn',
-  '.empty-subjects .v-chip.v-chip',
-  '.wall-foot .v-chip.v-chip';
-
-@each $card in $lg-cards {
-  html.ct-liquid #{$card} {
-    @include lg.surface;
-
-    /* 描边盖在取样层之上，既不改变布局，也不会被强模糊吃掉。 */
-    > .lg-layer::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      box-shadow: inset 0 0 0 1px var(--lg-rim);
-    }
-  }
+/* 宿主里的内容压在玻璃层之上（玻璃层自己是 .glass-layer）。
+   注意必须排除 Vuetify 卡片自带的四个绝对定位装饰层：loader / image / overlay / underlay。
+   它们本来是 position: absolute 的浮层（loader 是顶部进度条、overlay 是悬停遮罩、
+   underlay 是 variant="tonal" 的底色），一旦被改成 relative 就会掉进 flex 布局里变成
+   占位的 flex 项 —— 浮动工具栏就是这样被 v-card__loader 挤掉了 130px 宽度，
+   导致「上一天 / 字号 / 日历 / 刷新」图标整体右移、被卡片 overflow 裁掉。 */
+html.ct-liquid
+  .has-glass
+  > :not(.glass-layer):not(.v-card__loader):not(.v-card__image):not(.v-card__overlay):not(.v-card__underlay) {
+  position: relative;
+  z-index: 1;
 }
 
-@each $pill in $lg-pills {
-  html.ct-liquid #{$pill} {
-    @include lg.pill;
-  }
+/* 半透明整体会毁掉 backdrop-filter：祖先 opacity < 1 时折射只能采样到空内容。
+   「空科目 / 空作业」卡片原本用 opacity 变淡，这里改成只降内容、不降整卡。 */
+html.ct-liquid .has-glass {
+  opacity: 1 !important;
 }
 
-/* 全屏按钮另有实体描边；只隐藏其颜色，保留按钮尺寸和键盘焦点环。 */
-html.ct-liquid:is(.v-theme--dark, :has(.v-theme--dark)) .home-actions .act.act-full {
+html.ct-liquid .has-glass.is-empty > :not(.glass-layer),
+html.ct-liquid .has-glass.empty-subject-card > :not(.glass-layer) {
+  opacity: 0.62;
+}
+
+html.ct-liquid .has-glass.empty-subject-card:hover > :not(.glass-layer) {
+  opacity: 1;
+}
+
+/* 浮动工具栏自带磨砂背景与模糊，液态玻璃下交给折射层，避免两层模糊叠加 */
+html.ct-liquid .has-glass.floating-toolbar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* 「全屏」按钮原本用不透明的 --bg-card-sub 底色，会整块挡住折射层 */
+html.ct-liquid .sf-glass-pill > .v-btn.act-full {
+  background: rgba(var(--v-theme-on-surface), 0.08) !important;
   border-color: transparent !important;
 }
 
-/* 浮动工具栏仍由原来的固定容器定位。只保留内层的实时折射，
-   避免外层的磨砂滤镜先模糊背景，或把内层的取样限制在工具栏内部。
-   选择器覆盖旧的亮暗 hover 底色及 base.css 的通用卡片投影。 */
-html.ct-liquid .floating-toolbar.floating-toolbar.v-card {
-  @include lg.pill(absolute);
-  border-color: var(--lg-rim) !important;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+/* 液态玻璃不做滚动降级：滚动过程中保持实时折射（毛玻璃主题同样不做降级） */
 
-  > .toolbar-buttons {
-    position: relative;
-    z-index: 1;
-  }
+/* ---------------- 胶囊 ---------------- */
+
+.sf-glass-pill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--r-pill, 999px);
 }
 
-/* ---------- 玻璃卡片里的列表 ----------
-   base.css 有一条全局的 `.v-list { background: var(--bg-card) !important }`（实色底），
-   会把卡片正文里的 v-list —— 比如「安装应用与授权」卡的权限列表 —— 整块盖成不透明，
-   液态玻璃的霜层与高光在正文区域被切掉一块，只剩卡片外圈是玻璃。
-   这里只在玻璃卡片内部把列表底打回透明；悬停 / 选中的底色也换成半透明。 */
-@each $card in $lg-cards {
-  html.ct-liquid #{$card} .v-list {
-    background: transparent !important;
-  }
-
-  html.ct-liquid #{$card} .v-list-item:hover {
-    background: rgba(var(--v-theme-on-surface), 0.06) !important;
-  }
-
-  html.ct-liquid #{$card} .v-list-item--active {
-    background: rgba(var(--v-theme-primary), 0.14) !important;
-  }
-}
-
-/* 卡片正文要压在折射层（.lg-layer，z-index: 0）之上；
-   折射层自己是 .lg-layer，排除掉。 */
-@each $card in $lg-cards {
-  html.ct-liquid #{$card} > *:not(.lg-layer) {
-    position: relative;
-    z-index: 1;
-  }
-}
-
-/* Vuetify 的 tonal/flat 变体会把颜色画在子元素 underlay 上，那层会盖住玻璃，
-   这里一并透明掉。 */
-html.ct-liquid .home-actions .act .v-btn__underlay,
-html.ct-liquid .empty-buttons .empty-btn .v-btn__underlay,
-html.ct-liquid .empty-subjects .v-chip .v-chip__underlay,
-html.ct-liquid .wall-foot .v-chip .v-chip__underlay {
-  background: transparent !important;
-  opacity: 0 !important;
-}
-
-/* ---------- 通知卡：在霜层 + 高光上再补一层很淡的主题色 ----------
-   保留原来 tonal 底的语义（普通=主线蓝、加急=红），透明度远低于原底色，
-   液态玻璃的 135° 高光仍然叠在下面。 */
-html.ct-liquid .notice-card.v-card.v-card,
-html.ct-liquid .wall-notice.v-card.v-card {
-  background-image:
-    linear-gradient(
-      rgba(var(--v-theme-primary, 47, 127, 209), 0.1),
-      rgba(var(--v-theme-primary, 47, 127, 209), 0.1)
-    ),
-    var(--lg-sheen, none) !important;
-}
-
-html.ct-liquid .notice-card.notice-urgent.v-card.v-card,
-html.ct-liquid .wall-notice.notice-urgent.v-card.v-card {
-  background-image:
-    linear-gradient(
-      rgba(var(--v-theme-error, 229, 72, 77), 0.16),
-      rgba(var(--v-theme-error, 229, 72, 77), 0.16)
-    ),
-    var(--lg-sheen, none) !important;
-}
-
-/* ---------- 悬停：保住玻璃外观，不加额外投影 ----------
-   index.scss / HomeworkGrid / HomeActions / ConciseExamCard / BoardPage 里给了这些元素
-   带 !important 的 hover 投影，会把玻璃的厚度顶掉；这里用同一份值覆盖回去。 */
-@each $card in $lg-cards {
-  html.ct-liquid #{$card}:hover {
-    box-shadow: var(--lg-shadow) !important;
-  }
-}
-
-@each $pill in $lg-pills {
-  html.ct-liquid #{$pill}:hover {
-    box-shadow: var(--lg-pill-shadow) !important;
-  }
-}
-
-/* 关闭「卡片悬浮效果」时也保留玻璃本身：--lg-shadow 里那两条 inset 是玻璃的
-   厚度与高光，去掉就不是液态玻璃了（真正的悬浮上浮由 index.scss 的 transform 负责，
-   仍然会被那句 transform:none 关掉）。 */
-html.ct-liquid .grid-masonry.no-card-hover .grid-item > .v-card.v-card {
-  box-shadow: var(--lg-shadow) !important;
+/* 按钮 / 标签压在玻璃层之上 */
+.sf-glass-pill > :not(.glass-layer) {
+  position: relative;
+  z-index: 1;
 }

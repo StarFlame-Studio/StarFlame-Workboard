@@ -267,13 +267,22 @@ export const notices = mysqlTable(
     pinned: boolean('pinned').notNull().default(false),
     /** 发布时是否在大屏弹窗提醒（与 pinned 至少开启一项） */
     popup: boolean('popup').notNull().default(true),
+    /** 是否在桌面端（一体机）全屏展示通知，需同时开启弹窗提醒 */
+    fullscreen: boolean('fullscreen').notNull().default(false),
+    /** 发送时是否让一体机自动朗读该通知内容 */
+    speak: boolean('speak').notNull().default(false),
+    /** 发送状态：scheduled=定时待发送，sent=已发送；到期由服务端调度器切换为 sent */
+    status: mysqlEnum('status', ['scheduled', 'sent']).notNull().default('sent'),
     publishAt: timestamp('publish_at', { fsp: 3 }).notNull().default(currentTimestamp()),
     expireAt: datetime('expire_at', { fsp: 3 }),
     createdBy: char('created_by', { length: 26 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('idx_notices_class').on(t.classId, t.pinned, t.publishAt)],
+  (t) => [
+    index('idx_notices_class').on(t.classId, t.pinned, t.publishAt),
+    index('idx_notices_status').on(t.status, t.publishAt),
+  ],
 )
 
 export const noticeReads = mysqlTable(
@@ -288,6 +297,23 @@ export const noticeReads = mysqlTable(
     readAt: datetime('read_at', { fsp: 3 }).notNull().default(currentTimestamp()),
   },
   (t) => [primaryKey({ columns: [t.noticeId, t.deviceId] }), index('idx_notice_reads_device').on(t.deviceId)],
+)
+
+export const noticeReplies = mysqlTable(
+  'notice_replies',
+  {
+    id: id(),
+    noticeId: char('notice_id', { length: 26 })
+      .notNull()
+      .references(() => notices.id, { onDelete: 'cascade' }),
+    /** 回复的一体机设备；设备删除后置空以保留回复内容 */
+    deviceId: char('device_id', { length: 26 }).references(() => devices.id, { onDelete: 'set null' }),
+    /** 回复人署名（选填） */
+    authorName: varchar('author_name', { length: 32 }),
+    content: varchar('content', { length: 200 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('idx_notice_replies_notice').on(t.noticeId, t.createdAt)],
 )
 
 export const classAccessCodes = mysqlTable(
@@ -343,6 +369,8 @@ export const devices = mysqlTable(
     role: mysqlEnum('role', ['terminal', 'teacher', 'student', 'parent', 'guest']).notNull().default('terminal'),
     permission: mysqlEnum('permission', ['read', 'write']).notNull().default('write'),
     isReadOnly: boolean('is_read_only').notNull().default(false),
+    /** 设备级基础设置（仅 role=terminal 参与云端同步）；作息安排不存这里 */
+    settings: json('settings'),
     userAgent: varchar('user_agent', { length: 255 }),
     lastIp: varchar('last_ip', { length: 64 }),
     lastSeenAt: datetime('last_seen_at', { fsp: 3 }),

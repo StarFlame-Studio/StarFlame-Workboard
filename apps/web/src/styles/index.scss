@@ -116,15 +116,15 @@
   color: #fff !important;
 }
 
-/* 亮色：白底卡片容易与浅色背景糊在一起，加深描边与阴影 */
+/* 亮色工具栏使用暖白磨砂底，与首页卡片保持一致。 */
 .v-theme--light .floating-toolbar {
-  background: rgba(255, 255, 255, 0.52) !important;
+  background: rgba(239, 232, 224, 0.52) !important;
   border: 1px solid rgba(28, 25, 23, 0.1) !important;
   box-shadow: 0 12px 30px rgba(28, 25, 23, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6) !important;
 }
 
 .v-theme--light .floating-toolbar:hover {
-  background: rgba(255, 255, 255, 0.74) !important;
+  background: rgba(239, 232, 224, 0.74) !important;
 }
 
 .v-theme--light .toolbar-btn:hover {
@@ -137,7 +137,7 @@
 }
 
 .v-theme--light .side-action-btn {
-  background: rgba(255, 255, 255, 0.95) !important;
+  background: rgba(239, 232, 224, 0.95) !important;
   border: 1px solid rgba(28, 25, 23, 0.12) !important;
 }
 

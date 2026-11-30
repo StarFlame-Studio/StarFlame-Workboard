@@ -1,16 +1,18 @@
 <template>
   <div>
-    <div class="d-flex flex-wrap align-center ga-2 mb-4">
-      <v-btn size="small" variant="text" prepend-icon="mdi-arrow-left" @click="goClasses">返回班级列表</v-btn>
-      <v-divider vertical class="mx-1" />
-      <SfSkeleton v-if="booting" w="150px" h="20px" radius="8px" />
-      <div v-else class="text-h6 font-weight-medium">{{ className || '班级看板' }}</div>
-      <v-chip v-if="classInfo?.grade" size="x-small" variant="tonal">{{ classInfo.grade }}</v-chip>
-      <v-chip v-if="classInfo?.school" size="x-small" variant="tonal">{{ classInfo.school }}</v-chip>
-      <v-spacer />
-      <v-btn size="small" variant="text" prepend-icon="mdi-content-copy" @click="copyClassId">复制班级 ID</v-btn>
-      <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" :loading="reloading" @click="reload">刷新</v-btn>
-    </div>
+    <AdminPageHeader :title="className || '班级看板'" description="在这里管理本班的作业、考试和日常设置。">
+      <template #context>
+        <v-btn size="small" variant="text" prepend-icon="mdi-arrow-left" @click="goClasses">返回班级列表</v-btn>
+      </template>
+      <template v-if="classInfo?.grade || classInfo?.school" #meta>
+        <v-chip v-if="classInfo?.grade" size="small" variant="tonal">{{ classInfo.grade }}</v-chip>
+        <v-chip v-if="classInfo?.school" size="small" variant="tonal">{{ classInfo.school }}</v-chip>
+      </template>
+      <template #actions>
+        <v-btn size="small" variant="text" prepend-icon="mdi-content-copy" @click="copyClassId">复制班级 ID</v-btn>
+        <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" :loading="reloading" @click="reload">刷新</v-btn>
+      </template>
+    </AdminPageHeader>
 
     <v-alert v-if="missingClass" type="warning" variant="tonal" class="mb-4">
       缺少班级参数，请从「班级」列表点击「进入看板」。
@@ -54,9 +56,6 @@
         <v-window-item value="exam">
           <class-exam-tab v-if="tab === 'exam'" :class-id="classId" />
         </v-window-item>
-        <v-window-item value="settings">
-          <class-settings-tab v-if="tab === 'settings'" :class-id="classId" />
-        </v-window-item>
         <v-window-item value="subject">
           <class-subject-tab v-if="tab === 'subject'" :class-id="classId" />
         </v-window-item>
@@ -83,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '../lib/api'
 import { getBootstrap } from '../lib/boardApi'
@@ -91,7 +91,6 @@ import { useAuthStore } from '../stores/auth'
 import ToastBar from '../components/class/ToastBar.vue'
 import ClassHomeworkTab from '../components/class/ClassHomeworkTab.vue'
 import ClassExamTab from '../components/class/ClassExamTab.vue'
-import ClassSettingsTab from '../components/class/ClassSettingsTab.vue'
 import ClassSubjectTab from '../components/class/ClassSubjectTab.vue'
 import ClassStudentTab from '../components/class/ClassStudentTab.vue'
 import ClassNoticeTab from '../components/class/ClassNoticeTab.vue'
@@ -103,7 +102,6 @@ import SfSkeleton from '../components/skeleton/SfSkeleton.vue'
 const TABS = [
   { key: 'homework', title: '作业', icon: 'mdi-notebook-edit-outline' },
   { key: 'exam', title: '考试', icon: 'mdi-calendar-clock-outline' },
-  { key: 'settings', title: '设置', icon: 'mdi-cog-outline' },
   { key: 'subject', title: '科目', icon: 'mdi-book-open-variant' },
   { key: 'roster', title: '花名册', icon: 'mdi-account-multiple-outline' },
   { key: 'notice', title: '通知', icon: 'mdi-bullhorn-outline' },

@@ -1,13 +1,17 @@
 <template>
   <div>
-    <v-card class="pa-4" variant="flat">
-      <div class="list-toolbar">
-        <div class="text-subtitle-1 font-weight-bold">后台用户</div>
-        <v-spacer />
+    <AdminPageHeader title="用户管理" description="管理后台账号、角色与启用状态。">
+      <template #actions>
         <v-btn prepend-icon="mdi-account-plus" color="primary" variant="flat" @click="openCreate">新建用户</v-btn>
+      </template>
+    </AdminPageHeader>
+
+    <v-card class="admin-panel pa-4" variant="flat">
+      <div class="admin-panel__toolbar">
+        <span class="admin-panel__summary">共 {{ items.length }} 个账号</span>
       </div>
 
-      <v-data-table :headers="headers" :items="items" :loading="loading" item-value="id">
+      <v-data-table class="admin-data-table" :headers="headers" :items="items" :loading="loading" item-value="id">
         <template #loading>
           <SfTableSkeleton :cols="headers.length" :rows="6" />
         </template>
@@ -27,8 +31,10 @@
           {{ item.lastLoginAt ? formatDate(item.lastLoginAt) : '从未登录' }}
         </template>
         <template #item.actions="{ item }">
-          <v-btn size="small" variant="text" @click="openEdit(item)">编辑</v-btn>
-          <v-btn color="error" size="small" variant="text" @click="askRemove(item)">删除</v-btn>
+          <div class="admin-row-actions">
+            <v-btn size="small" variant="text" @click="openEdit(item)">编辑</v-btn>
+            <v-btn color="error" size="small" variant="text" @click="askRemove(item)">删除</v-btn>
+          </div>
         </template>
         <template #no-data>
           <div class="py-8 text-medium-emphasis">暂无用户</div>
@@ -75,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 import { deleteData, getData, patchData, postData } from '@/lib/api'

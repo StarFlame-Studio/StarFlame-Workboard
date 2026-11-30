@@ -1,6 +1,7 @@
 import { io, type Socket } from 'socket.io-client'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
 import { apiBase } from './api'
+import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
 
 export type BoardScope = 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance'
 
@@ -48,7 +49,7 @@ function resolveSocketUrl(): string {
 let latency: number | null = null
 const latencyListeners = new Set<(ms: number | null) => void>()
 let latencyTimer: number | undefined
-let probing = false
+let latencyProbe: AbortController | null = null
 
 function setLatency(value: number | null): void {
   if (latency === value) return
@@ -57,17 +58,20 @@ function setLatency(value: number | null): void {
 }
 
 async function probeLatency(): Promise<void> {
-  if (probing || document.hidden) return
-  probing = true
+  if (latencyProbe || document.hidden || isManualLocalPreferred()) return
+  const controller = new AbortController()
+  latencyProbe = controller
   const started = performance.now()
   try {
     const base = apiBase.startsWith('http') ? apiBase : window.location.origin + apiBase
-    const res = await fetch(base.replace(/\/$/, '') + '/health', { cache: 'no-store' })
-    setLatency(res.ok ? Math.max(1, Math.round(performance.now() - started)) : null)
+    const res = await fetch(base.replace(/\/$/, '') + '/health', { cache: 'no-store', signal: controller.signal })
+    if (!controller.signal.aborted && !isManualLocalPreferred()) {
+      setLatency(res.ok ? Math.max(1, Math.round(performance.now() - started)) : null)
+    }
   } catch {
-    setLatency(null)
+    if (!controller.signal.aborted) setLatency(null)
   } finally {
-    probing = false
+    if (latencyProbe === controller) latencyProbe = null
   }
 }
 
@@ -80,6 +84,8 @@ function startLatencyProbe(): void {
 }
 
 function stopLatencyProbe(): void {
+  latencyProbe?.abort()
+  latencyProbe = null
   if (latencyTimer !== undefined) {
     window.clearInterval(latencyTimer)
     latencyTimer = undefined
@@ -98,6 +104,10 @@ export function onLatency(listener: (ms: number | null) => void): () => void {
 }
 
 export function connectRealtime(): Socket | null {
+  if (isManualLocalPreferred()) {
+    disconnectRealtime()
+    return null
+  }
   if (socket) return socket
 
   const token = localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)
@@ -116,11 +126,18 @@ export function connectRealtime(): Socket | null {
 
   startLatencyProbe()
 
-  socket.on('connect', () => setConnected(true))
+  socket.io.on('reconnect_attempt', () => {
+    if (isManualLocalPreferred()) disconnectRealtime()
+  })
+  socket.on('connect', () => {
+    if (isManualLocalPreferred()) disconnectRealtime()
+    else setConnected(true)
+  })
   socket.on('disconnect', () => setConnected(false))
   socket.on('connect_error', () => setConnected(false))
 
   socket.on('board.changed', (payload: BoardChangeEvent) => {
+    if (isManualLocalPreferred()) return
     for (const fn of listeners) {
       try {
         fn(payload)
@@ -131,6 +148,7 @@ export function connectRealtime(): Socket | null {
   })
 
   socket.on('device.command', (payload: DeviceCommand) => {
+    if (isManualLocalPreferred()) return
     for (const fn of commandListeners) {
       try {
         fn(payload)
@@ -146,11 +164,16 @@ export function connectRealtime(): Socket | null {
 export function disconnectRealtime(): void {
   if (!socket) return
   socket.removeAllListeners()
+  socket.io.off('reconnect_attempt')
   socket.disconnect()
   socket = null
   stopLatencyProbe()
   setConnected(false)
 }
+
+onDataModePreferenceChange((mode) => {
+  if (mode === 'local') disconnectRealtime()
+})
 
 export function onBoardChange(listener: Listener): () => void {
   listeners.add(listener)

@@ -4,7 +4,7 @@ export const API_PREFIX = '/api'
  * 产品版本号：全站唯一来源（网页端页脚、设置「关于」、桌面端窗口与安装器都读这里）。
  * 升级版本时只改这一处 + apps/desktop/package.json 的 version。
  */
-export const APP_VERSION = '1.2.1'
+export const APP_VERSION = '1.3.0'
 /**
  * 数字版本号（用于 Electron / Android 风格的整数比较）。
  * 规则（自 v1.2.0 起）：固定四位数，每次发版递增 1 ——
@@ -15,7 +15,10 @@ export const APP_VERSION = '1.2.1'
  * 这个数字同时是桌面端自动更新的判断依据（打包脚本会把它写进 latest.yml 的 versionCode），
  * 所以每次发版必须严格递增：显示版本号不变、只换构建的覆盖发布也靠它才能推下去。
  */
-export const APP_VERSION_CODE = 1013
+export const APP_VERSION_CODE = 1015
+
+/** 通知朗读默认音色（Edge-TTS 的 zh-CN 女声，温暖柔和） */
+export const DEFAULT_TTS_VOICE = 'zh-CN-XiaoxiaoNeural'
 
 export const HEADER_DEVICE_TOKEN = 'x-device-token'
 export const HEADER_REQUEST_ID = 'x-request-id'
@@ -133,3 +136,42 @@ export const ACCESS_PERMISSION_LABEL: Record<AccessPermission, string> = {
 /** 班级码 / 班级ID / 授权码：字母、数字与符号（不含空格与控制字符） */
 export const CODE_PATTERN = /^[\x21-\x7E]+$/
 export const CODE_HINT = '只能使用字母、数字与符号（不含空格）'
+
+/**
+ * 作息安排默认值（全局同步，所有设备共享一份）。
+ * 归属 `schedule.*` 与 `update.pauseDuringClass` 这几组键，由后台「作息安排」页统一管理，
+ * 设备级设置不再保存这些键。服务端合并时以本对象为底稿。
+ */
+export const DEFAULT_SCHEDULE_WEEKLY: Record<string, unknown> = {
+  mon: { start: '08:00', end: '17:30', endBoarding: '21:00' },
+  tue: { start: '07:30', end: '17:30', endBoarding: '21:00' },
+  wed: { start: '07:30', end: '17:30', endBoarding: '21:00' },
+  thu: { start: '07:30', end: '17:30', endBoarding: '21:00' },
+  fri: { start: '07:30', end: '17:30', endBoarding: '21:00' },
+  sat: null,
+  sun: null,
+}
+
+export const DEFAULT_SCHEDULE_SETTINGS: Record<string, unknown> = {
+  'schedule.weekly': DEFAULT_SCHEDULE_WEEKLY,
+  'schedule.periods': {},
+  'schedule.bellOffset': 0,
+  'update.pauseDuringClass': true,
+}
+
+/** 属于「作息安排」的键（全局同步，不落设备设置） */
+export const SCHEDULE_SETTING_KEYS = Object.keys(DEFAULT_SCHEDULE_SETTINGS)
+
+/** 判断某个设置键是否属于全局作息安排 */
+export function isScheduleSettingKey(key: string): boolean {
+  return SCHEDULE_SETTING_KEYS.includes(key)
+}
+
+/** 从一份设置对象里剔除作息键，得到纯设备级基础设置 */
+export function withoutScheduleSettings(settings: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(settings ?? {})) {
+    if (!isScheduleSettingKey(key)) out[key] = value
+  }
+  return out
+}

@@ -1,67 +1,53 @@
 <template>
   <div>
-    <!-- 首屏统计骨架：圆角块 + 2 行文本条 + 右侧图标圆块 -->
-    <v-row v-if="loading">
-      <v-col v-for="n in 4" :key="'stat-skel-' + n" cols="12" sm="6" md="3">
-        <div class="sf-skel-surface" style="padding: 16px">
-          <div class="d-flex align-center justify-space-between">
-            <div class="sf-skel-stack" style="flex: 1 1 auto; gap: 10px">
-              <SfSkeleton w="42%" h="12px" radius="6px" />
-              <SfSkeleton w="58%" h="26px" radius="8px" />
-            </div>
-            <SfSkeleton circle :w="44" />
+    <AdminPageHeader title="工作台概览" description="在这里查看班级、设备与今日作业的运行情况。">
+      <template v-if="overview.date" #meta>
+        <span class="overview-date">统计日期 <time :datetime="overview.date">{{ overview.date }}</time></span>
+      </template>
+    </AdminPageHeader>
+
+    <v-alert v-if="error" class="mb-4" type="error" variant="tonal">{{ error }}</v-alert>
+
+    <section class="overview-section" aria-labelledby="overview-metrics" :aria-busy="loading">
+      <h2 id="overview-metrics" class="overview-section__title">运营概况</h2>
+      <div v-if="loading" class="overview-grid" aria-hidden="true">
+        <div v-for="card in cards" :key="card.key" class="overview-stat sf-skel-surface">
+          <div class="sf-skel-stack" style="flex: 1; min-width: 0">
+            <SfSkeleton w="60%" h="12px" />
+            <SfSkeleton w="44%" h="28px" />
           </div>
+          <SfSkeleton :w="40" h="40px" radius="10px" />
         </div>
-      </v-col>
-    </v-row>
-
-    <v-row v-else>
-      <v-col v-for="card in cards" :key="card.key" cols="12" sm="6" md="3">
-        <v-card class="pa-4" variant="flat">
-          <div class="d-flex align-center justify-space-between">
-            <div>
-              <div class="text-caption text-medium-emphasis">{{ card.label }}</div>
-              <div class="num text-h4 font-weight-bold mt-1">{{ card.value }}</div>
-            </div>
-            <v-avatar :color="card.color" size="44" variant="tonal">
-              <v-icon :icon="card.icon" />
-            </v-avatar>
-          </div>
+      </div>
+      <div v-else class="overview-grid">
+        <v-card v-for="card in cards" :key="card.key" class="admin-panel overview-stat" variant="flat">
+          <dl>
+            <dt>{{ card.label }}</dt>
+            <dd>{{ error ? '—' : card.value }}</dd>
+          </dl>
+          <v-avatar :color="card.color" size="40" variant="tonal" aria-hidden="true">
+            <v-icon :icon="card.icon" size="20" />
+          </v-avatar>
         </v-card>
-      </v-col>
-    </v-row>
+      </div>
+    </section>
 
-    <!-- 快捷操作区骨架 -->
-    <div v-if="loading" class="sf-skel-surface mt-4" style="padding: 16px">
-      <div class="d-flex align-center justify-space-between mb-4">
-        <SfSkeleton w="112px" h="15px" radius="6px" />
-        <SfSkeleton w="76px" h="12px" radius="6px" />
+    <section class="overview-section" aria-labelledby="overview-actions" :aria-busy="loading">
+      <h2 id="overview-actions" class="overview-section__title">快捷操作</h2>
+      <div v-if="loading" class="overview-shortcuts overview-shortcuts--loading sf-skel-surface" aria-hidden="true">
+        <SfSkeleton v-for="n in (isOwner ? 3 : 2)" :key="n" :w="114" h="36px" radius="12px" />
       </div>
-      <div class="sf-skel-row" style="gap: 10px">
-        <SfSkeleton w="112px" h="36px" radius="10px" />
-        <SfSkeleton w="112px" h="36px" radius="10px" />
-        <SfSkeleton w="104px" h="36px" radius="10px" />
-      </div>
-    </div>
-
-    <v-card v-else class="mt-4 pa-4" variant="flat">
-      <div class="d-flex align-center mb-3">
-        <div class="text-subtitle-1 font-weight-bold">快捷操作</div>
-        <v-spacer />
-        <div class="text-caption text-medium-emphasis">{{ overview.date }}</div>
-      </div>
-      <div class="d-flex flex-wrap" style="gap: 10px">
+      <v-card v-else class="admin-panel overview-shortcuts" variant="flat">
         <v-btn prepend-icon="mdi-plus" color="primary" variant="flat" @click="go('/classes')">新建班级</v-btn>
         <v-btn v-if="isOwner" prepend-icon="mdi-account-plus" variant="tonal" @click="go('/users')">新建用户</v-btn>
         <v-btn prepend-icon="mdi-monitor-dashboard" variant="text" @click="go('/devices')">查看设备</v-btn>
-      </div>
-    </v-card>
-
-    <v-alert v-if="error" class="mt-4" type="error" variant="tonal">{{ error }}</v-alert>
+      </v-card>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { getData } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'

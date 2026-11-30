@@ -30,6 +30,10 @@ const api = {
     maximize: () => ipcRenderer.invoke('sf:window:maximize'),
     close: () => ipcRenderer.invoke('sf:window:close'),
   },
+  notice: {
+    popup: (payload: unknown) => ipcRenderer.invoke('sf:notice:popup', payload) as Promise<boolean>,
+    hide: () => ipcRenderer.invoke('sf:notice:popup:hide') as Promise<boolean>,
+  },
   cache: {
     read: (key: string) => ipcRenderer.invoke('sf:cache:read', key),
     write: (key: string, value: unknown) => ipcRenderer.invoke('sf:cache:write', key, value),

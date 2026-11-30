@@ -57,6 +57,20 @@ export interface StudentItem {
   sortIndex: number
 }
 
+/** 一体机对通知的文字回复 */
+export interface NoticeReplyItem {
+  id: string
+  noticeId: string
+  /** 回复设备 ID；设备删除后为 null */
+  deviceId: string | null
+  /** 设备名称（后台展示用） */
+  deviceName?: string | null
+  /** 回复人署名（选填） */
+  authorName: string | null
+  content: string
+  createdAt: string
+}
+
 export interface NoticeItem {
   id: string
   title: string
@@ -65,12 +79,20 @@ export interface NoticeItem {
   pinned: boolean
   /** 发布时是否在大屏弹窗提醒 */
   popup: boolean
+  /** 是否在桌面端（一体机）全屏展示，需同时开启弹窗提醒 */
+  fullscreen?: boolean
+  /** 发送时是否让一体机自动朗读该通知内容 */
+  speak?: boolean
   publishAt: string
   expireAt: string | null
   /** 当前设备已读时间（未读为 null） */
   readAt?: string | null
   /** 已读设备数 */
   readCount?: number
+  /** 回复总数 */
+  replyCount?: number
+  /** 当前设备已提交的回复 */
+  myReplies?: NoticeReplyItem[]
 }
 
 export interface ExamSubjectItem {

@@ -72,6 +72,19 @@ export interface SfUpdateSchedule {
   periods: Record<string, SfClassPeriod[]>
 }
 
+export type NoticePopupPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
+/** 桌面端内置悬浮通知窗的显示参数 */
+export interface SfNoticePopupPayload {
+  title: string
+  content: string
+  urgent?: boolean
+  position?: NoticePopupPosition
+  theme?: 'light' | 'dark'
+  /** 设置页预览：立即替换当前悬浮窗内容，不进队列 */
+  preview?: boolean
+}
+
 export interface SfDesktopBridge {
   isDesktop: true
   platform: string
@@ -113,6 +126,12 @@ export interface SfDesktopBridge {
     onRollback(cb: (progress: SfRollbackProgress) => void): () => void
   }
   print: { page(): Promise<void> }
+  notice: {
+    /** 在屏幕指定角落弹出内置悬浮通知窗；返回是否成功显示 */
+    popup(payload: SfNoticePopupPayload): Promise<boolean>
+    /** 收起悬浮窗并清空排队中的通知 */
+    hide(): Promise<boolean>
+  }
 }
 
 declare global {

@@ -1,4 +1,6 @@
 import { TONE_PRESETS } from './soundPresets'
+import { LIQUID_DEFAULTS } from './liquidGlass'
+import { TTS_VOICE_OPTIONS, DEFAULT_SPEAK_VOICE } from './ttsVoices'
 
 export type SettingType = 'boolean' | 'number' | 'string' | 'select' | 'json'
 
@@ -30,37 +32,30 @@ export const SETTING_DEFS: SettingDef[] = [
   // ---- 显示 display.* ----
   { key: 'theme.mode', title: '主题模式', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-theme-light-dark', type: 'select', default: 'dark', local: true,
     options: [{ title: '明亮', value: 'light' }, { title: '暗黑', value: 'dark' }] },
-  // 卡片主题与下面的 liquid.* 都是「这台设备看起来怎样」，属于本机设置：
+  // 卡片主题是「这台设备看起来怎样」，属于本机设置：
   // 不同设备屏幕/显卡差异大，参数同步到云端只会互相覆盖，所以不加进班级设置。
   { key: 'theme.card', title: '卡片主题', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-palette-outline', type: 'select', default: 'glass',
-    options: [{ title: '默认', value: 'default' }, { title: '玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
+    options: [{ title: '默认', value: 'default' }, { title: '磨砂玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
 
   // ---- 液态玻璃 liquid.* ----
-  // 选中「液态玻璃」后才会在设置页展开。数值全部由 lib/liquidGlassSettings.ts
-  // 用于皮肤层的 CSS 变量与折射层的边缘透镜，作用于全局所有玻璃卡片/胶囊。
-  num('liquid.distortionScale', '折射强度', -280, -400, -40, 10, 'mdi-magnify-scan', '绝对值越大，卡片边缘折射越强'),
-  num('liquid.borderWidth', '折射带宽度', 0.16, 0.02, 0.3, 0.01, 'mdi-border-outside', '按卡片短边调整折射范围'),
-  num('liquid.refractBlur', '贴图柔化', 3, 0, 12, 0.5, 'mdi-blur', '让折射幅度平滑过渡到卡片中心'),
-  num('liquid.saturation', '折射饱和度', 1.15, 0.5, 2.5, 0.05, 'mdi-palette-swatch-outline', '调高会让透过玻璃的背景颜色更鲜艳'),
-  num('liquid.displace', '散景', 0, 0, 4, 0.1, 'mdi-blur-radial', '叠加到背景模糊上的额外柔化，0 表示关闭'),
-  num('liquid.backdropBlur', '卡片背景模糊（px）', 6, 0, 12, 0.5, 'mdi-blur-linear', '柔化卡片后的壁纸细节，保留底图的主要颜色'),
-  num('liquid.pillBlur', '胶囊背景模糊（px）', 10, 0, 16, 0.5, 'mdi-blur-linear', '底栏按钮、空科目按钮和浮动栏的背景模糊半径'),
-  num('liquid.frostLight', '霜层不透明度（亮色）', 0.14, 0, 1, 0.02, 'mdi-circle-opacity', '卡片底色不透明度，越大越不透'),
-  num('liquid.frostDark', '霜层不透明度（暗色）', 0.14, 0, 1, 0.02, 'mdi-circle-opacity', ''),
-  num('liquid.rimLight', '描边亮度（亮色）', 0.8, 0, 1, 0.02, 'mdi-border-color', '卡片 1px 描边的白色不透明度'),
-  num('liquid.rimDark', '描边亮度（暗色）', 0.32, 0, 1, 0.02, 'mdi-border-color', ''),
-  num('liquid.sheenLight', '高光强度（亮色）', 0.6, 0, 2, 0.05, 'mdi-weather-sunny', '135° 斜向反光的倍率，0 关闭'),
-  num('liquid.sheenDark', '高光强度（暗色）', 0.8, 0, 2, 0.05, 'mdi-weather-sunny', ''),
-  num('liquid.thicknessLight', '玻璃厚度（亮色）', 0.06, 0, 0.5, 0.01, 'mdi-layers-outline', 'inset 2px 那圈厚度描边的浓度'),
-  num('liquid.thicknessDark', '玻璃厚度（暗色）', 0.24, 0, 0.5, 0.01, 'mdi-layers-outline', ''),
-  num('liquid.glowLight', '内晕（亮色）', 0.05, 0, 0.3, 0.01, 'mdi-radiobox-blank', '厚度向内晕开的范围浓度'),
-  num('liquid.glowDark', '内晕（暗色）', 0.12, 0, 0.3, 0.01, 'mdi-radiobox-blank', ''),
-  num('liquid.outerLight', '外投影强度（亮色）', 1, 0, 3, 0.1, 'mdi-box-shadow', '三层外投影的倍率，0 为无投影'),
-  num('liquid.outerDark', '外投影强度（暗色）', 1, 0, 3, 0.1, 'mdi-box-shadow', ''),
-  num('liquid.pillFrostLight', '胶囊霜层（亮色）', 0.30, 0, 1, 0.02, 'mdi-pill', '底栏按钮 / 学科按钮的底色不透明度'),
-  num('liquid.pillFrostDark', '胶囊霜层（暗色）', 0.24, 0, 1, 0.02, 'mdi-pill', ''),
-  num('liquid.pillSheenLight', '胶囊高光（亮色）', 1, 0, 2, 0.05, 'mdi-pill', '胶囊反光的倍率'),
-  num('liquid.pillSheenDark', '胶囊高光（暗色）', 1, 0, 2, 0.05, 'mdi-pill', ''),
+  // 选中「液态玻璃」后才会在设置页展开。所有参数都直接喂给 components/ui/GlassSurface.vue，
+  // 默认值唯一来源是 lib/liquidGlass.ts 的 LIQUID_DEFAULTS。
+  num('liquid.distortionScale', '折射强度', LIQUID_DEFAULTS.distortionScale, -400, -40, 10, 'mdi-magnify-scan', '绝对值越大，玻璃把背景推开的幅度越大；位移按卡片短边比例计算，上限 22% 短边'),
+  num('liquid.edgeBend', '贴边折射', LIQUID_DEFAULTS.edgeBend, 0, 1, 0.05, 'mdi-border-outside', '只有靠近边框一圈的弯曲强度；0 = 整块均匀放大、不做贴边透镜'),
+  num('liquid.displace', '边缘柔化（px）', LIQUID_DEFAULTS.displace, 0, 4, 0.1, 'mdi-blur', '折射结果的模糊量，0 为锐利折射'),
+  num('liquid.backgroundOpacity', '霜层不透明度', LIQUID_DEFAULTS.backgroundOpacity, 0, 0.5, 0.02, 'mdi-circle-opacity', '卡片自身的底色，越大越不透'),
+  num('liquid.saturation', '折射饱和度', LIQUID_DEFAULTS.saturation, 0.5, 2.5, 0.05, 'mdi-palette-swatch-outline', '透过玻璃的背景颜色浓度'),
+  num('liquid.redOffset', '红通道偏移', LIQUID_DEFAULTS.redOffset, -100, 100, 5, 'mdi-border-color', '三色通道各偏移一点会形成色散；默认 0 = 无色散'),
+  num('liquid.greenOffset', '绿通道偏移', LIQUID_DEFAULTS.greenOffset, -100, 100, 5, 'mdi-border-color', ''),
+  num('liquid.blueOffset', '蓝通道偏移', LIQUID_DEFAULTS.blueOffset, -100, 100, 5, 'mdi-border-color', ''),
+  bool('liquid.refraction', '启用边缘折射', LIQUID_DEFAULTS.refraction, 'mdi-pill', '关闭后只剩普通毛玻璃（更省性能）'),
+  { key: 'liquid.renderer', title: '渲染方式', desc: '自动：Chromium 走 SVG 折射、其它浏览器退回毛玻璃；WebGL 需要背景图', icon: 'mdi-tune-variant', type: 'select', default: LIQUID_DEFAULTS.renderer,
+    options: [{ title: '自动', value: 'auto' }, { title: 'SVG 折射', value: 'svg' }, { title: 'WebGL', value: 'webgl' }] },
+  { key: 'liquid.xChannel', title: '水平采样通道', desc: '位移贴图取哪个颜色通道当水平位移（默认 R，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.xChannel,
+    options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },
+  { key: 'liquid.yChannel', title: '垂直采样通道', desc: '位移贴图取哪个颜色通道当垂直位移（默认 G，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.yChannel,
+    options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },
+
   bool('timeCard.enabled', '启用时间卡片', true, 'mdi-clock-outline', '大号时钟与日期'),
   { key: 'display.emptySubjectDisplay', title: '空科目的显示方式', desc: '当日无作业的科目如何展示', icon: 'mdi-card-plus-outline', type: 'select', default: 'button',
     options: [{ title: '卡片', value: 'card' }, { title: '按钮', value: 'button' }] },
@@ -103,6 +98,13 @@ export const SETTING_DEFS: SettingDef[] = [
     options: TONE_PRESETS.map((t) => ({ title: t.title, value: t.id })) },
   { key: 'notification.urgentSound', title: '紧急通知铃声', desc: '紧急通知循环播放', icon: 'mdi-music-note-plus', type: 'select', default: 'alert',
     options: TONE_PRESETS.map((t) => ({ title: t.title, value: t.id })) },
+  { key: 'notification.displayModes', title: '桌面通知显示方式', desc: '本机设置，可多选；至少保留一种', icon: 'mdi-monitor-multiple', type: 'json', default: ['popup'], local: true },
+  { key: 'notification.popupPosition', title: '悬浮窗位置', desc: '本机设置；同时启用系统通知时不可选右下角', icon: 'mdi-dock-right', type: 'select', default: 'top-right', local: true,
+    options: [{ title: '左上', value: 'top-left' }, { title: '右上', value: 'top-right' }, { title: '左下', value: 'bottom-left' }, { title: '右下', value: 'bottom-right' }] },
+  bool('notification.speakEnabled', '启用通知朗读', true, 'mdi-account-voice', '老师勾选「朗读」的通知，一体机收到后会自动语音播报'),
+  { key: 'notification.speakVoice', title: '朗读音色', desc: '通知朗读使用的音色，默认晓晓（温暖女声）', icon: 'mdi-account-voice', type: 'select', default: DEFAULT_SPEAK_VOICE,
+    options: TTS_VOICE_OPTIONS.map((v) => ({ title: v.title + '（' + v.desc + '）', value: v.value })) },
+  num('notification.speakVolume', '朗读音量', 80, 0, 100, 10, 'mdi-volume-high', '单位：%，独立于提示音音量'),
 
   // ---- 随机点名 randomPicker.* ----
   bool('randomPicker.enabled', '是否启用随机点名功能', true, 'mdi-account-question', '关闭后不显示入口'),
@@ -122,6 +124,7 @@ export const SETTING_DEFS: SettingDef[] = [
   text('background.imageData', '本地背景图', '', 'mdi-image-outline', '本地上传的图片（data URL）'),
   num('background.blur', '模糊程度', 10, 0, 40, 1, 'mdi-blur', '单位：px'),
   num('background.opacity', '遮罩不透明度', 30, 0, 90, 5, 'mdi-circle-opacity', '单位：%'),
+  { key: 'background.gallery', title: '壁纸图库', desc: '从内置壁纸中单选/多选，可开启每天轮换', icon: 'mdi-image', type: 'json', default: { enabled: false, daily: true, ids: [] } },
 
   // ---- 作息（对象型，由专属卡片渲染）----
   { key: 'schedule.weekly', title: '每周作息', desc: '各天的上学、走读放学与住宿放学时间', icon: 'mdi-school', type: 'string', default: {

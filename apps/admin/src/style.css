@@ -1,6 +1,7 @@
 @import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/skeleton.css';
+@import './styles/admin-content.css';
 
 html,
 body,

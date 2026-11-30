@@ -1,26 +1,30 @@
 <template>
   <div>
-    <v-card class="pa-4" variant="flat">
-      <div class="list-toolbar">
-        <v-text-field
-          v-model="keyword"
-          class="list-toolbar__search"
-          clearable
-          density="compact"
-          hide-details
-          placeholder="搜索班级"
-          prepend-inner-icon="mdi-magnify"
-          style="max-width: 260px"
-          @keyup.enter="load"
-        />
-        <v-btn variant="tonal" @click="load">搜索</v-btn>
-        <span class="text-caption text-medium-emphasis">共 {{ total }} 个班级</span>
-        <v-spacer />
+    <AdminPageHeader title="班级管理" description="查看和管理你创建或加入的班级，进入班级看板处理日常事务。">
+      <template #actions>
         <v-btn prepend-icon="mdi-link-variant" variant="tonal" @click="openJoin">加入班级</v-btn>
         <v-btn v-if="canAdmin" color="primary" prepend-icon="mdi-plus" variant="flat" @click="openCreate">新建班级</v-btn>
+      </template>
+    </AdminPageHeader>
+
+    <v-card class="admin-panel pa-4" variant="flat">
+      <div class="admin-panel__toolbar">
+        <div class="admin-panel__search">
+          <v-text-field
+            v-model="keyword"
+            clearable
+            density="compact"
+            hide-details
+            label="搜索班级"
+            prepend-inner-icon="mdi-magnify"
+            @keyup.enter="load"
+          />
+          <v-btn variant="tonal" @click="load">搜索</v-btn>
+        </div>
+        <span class="admin-panel__summary">共 {{ total }} 个班级</span>
       </div>
 
-      <v-data-table :headers="headers" :items="items" :items-per-page="pageSize" :loading="loading" item-value="id">
+      <v-data-table class="admin-data-table" :headers="headers" :items="items" :items-per-page="pageSize" :loading="loading" item-value="id">
         <template #loading>
           <SfTableSkeleton :cols="headers.length" :rows="6" />
         </template>
@@ -38,12 +42,14 @@
           {{ formatDate(item.createdAt) }}
         </template>
         <template #item.actions="{ item }">
-          <v-btn color="primary" size="small" variant="text" :href="'/class?classId=' + item.id">进入看板</v-btn>
-          <v-btn v-if="canAdmin" size="small" variant="text" @click="openEdit(item)">编辑</v-btn>
-          <v-btn v-if="canAdmin" color="error" size="small" variant="text" @click="askArchive(item)">归档</v-btn>
+          <div class="admin-row-actions">
+            <v-btn color="primary" size="small" variant="text" :href="'/class?classId=' + item.id">进入看板</v-btn>
+            <v-btn v-if="canAdmin" size="small" variant="text" @click="openEdit(item)">编辑</v-btn>
+            <v-btn v-if="canAdmin" color="error" size="small" variant="text" @click="askArchive(item)">归档</v-btn>
+          </div>
         </template>
         <template #no-data>
-          <div class="py-8 text-medium-emphasis">暂无班级，点击右上角新建</div>
+          <div class="py-8 text-medium-emphasis">{{ keyword ? '没有找到匹配的班级' : '暂无班级' }}</div>
         </template>
       </v-data-table>
     </v-card>
@@ -191,6 +197,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useDisplay } from 'vuetify'
 import { deleteData, patchData, postData } from '@/lib/api'

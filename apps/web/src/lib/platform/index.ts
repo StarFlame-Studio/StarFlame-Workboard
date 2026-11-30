@@ -6,18 +6,30 @@ import {
   listCache as webListCache,
   readCache as webReadCache,
   removeCache as webRemoveCache,
+  setFullscreen as webSetFullscreen,
   toggleFullscreen as webToggleFullscreen,
   writeCache as webWriteCache,
+  windowState as webWindowState,
 } from './web'
 import {
   desktopBridge,
+  type NoticePopupPosition,
   type SfAppInfo,
   type SfClassPeriod,
+  type SfNoticePopupPayload,
   type SfStartupNotice,
   type SfUpdateSchedule,
 } from './desktop'
 
-export type { SfAppInfo, SfClassPeriod, SfStartupNotice, SfUpdateSchedule, SfUpdateStatus } from './desktop'
+export type {
+  NoticePopupPosition,
+  SfAppInfo,
+  SfClassPeriod,
+  SfNoticePopupPayload,
+  SfStartupNotice,
+  SfUpdateSchedule,
+  SfUpdateStatus,
+} from './desktop'
 
 /** 当前运行平台：浏览器 or Electron 桌面端 */
 export type PlatformKind = 'web' | 'desktop'
@@ -56,6 +68,16 @@ export function toggleFullscreen(): Promise<boolean> {
   return desktopBridge ? desktopBridge.window.toggleFullscreen() : webToggleFullscreen()
 }
 
+/** 读取当前窗口全屏状态（网页端读 Fullscreen API） */
+export function windowState(): Promise<{ fullscreen: boolean }> {
+  return desktopBridge ? desktopBridge.window.state() : webWindowState()
+}
+
+/** 直接设置全屏开关（通知全屏展示用）：桌面端交给原生窗口，网页端用 Fullscreen API */
+export function setFullscreen(on: boolean): Promise<boolean> {
+  return desktopBridge ? desktopBridge.window.setFullscreen(on) : webSetFullscreen(on)
+}
+
 export function checkForUpdates(): Promise<SfUpdateStatus | null> {
   return desktopBridge ? desktopBridge.update.check() : webCheckForUpdates()
 }
@@ -87,4 +109,19 @@ export function uninstallApp(): Promise<{ ok: boolean; message?: string }> {
 export function openExternal(url: string): void {
   if (desktopBridge) void desktopBridge.app.openExternal(url)
   else window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+/** 内置悬浮通知窗只在 Electron 桌面端可用 */
+export function noticePopupSupported(): boolean {
+  return Boolean(desktopBridge)
+}
+
+/** 在屏幕角落弹出内置悬浮通知窗（网页端恒为 false） */
+export function showNoticePopup(payload: SfNoticePopupPayload): Promise<boolean> {
+  return desktopBridge ? desktopBridge.notice.popup(payload) : Promise.resolve(false)
+}
+
+/** 收起悬浮通知窗（网页端无操作） */
+export function hideNoticePopup(): Promise<boolean> {
+  return desktopBridge ? desktopBridge.notice.hide() : Promise.resolve(false)
 }

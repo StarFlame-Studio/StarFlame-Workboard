@@ -1,64 +1,59 @@
 <template>
-  <v-app-bar elevation="1" height="64">
-    <v-btn aria-label="返回看板" icon="mdi-arrow-left" title="返回看板" @click="go('board')" />
-    <v-app-bar-title class="text-h6">列表</v-app-bar-title>
-  </v-app-bar>
+  <FeaturePage
+    title="学生名单"
+    description="按班级或小组维护名单，支持逐个添加和批量导入。"
+    icon="mdi-account-multiple-outline"
+    @back="go('board')"
+  >
+    <template #actions>
+      <v-btn color="primary" prepend-icon="mdi-upload" variant="flat" @click="importOpen = true">批量导入学生</v-btn>
+    </template>
 
-  <v-main>
-  <v-container class="py-4 px-4" max-width="980">
-    <v-card border class="mb-5" rounded="xl">
-      <v-card-title>现有列表</v-card-title>
-      <v-card-text v-if="lists.length === 0">暂无列表，请创建新列表</v-card-text>
-      <v-list v-else>
-        <v-list-item
-          v-for="list in lists"
-          :key="list.id || 'default'"
-          :active="list.id === activeListId"
-          @click="selectList(list.id)"
-        >
-          <template #prepend>
-            <v-icon class="mr-3" color="primary">mdi-account-multiple-outline</v-icon>
-          </template>
-          <v-list-item-title>{{ list.name }}</v-list-item-title>
-          <v-list-item-subtitle>{{ list.studentCount }} 人</v-list-item-subtitle>
-          <template #append>
-            <v-btn aria-label="重命名列表" icon="mdi-pencil" size="small" title="重命名" variant="text" @click.stop="startRename(list)" />
-            <v-btn v-if="list.id" aria-label="删除列表" color="error" icon="mdi-delete" size="small" title="删除列表" variant="text" @click.stop="confirmDeleteList(list)" />
-          </template>
-        </v-list-item>
-      </v-list>
-    </v-card>
+    <div class="roster-layout">
+      <section class="roster-panel" aria-labelledby="lists-title">
+        <header class="roster-heading">
+          <h2 id="lists-title">名单列表</h2>
+          <span v-if="lists.length">{{ lists.length }} 个名单</span>
+        </header>
+        <list-skeleton v-if="loading && !lists.length" :rows="2" />
+        <p v-else-if="!lists.length" class="roster-empty">还没有名单，请先创建一个。</p>
+        <ul v-else class="roster-lists">
+          <li v-for="list in lists" :key="list.id || 'default'" :class="{ 'is-selected': list.id === activeListId }">
+            <button class="roster-choice" type="button" :aria-pressed="list.id === activeListId" @click="selectList(list.id)">
+              <span>{{ list.name }}</span>
+              <small>{{ list.studentCount }} 人</small>
+            </button>
+            <v-btn v-if="list.id" :aria-label="'重命名' + list.name" icon="mdi-pencil" title="重命名" variant="text" @click="startRename(list)" />
+            <v-btn v-if="list.id" :aria-label="'删除' + list.name" color="error" icon="mdi-delete" title="删除名单" variant="text" @click="confirmDeleteList(list)" />
+          </li>
+        </ul>
+        <form class="roster-create" @submit.prevent="createList">
+          <v-text-field v-model="newListName" density="compact" hide-details label="新名单名称" variant="outlined" />
+          <v-btn :disabled="!newListName.trim()" type="submit" variant="tonal">创建名单</v-btn>
+        </form>
+      </section>
 
-    <v-card border class="mb-5" rounded="xl">
-      <v-card-title>创建新列表</v-card-title>
-      <v-card-text>
-        <v-text-field v-model="newListName" class="mb-2" label="列表名称" />
-        <v-btn :disabled="!newListName.trim()" color="primary" @click="createList">创建列表</v-btn>
-      </v-card-text>
-    </v-card>
-
-    <v-card border class="mb-5" rounded="xl">
-      <v-card-title class="d-flex align-center">
-        {{ activeListName }} · 学生
-        <v-spacer />
-        <v-btn prepend-icon="mdi-upload" size="small" variant="text" @click="importOpen = true">批量导入</v-btn>
-      </v-card-title>
-      <v-card-text>
-        <div class="d-flex mb-4" style="gap: 8px">
-          <v-text-field v-model="newName" density="compact" hide-details label="姓名" style="max-width: 180px" />
-          <v-text-field v-model="newNo" density="compact" hide-details label="学号（可选）" style="max-width: 160px" />
-          <v-btn :disabled="!newName.trim()" :loading="adding" color="primary" variant="flat" @click="addStudent">添加</v-btn>
-        </div>
-
+      <section class="roster-panel" aria-labelledby="students-title" :aria-busy="loading">
+        <header class="roster-heading">
+          <h2 id="students-title">{{ activeListName }}</h2>
+          <span v-if="!loading">{{ students.length }} 位学生</span>
+        </header>
+        <form class="student-form" @submit.prevent="addStudent">
+          <v-text-field v-model="newName" density="compact" hide-details label="学生姓名" variant="outlined" />
+          <v-text-field v-model="newNo" density="compact" hide-details label="学号（可选）" variant="outlined" />
+          <v-btn :disabled="!newName.trim()" :loading="adding" color="primary" type="submit" variant="flat">添加学生</v-btn>
+        </form>
         <list-skeleton v-if="loading" :rows="6" avatar chip />
-        <div v-else-if="students.length === 0" class="py-8 text-center text-medium-emphasis">
-          <v-icon class="mb-2" icon="mdi-account-off-outline" size="36" />
-          <div>该列表还没有学生</div>
+        <div v-else-if="!students.length" class="roster-empty student-empty">
+          <v-icon aria-hidden="true" icon="mdi-account-off-outline" size="30" />
+          <strong>这个名单还没有学生</strong>
+          <span>在上方添加一位学生，或批量导入名单。</span>
         </div>
         <div v-else class="student-chips">
           <v-chip
             v-for="student in students"
             :key="student.id"
+            :close-label="'移除' + student.name"
             closable
             variant="tonal"
             @click:close="removeStudent(student)"
@@ -66,9 +61,8 @@
             {{ student.name }}<span v-if="student.studentNo" class="text-caption ml-1">({{ student.studentNo }})</span>
           </v-chip>
         </div>
-      </v-card-text>
-    </v-card>
-  </v-container>
+      </section>
+    </div>
 
   <v-dialog v-model="renameOpen" max-width="420">
     <v-card>
@@ -86,7 +80,7 @@
     <v-card>
       <v-card-title>批量导入</v-card-title>
       <v-card-subtitle>每行一个姓名，最多 200 人</v-card-subtitle>
-      <v-card-text><v-textarea v-model="importText" auto-grow placeholder="张三&#10;李四" rows="8" /></v-card-text>
+      <v-card-text><v-textarea v-model="importText" label="学生姓名" placeholder="张三&#10;李四" rows="7" variant="outlined" /></v-card-text>
       <v-card-actions>
         <v-btn variant="text" @click="importOpen = false">取消</v-btn>
         <v-spacer />
@@ -96,7 +90,7 @@
   </v-dialog>
 
   <v-snackbar v-model="snack.show" :color="snack.color" timeout="2400">{{ snack.text }}</v-snackbar>
-  </v-main>
+  </FeaturePage>
 </template>
 
 <script setup lang="ts">
@@ -105,6 +99,7 @@ import type { StudentItem } from '@starflame/shared'
 import { deleteData, getData, patchData, postData } from '@/lib/api'
 import { navigate, type PageName } from '@/lib/nav'
 import ListSkeleton from '@/components/skeleton/ListSkeleton.vue'
+import FeaturePage from '@/components/FeaturePage.vue'
 
 function go(page: PageName): void {
   navigate(page)
@@ -285,9 +280,29 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.student-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+.roster-layout { display: grid; grid-template-columns: minmax(250px, 0.88fr) minmax(0, 1.55fr); gap: 16px; align-items: start; }
+.roster-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
+.roster-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 14px; }
+.roster-heading h2 { min-width: 0; overflow-wrap: anywhere; font-size: 1.1rem; }
+.roster-heading span, .roster-empty { color: var(--text-2); font-size: 0.85rem; }
+.roster-lists { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.roster-lists li { display: flex; align-items: center; gap: 2px; padding-inline-end: 4px; border: 1px solid var(--border); border-radius: var(--r-xs); }
+.roster-lists li.is-selected { border-color: color-mix(in srgb, var(--brand-2) 42%, var(--border-strong)); background: var(--brand-soft); }
+.roster-choice { display: grid; flex: 1; gap: 3px; min-width: 0; padding: 8px 10px; border-radius: var(--r-xs); color: var(--text-1); text-align: start; cursor: pointer; }
+.roster-choice:hover { background: var(--bg-hover); }
+.roster-choice:focus-visible { outline: 2px solid var(--brand-2); outline-offset: -2px; }
+.roster-choice span { overflow-wrap: anywhere; font-weight: 650; }
+.roster-choice small { color: var(--text-2); }
+.roster-lists .v-btn { width: 40px; height: 44px; }
+.roster-create, .student-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.roster-create { margin-top: 14px; }
+.student-form { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; margin-bottom: 16px; }
+.roster-create .v-btn, .student-form .v-btn { min-height: 44px; }
+.student-empty { display: grid; justify-items: center; gap: 6px; padding: 24px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); text-align: center; }
+.student-empty strong { color: var(--text-1); }
+.student-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.student-chips :deep(.v-chip) { max-width: 100%; }
+.student-chips :deep(.v-chip__content) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .roster-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .student-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .student-form .v-btn { grid-column: 1 / -1; justify-self: start; } }
 </style>
