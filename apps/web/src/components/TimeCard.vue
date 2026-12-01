@@ -207,7 +207,8 @@ const school = computed(() => {
   /** 课铃偏移（秒）：正数提前，负数延后；只影响倒计时的终点，时间文字仍显示作息原值 */
   const bellOffset = props.bell?.seconds ?? 0
   const dayEndAt = new Date(d.getFullYear(), d.getMonth(), d.getDate(), endT.h, endT.m, 0, 0)
-  dayEndAt.setSeconds(dayEndAt.getSeconds() - bellOffset)
+  // 偏移支持小数秒：直接按毫秒扣，避免 setSeconds 把 0.15 秒截掉
+  dayEndAt.setTime(dayEndAt.getTime() - bellOffset * 1000)
 
   // 住宿生放学：只有晚于走读放学时间时才作为第二阶段
   const boardingT = day.endBoarding ? parseTime(day.endBoarding) : null
@@ -225,7 +226,7 @@ const school = computed(() => {
       )
     : null
   // 住宿生放学同样跟随课铃偏移
-  if (boardEndAt) boardEndAt.setSeconds(boardEndAt.getSeconds() - bellOffset)
+  if (boardEndAt) boardEndAt.setTime(boardEndAt.getTime() - bellOffset * 1000)
 
   const t = d.getTime()
   const startMs = startAt.getTime()

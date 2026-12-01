@@ -588,7 +588,9 @@ import {
   resolveNoticePopupPosition,
 } from '@/lib/noticeDisplay'
 import { onBoardChange, onLatency, onRealtimeStatus } from '@/lib/realtime'
-import { speakNotice } from '@/lib/noticeSpeech'
+import { setSystemVolumePolicy, speakNotice } from '@/lib/noticeSpeech'
+import { DUCK_AFTER_CLASS, DUCK_IN_CLASS, canDuckSystemVolume } from '@/lib/systemVolume'
+import { isClassTimeNow } from '@/lib/classTime'
 import { DEFAULT_SPEAK_VOICE } from '@/lib/ttsVoices'
 import { captureSnapshot, discardPending, ds, flushPending } from '@/lib/dataSource'
 import { initOffline, offlineUi, retryNow, setOfflineNotify, setOfflineReloadHandler } from '@/lib/offline'
@@ -917,6 +919,14 @@ watch(
     else void exitNoticeFullscreen()
   },
 )
+
+// 朗读通知时的系统音量：上课压到 40%、下课后 70%，读完恢复原音量（仅 Windows 桌面端）
+if (canDuckSystemVolume()) {
+  setSystemVolumePolicy(() => {
+    if (settings.value['notification.speakDuckVolume'] === false) return null
+    return { level: isClassTimeNow(settings.value) ? DUCK_IN_CLASS : DUCK_AFTER_CLASS }
+  })
+}
 
 /** 轮询/实时收到新通知时：自动弹窗 + 系统通知 + 提示音 */
 function handleFreshNotices(): void {

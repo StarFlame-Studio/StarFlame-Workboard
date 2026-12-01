@@ -33,30 +33,73 @@
 
       <v-divider class="my-3" />
 
-      <!-- 课铃偏移：只调整时间卡的倒计时，时钟与作息时间文字保持原样 -->
+      <!-- 时间偏移：只调整时间卡的倒计时，时钟与作息时间文字保持原样 -->
       <div class="pause-row">
-        <v-icon class="mr-2" icon="mdi-bell-ring" size="22" />
+        <v-icon class="mr-2" icon="mdi-clock-outline" size="24" />
         <div class="pause-text">
-          <div class="font-weight-medium">课铃偏移时间</div>
+          <div class="font-weight-medium">时间偏移</div>
           <div class="text-caption text-medium-emphasis">
-            正数表示提前响铃、负数表示延后响铃，单位秒。时间卡的时钟与作息时间文字不变，只有「距离放学」倒计时随课铃提前或延后归零。
-            <span class="text-medium-emphasis">当前：{{ describeBellOffset(bellOffset) }}</span>
+            设定课程时间与实际时间的偏移值。增大偏移以抵消铃声提前，减小偏移以抵消铃声滞后。
           </div>
+          <div class="text-caption text-medium-emphasis">当前：{{ describeBellOffset(bellOffset) }}</div>
         </div>
-        <div class="d-flex align-center flex-wrap" style="gap: 8px">
-          <v-text-field
+        <div class="d-flex align-center bell-control" style="gap: 8px">
+          <v-number-input
+            class="bell-number"
+            :max="BELL_OFFSET_MAX"
+            :min="BELL_OFFSET_MIN"
             :model-value="bellOffset"
-            class="bell-field"
+            :precision="2"
+            :step="0.05"
             density="compact"
             hide-details
-            label="偏移秒数"
-            suffix="秒"
-            type="number"
             variant="outlined"
             @update:model-value="(v) => setBellOffset(v)"
           />
+          <span class="bell-unit">秒</span>
         </div>
       </div>
+
+      <v-divider class="my-3" />
+
+      <div class="pause-row">
+        <v-icon class="mr-2" icon="mdi-clock-star-four-points-outline" size="24" />
+        <div class="pause-text">
+          <div class="font-weight-medium">自动时间偏移</div>
+          <div class="text-caption text-medium-emphasis">若启用，每天自动以设定的增量值调整时间偏移量。</div>
+          <div v-if="bellAuto.enabled && bellAuto.step" class="text-caption text-medium-emphasis">
+            明天起偏移将变为：{{ describeBellOffset(bellOffset + bellAuto.step) }}
+            <span v-if="bellAuto.appliedAt">（上次累加：{{ bellAuto.appliedAt }}）</span>
+          </div>
+        </div>
+        <div class="d-flex align-center bell-control" style="gap: 8px">
+          <v-number-input
+            class="bell-number"
+            :disabled="!bellAuto.enabled"
+            :max="BELL_AUTO_STEP_MAX"
+            :min="BELL_AUTO_STEP_MIN"
+            :model-value="bellAuto.step"
+            :precision="2"
+            :step="0.05"
+            density="compact"
+            hide-details
+            variant="outlined"
+            @update:model-value="(v) => setBellAutoStep(v)"
+          />
+          <span class="bell-unit">秒</span>
+          <v-switch
+            color="primary"
+            density="compact"
+            hide-details
+            inset
+            :label="bellAuto.enabled ? '开' : '关'"
+            :model-value="bellAuto.enabled"
+            @update:model-value="(v) => setBellAutoEnabled(v === true)"
+          />
+        </div>
+      </div>
+
+      <div class="bell-group-title">对齐铃声</div>
 
       <v-divider class="my-3" />
 
@@ -214,7 +257,16 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { describeBellOffset, normalizeBellOffset } from '@/lib/bellOffset'
+import {
+  BELL_AUTO_STEP_MAX,
+  BELL_AUTO_STEP_MIN,
+  BELL_OFFSET_MAX,
+  BELL_OFFSET_MIN,
+  describeBellOffset,
+  normalizeAutoStep,
+  normalizeBellOffset,
+  readBellAutoOffsetConfig,
+} from '@/lib/bellOffset'
 
 interface DaySchedule {
   start: string
@@ -264,6 +316,7 @@ function setPause(value: boolean): void {
 // ---------- 课铃偏移 ----------
 
 const bellOffset = computed(() => normalizeBellOffset(props.model['schedule.bellOffset']))
+const bellAuto = computed(() => readBellAutoOffsetConfig(props.model))
 
 function setBellOffset(value: unknown): void {
   if (value === '' || value === null || value === undefined) {
@@ -271,6 +324,14 @@ function setBellOffset(value: unknown): void {
     return
   }
   emit('update', 'schedule.bellOffset', normalizeBellOffset(value))
+}
+
+function setBellAutoEnabled(value: boolean): void {
+  emit('update', 'schedule.bellOffsetAutoEnabled', value === true)
+}
+
+function setBellAutoStep(value: unknown): void {
+  emit('update', 'schedule.bellOffsetAutoStep', normalizeAutoStep(value))
 }
 
 function valueOf(key: string): DaySchedule {
@@ -418,12 +479,31 @@ function savePeriods(): void {
   max-width: 130px;
 }
 
-.bell-field {
-  max-width: 130px;
+.bell-number {
+  width: 168px;
 }
 
-.bell-field :deep(input) {
-  text-align: center;
+.bell-number :deep(input) {
+  padding-inline-start: 12px;
+  padding-inline-end: 4px;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+.bell-number :deep(.v-number-input__control) {
+  flex-direction: row-reverse;
+}
+
+.bell-unit {
+  color: rgba(var(--v-theme-on-surface), 0.85);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.bell-group-title {
+  padding: 16px 0 0;
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .pause-row {
@@ -431,6 +511,26 @@ function savePeriods(): void {
   align-items: center;
   gap: 4px;
   padding: 6px 4px;
+}
+
+@media (max-width: 600px) {
+  .pause-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .pause-text {
+    flex: 1 1 calc(100% - 36px);
+  }
+
+  .bell-control {
+    width: 100%;
+    padding-left: 32px;
+  }
+
+  .bell-number {
+    width: 140px;
+  }
 }
 
 .pause-text {

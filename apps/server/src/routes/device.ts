@@ -11,7 +11,7 @@ import { bindLimiter, clientIp, writeLimiter } from '../middleware/rateLimit.js'
 import { validateBody } from '../middleware/validate.js'
 import { requireDevice } from '../middleware/auth.js'
 import { forgetDeviceActivity } from '../services/devicePresence.js'
-import { getGlobalSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
+import { getClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { ackDeviceCommand } from '../realtime/socket.js'
 
 const router = Router()
@@ -192,7 +192,7 @@ router.get('/me', requireDevice, async (req, res, next) => {
       }
     }
 
-    const globalSchedule = await getGlobalSchedule()
+    const classSchedule = await getClassSchedule(row.classId)
     const deviceSettings = withoutScheduleSettings(row.deviceSettings as Record<string, unknown> | null)
 
     ok(res, {
@@ -207,7 +207,7 @@ router.get('/me', requireDevice, async (req, res, next) => {
         lastSeenAt: row.lastSeenAt,
       },
       class: { id: row.classId, name: row.className, grade: row.grade, school: row.school },
-      settings: { ...globalSchedule, ...deviceSettings },
+        settings: { ...classSchedule, ...deviceSettings },
     })
   } catch (error) {
     next(error)

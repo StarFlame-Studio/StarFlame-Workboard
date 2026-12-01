@@ -7,6 +7,7 @@ import { initSocket } from './realtime/socket.js'
 import { warmupTimeSync } from './lib/ntp.js'
 import { warmupHitokotoPool } from './services/hitokotoPool.js'
 import { startNoticeScheduler } from './services/noticeScheduler.js'
+import { startBellOffsetScheduler } from './services/bellOffsetScheduler.js'
 
 const app = createApp()
 const server = http.createServer(app)
@@ -21,6 +22,8 @@ warmupHitokotoPool()
 
 // 启动定时通知调度器：到点自动把定时通知发布到大屏
 const stopScheduler = startNoticeScheduler()
+// 启动自动时间偏移调度器：开启后每天按增量自动累加课铃偏移
+const stopBellOffset = startBellOffsetScheduler()
 
 server.listen(env.port, () => {
   logger.info('星焰作业板 API 已启动: http://127.0.0.1:' + env.port + '/api/health')
@@ -37,6 +40,7 @@ pingDatabase().then((ok) => {
 function shutdown(signal: string): void {
   logger.info('收到 ' + signal + '，正在关闭服务')
   stopScheduler()
+  stopBellOffset()
   server.close(() => process.exit(0))
   setTimeout(() => process.exit(1), 8000).unref()
 }

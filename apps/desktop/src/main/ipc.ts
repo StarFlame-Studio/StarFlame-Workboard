@@ -12,6 +12,7 @@ import { destroyTray, hasTray, showMainWindow } from './tray'
 import { setQuitting } from './appState'
 import { uninstallSelf } from './uninstall'
 import { registerNoticePopupIpc } from './noticePopup'
+import { registerSystemVolumeIpc } from './systemVolume'
 
 const MAX_CACHE_BYTES = 4 * 1024 * 1024
 const EXTRA_HOSTS = ['yanhuoyiyou.cn']
@@ -39,6 +40,7 @@ function withWindow<T>(fn: (win: NonNullable<ReturnType<typeof getMainWindow>>) 
 
 export function registerIpcHandlers(): void {
   registerNoticePopupIpc()
+  registerSystemVolumeIpc()
 
   ipcMain.handle('sf:app:info', () => ({
     channel: CHANNEL,

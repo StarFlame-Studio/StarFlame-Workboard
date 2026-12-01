@@ -1,4 +1,5 @@
 import { apiBase } from './api'
+import { duckSystemVolume, restoreSystemVolume } from './systemVolume'
 
 /**
  * 通知朗读：把通知文字交给服务端本地 Edge-TTS 合成 mp3，再用 <audio> 播放。
@@ -6,6 +7,8 @@ import { apiBase } from './api'
  * - 串行队列：多条通知同时到达时按顺序播报，不叠音。
  * - 只保留一个播放实例；新通知到来会打断上一条（stopNoticeSpeech 清空队列）。
  * - 合成走 /api/tts，参数（音色）来自设置。合成失败静默降级，不影响正常弹窗。
+ * - 桌面端朗读期间会把系统音量压到设定值（上课 40%、下课后 70%），读完恢复原音量；
+ *   策略由页面通过 setSystemVolumePolicy 注入，网页端没有该能力时自动跳过。
  */
 
 export interface SpeakNoticeOptions {
@@ -25,6 +28,8 @@ interface QueueItem {
 }
 
 const queue: QueueItem[] = []
+/** 朗读时的系统音量策略：返回 null 表示这次不调整音量 */
+let volumePolicy: (() => { level: number } | null) | null = null
 let playing = false
 let audioEl: HTMLAudioElement | null = null
 /** 每次打断递增，用于丢弃过期的异步合成结果 */
@@ -70,6 +75,8 @@ async function pump(): Promise<void> {
       const item = queue.shift() as QueueItem
       const gen = generation
       if (gen !== generation) break
+      const policy = volumePolicy?.()
+      if (policy) await duckSystemVolume(policy.level)
       try {
         const res = await fetch(buildUrl(item))
         if (!res.ok) continue
@@ -85,7 +92,17 @@ async function pump(): Promise<void> {
   } finally {
     playing = false
     audioEl = null
+    // 队列播完（或被 stopNoticeSpeech 打断）都要把系统音量恢复成朗读之前的
+    await restoreSystemVolume()
   }
+}
+
+/**
+ * 设置朗读时的系统音量策略（页面在设置就绪后调用一次即可）。
+ * 传 null 关闭自动调整音量。策略在每条通知开始播报前求值，所以上课/下课切换能即时生效。
+ */
+export function setSystemVolumePolicy(policy: (() => { level: number } | null) | null): void {
+  volumePolicy = policy
 }
 
 /** 打断当前播报并清空队列 */

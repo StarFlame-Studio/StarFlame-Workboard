@@ -4,7 +4,7 @@ export const API_PREFIX = '/api'
  * 产品版本号：全站唯一来源（网页端页脚、设置「关于」、桌面端窗口与安装器都读这里）。
  * 升级版本时只改这一处 + apps/desktop/package.json 的 version。
  */
-export const APP_VERSION = '1.3.0'
+export const APP_VERSION = '1.3.1'
 /**
  * 数字版本号（用于 Electron / Android 风格的整数比较）。
  * 规则（自 v1.2.0 起）：固定四位数，每次发版递增 1 ——
@@ -15,7 +15,7 @@ export const APP_VERSION = '1.3.0'
  * 这个数字同时是桌面端自动更新的判断依据（打包脚本会把它写进 latest.yml 的 versionCode），
  * 所以每次发版必须严格递增：显示版本号不变、只换构建的覆盖发布也靠它才能推下去。
  */
-export const APP_VERSION_CODE = 1015
+export const APP_VERSION_CODE = 1016
 
 /** 通知朗读默认音色（Edge-TTS 的 zh-CN 女声，温暖柔和） */
 export const DEFAULT_TTS_VOICE = 'zh-CN-XiaoxiaoNeural'
@@ -155,7 +155,14 @@ export const DEFAULT_SCHEDULE_WEEKLY: Record<string, unknown> = {
 export const DEFAULT_SCHEDULE_SETTINGS: Record<string, unknown> = {
   'schedule.weekly': DEFAULT_SCHEDULE_WEEKLY,
   'schedule.periods': {},
+  /** 时间偏移（秒，正数=提前响铃、负数=延后；支持两位小数） */
   'schedule.bellOffset': 0,
+  /** 自动时间偏移：每天按增量自动调整时间偏移量 */
+  'schedule.bellOffsetAutoEnabled': false,
+  /** 自动时间偏移的每日增量（秒，可正可负） */
+  'schedule.bellOffsetAutoStep': 0,
+  /** 上一次自动累加发生的日期（YYYY-MM-DD，Asia/Shanghai），服务端维护 */
+  'schedule.bellOffsetAutoAppliedAt': '',
   'update.pauseDuringClass': true,
 }
 

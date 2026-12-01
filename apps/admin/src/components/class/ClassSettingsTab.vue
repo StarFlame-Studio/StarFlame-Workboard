@@ -1,23 +1,48 @@
 <template>
   <div>
-    <div class="d-flex flex-wrap align-center ga-2 mb-4">
-      <v-btn-toggle :model-value="mode" density="compact" variant="outlined" divided mandatory @update:model-value="(v: unknown) => (mode = v as 'form' | 'json')">
-        <v-btn value="form" size="small" prepend-icon="mdi-format-list-bulleted-square">分组表单</v-btn>
-        <v-btn value="json" size="small" prepend-icon="mdi-code-json">原始 JSON</v-btn>
-      </v-btn-toggle>
-      <v-spacer />
-      <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" :loading="loading" @click="load">重新加载</v-btn>
-      <v-btn size="small" color="primary" variant="flat" prepend-icon="mdi-content-save" :loading="saving" :disabled="!dirtyCount" @click="mode === 'json' ? saveJson() : saveForm()">
-        保存{{ dirtyCount ? '（' + dirtyCount + '）' : '' }}
-      </v-btn>
-    </div>
+    <v-card class="mb-4" variant="outlined">
+      <v-card-text class="d-flex flex-wrap align-center ga-3">
+        <v-select
+          v-model="deviceId"
+          class="device-select"
+          density="compact"
+          hide-details
+          item-title="title"
+          item-value="value"
+          :items="deviceOptions"
+          :no-data-text="'本班还没有绑定一体机设备'"
+          label="本班一体机设备"
+          variant="outlined"
+          @update:model-value="onDeviceChange"
+        />
+        <v-chip v-if="deviceInfo" :color="deviceInfo.online ? 'success' : 'grey'" size="small" variant="tonal">
+          {{ deviceInfo.online ? '在线' : '离线' }}
+        </v-chip>
+        <v-chip v-if="deviceInfo" size="small" variant="tonal">{{ deviceInfo.name }}</v-chip>
+        <v-spacer />
+        <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" :loading="loading" @click="reload">重新加载</v-btn>
+        <v-btn
+          color="primary"
+          size="small"
+          variant="flat"
+          prepend-icon="mdi-content-save"
+          :loading="saving"
+          :disabled="!deviceId || !dirtyCount"
+          @click="save"
+        >
+          保存{{ dirtyCount ? '（' + dirtyCount + '）' : '' }}
+        </v-btn>
+      </v-card-text>
+    </v-card>
 
-    <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable @click:close="error = ''">{{ error }}</v-alert>
-    <v-alert type="info" variant="tonal" density="compact" class="mb-4">
-      这里修改的是该班级的看板设置，保存后大屏会在数秒内自动刷新。
+    <v-alert v-if="error" class="mb-4" closable density="compact" type="error" variant="tonal" @click:close="error = ''">{{ error }}</v-alert>
+    <v-alert v-if="!loading && !deviceOptions.length" class="mb-4" density="compact" type="warning" variant="tonal">
+      本班还没有 role=terminal 的一体机设备。请先在一体机上用授权码登录，设备创建后即可在这里配置。
+    </v-alert>
+    <v-alert v-else class="mb-4" density="compact" type="info" variant="tonal">
+      这里修改的是本班所选「一体机设备」的基础设置（按设备同步），保存后该设备会在数秒内自动刷新；作息安排请到「作息安排」分类统一设置。每个分类右上角的 JSON 按钮可整组粘贴或导出。
     </v-alert>
 
-    <!-- 骨架：分组设置卡片（左侧标签条 + 右侧控件块） -->
     <v-row v-if="loading" dense>
       <v-col v-for="n in 4" :key="'set-skel-' + n" cols="12" lg="6">
         <div class="sf-skel-surface sf-skel-tile">
@@ -38,17 +63,21 @@
       </v-col>
     </v-row>
 
-    <template v-else-if="mode === 'json'">
-      <v-textarea v-model="jsonText" rows="26" variant="outlined" density="compact" hide-details class="json-box" spellcheck="false" />
-      <div class="text-caption text-medium-emphasis mt-2">{{ jsonHint }}</div>
-    </template>
-
     <v-row v-else dense>
-      <v-col v-for="group in SETTING_GROUPS" :key="group.key" cols="12" lg="6">
-        <v-card variant="outlined" class="h-100">
+      <v-col v-for="group in groups" :key="group.key" cols="12" lg="6">
+        <v-card class="h-100" variant="outlined">
           <v-card-title class="text-subtitle-2 d-flex align-center ga-2">
             <v-icon size="18">{{ group.icon }}</v-icon>
             {{ group.title }}
+            <v-spacer />
+            <v-btn
+              density="comfortable"
+              icon="mdi-code-json"
+              size="small"
+              title="以 JSON 编辑该分类"
+              variant="text"
+              @click="openGroupJson(group)"
+            />
           </v-card-title>
           <v-divider />
           <v-card-text>
@@ -74,44 +103,44 @@
                 <v-text-field
                   v-else-if="field.type === 'number'"
                   :model-value="form[field.key]"
-                  type="number"
                   density="compact"
-                  variant="outlined"
                   hide-details
-                  :min="field.min"
                   :max="field.max"
+                  :min="field.min"
                   :step="field.step ?? 1"
                   style="max-width: 150px"
+                  type="number"
+                  variant="outlined"
                   @update:model-value="(v: unknown) => setField(field, Number(v))"
                 />
                 <v-select
                   v-else-if="field.type === 'select'"
-                  :model-value="form[field.key]"
                   :items="field.options"
+                  :model-value="form[field.key]"
                   density="compact"
-                  variant="outlined"
                   hide-details
                   style="max-width: 230px"
+                  variant="outlined"
                   @update:model-value="(v: unknown) => setField(field, v)"
                 />
                 <v-textarea
                   v-else-if="field.type === 'json'"
                   :model-value="stringify(form[field.key])"
-                  rows="2"
                   auto-grow
                   density="compact"
-                  variant="outlined"
                   hide-details
+                  rows="2"
                   spellcheck="false"
+                  variant="outlined"
                   @update:model-value="(v: unknown) => setJsonField(field, String(v ?? ''))"
                 />
                 <v-text-field
                   v-else
                   :model-value="form[field.key]"
                   density="compact"
-                  variant="outlined"
                   hide-details
                   style="max-width: 240px"
+                  variant="outlined"
                   @update:model-value="(v: unknown) => setField(field, v)"
                 />
               </div>
@@ -121,36 +150,87 @@
       </v-col>
     </v-row>
 
+    <v-dialog v-model="jsonOpen" max-width="720" scrollable>
+      <v-card>
+        <v-card-item>
+          <template #prepend>
+            <v-icon class="mr-2" icon="mdi-code-json" size="large" />
+          </template>
+          <v-card-title class="text-h6">{{ jsonGroupTitle }} · JSON</v-card-title>
+          <v-card-subtitle>只包含该分类的字段；保存后立即写回表单，点「保存」才会提交到设备。</v-card-subtitle>
+        </v-card-item>
+        <v-divider />
+        <v-card-text>
+          <v-alert v-if="jsonError" class="mb-3" density="compact" type="error" variant="tonal">{{ jsonError }}</v-alert>
+          <v-textarea
+            v-model="jsonGroupText"
+            class="json-box"
+            density="compact"
+            hide-details
+            rows="18"
+            spellcheck="false"
+            variant="outlined"
+          />
+        </v-card-text>
+        <v-divider />
+        <v-card-actions class="pa-4">
+          <v-btn variant="text" @click="jsonOpen = false">取消</v-btn>
+          <v-spacer />
+          <v-btn color="primary" prepend-icon="mdi-check" variant="elevated" @click="applyGroupJson">写回表单</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <ToastBar :toast="toast" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ApiError } from '../../lib/api'
-import { getBootstrap, patchSettings } from '../../lib/boardApi'
+import { ApiError, getData, putData } from '../../lib/api'
 import { MIRROR_FIELDS, SETTING_GROUPS, type MirrorField } from '../../lib/settingMirror'
 import { useToast } from '../../composables/useToast'
 import SfSkeleton from '../skeleton/SfSkeleton.vue'
 import ToastBar from './ToastBar.vue'
 
+interface DeviceRow {
+  id: string
+  name: string
+  role?: string
+  online?: boolean
+}
+
+type SettingGroup = (typeof SETTING_GROUPS)[number]
+
 const props = defineProps<{ classId: string }>()
 
 const { toast, notify } = useToast()
-const mode = ref<'form' | 'json'>('form')
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
+const devices = ref<DeviceRow[]>([])
+const deviceId = ref('')
+const deviceInfo = ref<{ name: string; online: boolean } | null>(null)
 const original = ref<Record<string, unknown>>({})
 const form = reactive<Record<string, unknown>>({})
 const touched = ref<Set<string>>(new Set())
-const jsonText = ref('')
-const jsonHint = ref('')
 
-const dirtyCount = computed(() => {
-  if (mode.value === 'json') return jsonText.value === stringify(original.value) ? 0 : 1
-  return touched.value.size
-})
+const jsonOpen = ref(false)
+const jsonGroup = ref<SettingGroup | null>(null)
+const jsonGroupText = ref('')
+const jsonError = ref('')
+
+const groups = computed(() => SETTING_GROUPS)
+const jsonGroupTitle = computed(() => jsonGroup.value?.title ?? '')
+
+const deviceOptions = computed(() =>
+  devices.value.map((row) => ({
+    value: row.id,
+    title: row.name + (row.online ? ' · 在线' : ' · 离线'),
+  })),
+)
+
+const dirtyCount = computed(() => touched.value.size)
 
 function stringify(value: unknown): string {
   if (value === undefined) return ''
@@ -201,34 +281,112 @@ function hydrate(settings: Record<string, unknown>) {
   }
   for (const [key, value] of Object.entries(settings)) form[key] = value
   touched.value = new Set()
-  jsonText.value = JSON.stringify(settings, null, 2)
-  jsonHint.value = Object.keys(settings).length === 0 ? '该班级尚未保存任何自定义设置，下列为系统默认值。' : ''
 }
 
 function isDefaultValue(key: string): boolean {
   return original.value[key] === undefined
 }
 
-async function load() {
+function openGroupJson(group: SettingGroup) {
+  jsonGroup.value = group
+  jsonError.value = ''
+  const payload: Record<string, unknown> = {}
+  for (const field of group.fields) {
+    payload[field.key] = form[field.key] === undefined ? field.default : form[field.key]
+  }
+  jsonGroupText.value = JSON.stringify(payload, null, 2)
+  jsonOpen.value = true
+}
+
+function applyGroupJson() {
+  const group = jsonGroup.value
+  if (!group) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(jsonGroupText.value || '{}')
+  } catch {
+    jsonError.value = 'JSON 格式不正确'
+    return
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    jsonError.value = '该分类必须是一个 JSON 对象'
+    return
+  }
+  const allowed = new Set(group.fields.map((field) => field.key))
+  let applied = 0
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!allowed.has(key)) continue
+    form[key] = value
+    if (JSON.stringify(value) === JSON.stringify(original.value[key])) touched.value.delete(key)
+    else touched.value.add(key)
+    applied += 1
+  }
+  jsonOpen.value = false
+  notify('已写回 ' + applied + ' 个字段，记得点「保存」')
+}
+
+async function loadDevices() {
+  const data = await getData<{ rows?: DeviceRow[]; items?: DeviceRow[]; total?: number }>('/admin/devices', {
+    classId: props.classId,
+    role: 'terminal',
+    pageSize: 200,
+  })
+  const list = data?.rows ?? data?.items ?? (Array.isArray(data) ? (data as DeviceRow[]) : [])
+  devices.value = (list as DeviceRow[]).filter((row) => row.role === 'terminal')
+  if (!devices.value.some((row) => row.id === deviceId.value)) {
+    deviceId.value = devices.value[0]?.id ?? ''
+  }
+}
+
+async function loadDeviceSettings() {
+  if (!deviceId.value) {
+    hydrate({})
+    deviceInfo.value = null
+    return
+  }
   loading.value = true
   error.value = ''
   try {
-    const data = await getBootstrap(props.classId)
-    hydrate(data.settings)
+    const data = await getData<{ device?: DeviceRow; settings?: Record<string, unknown> }>(`/admin/devices/${deviceId.value}/settings`)
+    const row = devices.value.find((item) => item.id === deviceId.value)
+    deviceInfo.value = {
+      name: data.device?.name ?? row?.name ?? '一体机',
+      online: row?.online === true,
+    }
+    hydrate(data.settings ?? {})
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : '加载设置失败'
+    error.value = e instanceof ApiError ? e.message : '加载设备设置失败'
   } finally {
     loading.value = false
   }
 }
 
-async function persist(payload: Record<string, unknown>, message: string) {
+async function reload(): Promise<void> {
+  loading.value = true
+  error.value = ''
+  try {
+    await loadDevices()
+    await loadDeviceSettings()
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : '加载设备列表失败'
+    loading.value = false
+  }
+}
+
+function onDeviceChange(): void {
+  void loadDeviceSettings()
+}
+
+async function save(): Promise<void> {
+  if (!deviceId.value || !touched.value.size) return
   saving.value = true
   error.value = ''
   try {
-    const result = await patchSettings(props.classId, payload)
-    hydrate(result.settings)
-    notify(message)
+    const payload: Record<string, unknown> = { ...original.value }
+    for (const key of touched.value) payload[key] = form[key]
+    const data = await putData<{ settings?: Record<string, unknown> }>(`/admin/devices/${deviceId.value}/settings`, { settings: payload })
+    hydrate(data.settings ?? payload)
+    notify('设备设置已保存')
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '保存失败'
   } finally {
@@ -236,32 +394,13 @@ async function persist(payload: Record<string, unknown>, message: string) {
   }
 }
 
-async function saveForm() {
-  if (!touched.value.size) return
-  const payload: Record<string, unknown> = { ...original.value }
-  for (const key of touched.value) payload[key] = form[key]
-  await persist(payload, '设置已保存')
-}
-
-async function saveJson() {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(jsonText.value || '{}')
-  } catch {
-    error.value = 'JSON 格式不正确，无法保存'
-    return
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    error.value = '设置必须是一个 JSON 对象'
-    return
-  }
-  await persist(parsed as Record<string, unknown>, '设置已保存')
-}
-
-onMounted(load)
+onMounted(reload)
 </script>
 
 <style scoped>
+.device-select {
+  max-width: 380px;
+}
 .field-row {
   display: flex;
   align-items: center;
@@ -282,6 +421,11 @@ onMounted(load)
 .field-control :deep(.v-input) {
   flex: 1 1 auto;
 }
+.json-box :deep(textarea) {
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
 @media (max-width: 700px) {
   .field-row {
     flex-direction: column;
@@ -294,10 +438,5 @@ onMounted(load)
     max-width: 100%;
     justify-content: flex-start;
   }
-}
-.json-box :deep(textarea) {
-  font-family: 'JetBrains Mono', Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.5;
 }
 </style>

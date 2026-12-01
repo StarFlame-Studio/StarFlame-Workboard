@@ -142,7 +142,8 @@
   gap: 12px;
 }
 
-.overview-stat {
+.v-card.overview-stat {
+  /* 提高一级优先级：Vuetify 的 .v-card{display:block} 在打包后加载更晚 */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -172,7 +173,7 @@
   overflow-wrap: anywhere;
 }
 
-.overview-shortcuts {
+.v-card.overview-shortcuts {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -187,13 +188,22 @@
     gap: 8px;
   }
 
-  .overview-stat {
+  .v-card.overview-stat {
     min-height: 90px;
     padding: 12px;
   }
 
+  /* 手机上快捷操作纵向铺满，避免按钮挤成一行参差不齐 */
+  .overview-shortcuts {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
   .overview-shortcuts > :is(.v-btn, .sf-skel) {
-    flex: 1 1 114px;
+    flex: 0 0 auto;
+    width: 100%;
+    justify-content: flex-start;
   }
 }
 

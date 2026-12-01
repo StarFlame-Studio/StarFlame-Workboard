@@ -1,16 +1,41 @@
 <template>
   <div>
-    <AdminPageHeader title="作息安排" description="全局作息对全部设备生效。配置每周上放学时间与每天的课程节次；上课时段内可暂停桌面端静默更新。">
+    <AdminPageHeader title="作息安排" description="按班级配置每周上放学时间与每天的课程节次，只对所选班级的设备生效；上课时段内可暂停桌面端静默更新。">
       <template #actions>
         <v-btn prepend-icon="mdi-refresh" :loading="loading" variant="tonal" @click="load">重新加载</v-btn>
-        <v-btn color="primary" prepend-icon="mdi-content-save" variant="flat" :loading="saving" @click="saveAll">保存设置</v-btn>
+        <v-btn color="primary" prepend-icon="mdi-content-save" variant="flat" :loading="saving" :disabled="!classIds.length" @click="saveAll">保存设置</v-btn>
       </template>
     </AdminPageHeader>
 
     <v-alert v-if="error" class="mb-4" closable density="compact" type="error" variant="tonal" @click:close="error = ''">{{ error }}</v-alert>
     <v-alert class="mb-4" density="compact" type="info" variant="tonal">
-      作息安排为全局设置，保存后所有设备会在数秒内自动刷新。关闭某一天（右侧开关）表示当天不上学；住宿放学晚于走读放学时，时间卡会分「走读 → 住宿」两阶段倒计时。
+      作息安排按班级同步，保存后所选班级的设备会在数秒内自动刷新，其他班级不受影响。选中多个班级时，表单展示第一个班级的作息，保存会把当前内容套用到全部所选班级。关闭某一天（右侧开关）表示当天不上学。
     </v-alert>
+
+    <v-card class="mb-4" variant="outlined">
+      <v-card-text class="d-flex flex-wrap align-center ga-3">
+        <v-select
+          v-model="classIds"
+          chips
+          clamp-chips
+          class="class-select"
+          density="compact"
+          hide-details
+          item-title="title"
+          item-value="value"
+          :items="classOptions"
+          label="选择班级（可多选）"
+          multiple
+          variant="outlined"
+          @update:model-value="onClassesChange"
+        />
+        <v-chip v-if="classIds.length > 1" color="primary" size="small" variant="tonal">已选 {{ classIds.length }} 个班级</v-chip>
+        <v-chip v-else-if="currentClassName" size="small" variant="tonal">{{ currentClassName }}</v-chip>
+        <v-spacer />
+        <v-btn size="small" variant="tonal" prepend-icon="mdi-refresh" :loading="loading" @click="load">重新加载</v-btn>
+        <v-btn color="primary" size="small" variant="flat" prepend-icon="mdi-content-save" :loading="saving" :disabled="!classIds.length" @click="saveAll">保存设置</v-btn>
+      </v-card-text>
+    </v-card>
 
     <v-card v-if="loading" class="admin-panel pa-4" variant="flat">
       <div class="py-10 text-center text-medium-emphasis">加载中…</div>
@@ -30,19 +55,15 @@
 
       <v-divider class="my-3" />
 
-      <div class="pause-row">
-        <v-icon class="mr-2" icon="mdi-bell-ring" size="22" />
-        <div class="pause-text">
-          <div class="font-weight-medium">课铃偏移时间</div>
-          <div class="text-caption text-medium-emphasis">
-            正数表示提前响铃、负数表示延后响铃，单位秒。时间卡的时钟与作息时间文字不变，只有「距离放学」倒计时随课铃提前或延后归零。
-            <span class="text-medium-emphasis">当前：{{ describeBellOffset(bellOffset) }}</span>
-          </div>
-        </div>
-        <div class="d-flex align-center flex-wrap" style="gap: 8px">
-          <v-text-field :model-value="bellOffset" class="bell-field" density="compact" hide-details label="偏移秒数" suffix="秒" type="number" variant="outlined" @update:model-value="(v: unknown) => setBellOffset(v)" />
-        </div>
-      </div>
+      <BellOffsetSection
+        :applied-at="bellAuto.appliedAt"
+        :auto-enabled="bellAuto.enabled"
+        :auto-step="bellAuto.step"
+        :offset="bellOffset"
+        @update:offset="setBellOffset"
+        @update:auto-enabled="setBellAutoEnabled"
+        @update:auto-step="setBellAutoStep"
+      />
 
       <v-divider class="my-3" />
 
@@ -78,7 +99,7 @@
       <div class="mt-4 d-flex">
         <v-btn prepend-icon="mdi-restore" variant="text" @click="applyWorkdayPreset">套用「周一至周五」常用作息</v-btn>
         <v-spacer />
-        <v-btn color="primary" prepend-icon="mdi-content-save" variant="elevated" :loading="saving" @click="saveAll">保存设置</v-btn>
+        <v-btn color="primary" prepend-icon="mdi-content-save" variant="elevated" :loading="saving" :disabled="!classIds.length" @click="saveAll">保存设置（{{ classIds.length }} 个班级）</v-btn>
       </div>
     </v-card>
 
@@ -126,9 +147,15 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import AdminPageHeader from '@/components/AdminPageHeader.vue'
+import BellOffsetSection from '@/components/class/BellOffsetSection.vue'
 import ToastBar from '@/components/class/ToastBar.vue'
 import { useToast } from '@/composables/useToast'
 import { ApiError, getData, putData } from '@/lib/api'
+import {
+  normalizeAutoStep,
+  normalizeBellOffset,
+  readBellAutoOffsetConfig,
+} from '@/lib/bellOffset'
 
 interface DaySchedule {
   start: string
@@ -145,6 +172,15 @@ const { toast, notify } = useToast()
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
+
+interface ClassOption { id: string; name: string }
+const classes = ref<ClassOption[]>([])
+const classIds = ref<string[]>([])
+const classOptions = computed(() => classes.value.map((item) => ({ value: item.id, title: item.name })))
+const primaryClassId = computed(() => classIds.value[0] ?? '')
+/** 记录当前表单对应的班级，避免「加选班级」时把未保存的编辑冲掉 */
+const loadedClassId = ref('')
+const currentClassName = computed(() => classes.value.find((item) => item.id === primaryClassId.value)?.name ?? '')
 
 const settings = reactive<Record<string, unknown>>({})
 
@@ -172,26 +208,18 @@ function setPause(value: boolean): void {
   settings['update.pauseDuringClass'] = value
 }
 
-const BELL_MIN = -1800
-const BELL_MAX = 1800
-function normalizeBellOffset(value: unknown): number {
-  const num = typeof value === 'number' ? value : Number(value)
-  if (!Number.isFinite(num)) return 0
-  return Math.min(BELL_MAX, Math.max(BELL_MIN, Math.round(num)))
-}
+// 课铃时间偏移：支持两位小数（小数秒），并由服务端每天自动累加增量
 const bellOffset = computed(() => normalizeBellOffset(settings['schedule.bellOffset']))
-function setBellOffset(value: unknown): void {
-  if (value === '' || value === null || value === undefined) {
-    settings['schedule.bellOffset'] = 0
-    return
-  }
+const bellAuto = computed(() => readBellAutoOffsetConfig(settings))
+
+function setBellOffset(value: number): void {
   settings['schedule.bellOffset'] = normalizeBellOffset(value)
 }
-function describeBellOffset(seconds: number): string {
-  if (!seconds) return '无偏移'
-  const abs = Math.abs(seconds)
-  const text = (abs >= 60 ? Math.floor(abs / 60) + ' 分 ' : '') + (abs % 60 ? (abs % 60) + ' 秒' : '')
-  return (seconds > 0 ? '提前 ' : '延后 ') + text.trim()
+function setBellAutoEnabled(value: boolean): void {
+  settings['schedule.bellOffsetAutoEnabled'] = value
+}
+function setBellAutoStep(value: number): void {
+  settings['schedule.bellOffsetAutoStep'] = normalizeAutoStep(value)
 }
 
 function valueOf(key: string): DaySchedule {
@@ -304,12 +332,17 @@ function savePeriods(): void {
 }
 
 async function load(): Promise<void> {
+  if (!primaryClassId.value) {
+    loading.value = false
+    return
+  }
   loading.value = true
   error.value = ''
   try {
-    const data = await getData<{ settings: Record<string, unknown> }>('/admin/schedule')
+    const data = await getData<{ settings: Record<string, unknown> }>(`/admin/classes/${primaryClassId.value}/schedule`)
     for (const key of Object.keys(settings)) delete settings[key]
     Object.assign(settings, data.settings ?? {})
+    loadedClassId.value = primaryClassId.value
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '加载作息失败'
   } finally {
@@ -318,6 +351,7 @@ async function load(): Promise<void> {
 }
 
 async function saveAll(): Promise<void> {
+  if (!classIds.value.length) return
   saving.value = true
   error.value = ''
   try {
@@ -325,12 +359,17 @@ async function saveAll(): Promise<void> {
       'schedule.weekly': settings['schedule.weekly'],
       'schedule.periods': settings['schedule.periods'],
       'schedule.bellOffset': settings['schedule.bellOffset'],
+      'schedule.bellOffsetAutoEnabled': settings['schedule.bellOffsetAutoEnabled'] === true,
+      'schedule.bellOffsetAutoStep': settings['schedule.bellOffsetAutoStep'],
       'update.pauseDuringClass': settings['update.pauseDuringClass'],
     }
-    const data = await putData<{ settings: Record<string, unknown> }>('/admin/schedule', payload)
+    const data =
+      classIds.value.length === 1
+        ? await putData<{ settings: Record<string, unknown> }>(`/admin/classes/${classIds.value[0]}/schedule`, payload)
+        : await putData<{ settings: Record<string, unknown> }>('/admin/schedules', { classIds: classIds.value, settings: payload })
     for (const key of Object.keys(settings)) delete settings[key]
     Object.assign(settings, data.settings ?? {})
-    notify('作息安排已保存，所有设备将自动刷新')
+    notify('作息安排已保存，' + classIds.value.length + ' 个班级的设备将自动刷新')
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : '保存失败'
   } finally {
@@ -338,15 +377,33 @@ async function saveAll(): Promise<void> {
   }
 }
 
-onMounted(load)
+async function loadClasses(): Promise<void> {
+  try {
+    const data = await getData<{ items?: ClassOption[]; rows?: ClassOption[] }>('/admin/classes', { pageSize: 200 })
+    classes.value = data.items ?? data.rows ?? []
+    const valid = classIds.value.filter((id) => classes.value.some((item) => item.id === id))
+    classIds.value = valid.length ? valid : classes.value[0] ? [classes.value[0].id] : []
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : '加载班级列表失败'
+  }
+}
+
+function onClassesChange(): void {
+  if (primaryClassId.value && primaryClassId.value !== loadedClassId.value) void load()
+}
+
+onMounted(async () => {
+  await loadClasses()
+  await load()
+})
 </script>
 
 <style scoped>
 .time-field {
   max-width: 130px;
 }
-.bell-field {
-  max-width: 130px;
+.class-select {
+  max-width: 320px;
 }
 .pause-row {
   display: flex;

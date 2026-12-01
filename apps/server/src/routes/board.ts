@@ -43,7 +43,12 @@ import { badRequest, conflict, forbidden, notFound, ok, param } from '../lib/htt
 import { newAccessCode, newId } from '../lib/ids.js'
 import { writeAudit } from '../lib/audit.js'
 import { broadcastChange } from '../realtime/socket.js'
-import { getGlobalSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
+import {
+  getClassSchedule,
+  pickScheduleSettings,
+  saveClassSchedule,
+  withoutScheduleSettings,
+} from '../services/boardSettings.js'
 import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireUserOrDevice, requireWritable } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validate.js'
@@ -183,7 +188,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
       .from(attendanceRecords)
       .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
 
-    // 基础设置按设备同步（仅一体机写入）；作息安排为全局，先铺全局作息再叠加本设备设置。
+    // 基础设置按设备同步（仅一体机写入）；作息安排按班级同步，先铺本班作息再叠加本设备设置。
     let deviceSettings: Record<string, unknown> = {}
     if (req.device) {
       const deviceRows = await db
@@ -193,8 +198,8 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
         .limit(1)
       deviceSettings = withoutScheduleSettings(deviceRows[0]?.settings as Record<string, unknown> | null)
     }
-    const globalSchedule = await getGlobalSchedule()
-    const settings = { ...DEFAULT_BOARD_SETTINGS, ...globalSchedule, ...deviceSettings }
+    const classSchedule = await getClassSchedule(classRow.id)
+    const settings = { ...DEFAULT_BOARD_SETTINGS, ...classSchedule, ...deviceSettings }
 
     ok(res, {
       class: { id: classRow.id, name: classRow.name, grade: classRow.grade, school: classRow.school },
@@ -1385,13 +1390,18 @@ router.patch('/settings', writeLimiter, requireWritable, validateBody(boardSetti
       throw forbidden('仅一体机设备参与设置同步')
     }
     const input = req.validated as { settings: Record<string, unknown> }
-    // 作息安排走全局接口，这里忽略作息键，只写设备级基础设置
+    // 作息键写班级（同一班级的设备共享）；其余键写本设备。
+    // 网页端「设置 → 作息时间」与后台作息页改的是同一份数据。
+    const schedulePatch = pickScheduleSettings(input.settings)
     const patch = withoutScheduleSettings(input.settings)
     const current = (deviceRow.settings as Record<string, unknown> | null) ?? {}
     const merged = { ...current, ...patch }
     await db.update(devices).set({ settings: merged as never }).where(eq(devices.id, deviceRow.id))
+    if (Object.keys(schedulePatch).length) {
+      await saveClassSchedule(classId, schedulePatch)
+    }
     broadcastChange({ classId, scope: 'settings', action: 'update' })
-    ok(res, { settings: { ...(await getGlobalSchedule()), ...merged } })
+    ok(res, { settings: { ...(await getClassSchedule(classId)), ...merged } })
   } catch (error) {
     next(error)
   }

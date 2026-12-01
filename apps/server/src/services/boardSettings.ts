@@ -5,22 +5,19 @@ import {
   withoutScheduleSettings,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
-import { systemSettings } from '../db/schema.js'
-
-/** system_settings 里保存全局作息安排的行键 */
-export const SCHEDULE_SETTING_SKEY = 'board.schedule'
+import { classes } from '../db/schema.js'
 
 /**
- * 读取全局作息安排：以默认值为底稿，叠加后台保存的覆盖值。
- * 作息对全部设备共享，因此任何设备读设置时都先铺这份全局值。
+ * 读取某个班级的作息安排：以默认值为底稿，叠加 classes.settings 里的覆盖值。
+ * 作息按班级同步——同一班级的所有设备共享，不同班级互不影响。
  */
-export async function getGlobalSchedule(): Promise<Record<string, unknown>> {
+export async function getClassSchedule(classId: string): Promise<Record<string, unknown>> {
   const rows = await db
-    .select({ value: systemSettings.value })
-    .from(systemSettings)
-    .where(eq(systemSettings.skey, SCHEDULE_SETTING_SKEY))
+    .select({ settings: classes.settings })
+    .from(classes)
+    .where(eq(classes.id, classId))
     .limit(1)
-  const saved = (rows[0]?.value as Record<string, unknown> | null) ?? {}
+  const saved = pickScheduleSettings((rows[0]?.settings as Record<string, unknown> | null) ?? {})
   return { ...DEFAULT_SCHEDULE_SETTINGS, ...saved }
 }
 
@@ -33,26 +30,24 @@ export function pickScheduleSettings(patch: Record<string, unknown> | null | und
   return out
 }
 
-/** 保存全局作息安排（合并写回 system_settings），返回合并后的完整作息对象 */
-export async function saveGlobalSchedule(patch: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const current = await getGlobalSchedule()
-  const merged = { ...current, ...pickScheduleSettings(patch) }
-  // 仅存差异部分，减少冗余；仍叠加默认值读出
-  const stored = withoutDefaults(merged)
-  await db
-    .insert(systemSettings)
-    .values({ skey: SCHEDULE_SETTING_SKEY, value: stored as never })
-    .onDuplicateKeyUpdate({ set: { value: stored as never, updatedAt: new Date() } })
-  return merged
-}
-
-/** 去掉与默认值相同的键，只保留用户改过的 */
-function withoutDefaults(settings: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(settings)) {
-    if (JSON.stringify(value) !== JSON.stringify(DEFAULT_SCHEDULE_SETTINGS[key])) out[key] = value
-  }
-  return out
+/**
+ * 保存某个班级的作息安排（合并写回 classes.settings），返回合并后的完整作息对象。
+ * 班级不存在时返回 null，由调用方决定如何报错。
+ */
+export async function saveClassSchedule(
+  classId: string,
+  patch: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  const rows = await db
+    .select({ settings: classes.settings })
+    .from(classes)
+    .where(eq(classes.id, classId))
+    .limit(1)
+  if (!rows.length) return null
+  const current = (rows[0].settings as Record<string, unknown> | null) ?? {}
+  const nextSettings = { ...current, ...pickScheduleSettings(patch) }
+  await db.update(classes).set({ settings: nextSettings as never }).where(eq(classes.id, classId))
+  return { ...DEFAULT_SCHEDULE_SETTINGS, ...pickScheduleSettings(nextSettings) }
 }
 
 export { withoutScheduleSettings }
