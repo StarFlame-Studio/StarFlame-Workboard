@@ -14,43 +14,64 @@
       <v-card class="login-card" max-width="460" width="100%" variant="flat">
         <v-card-item class="text-center pt-7 pb-0">
           <v-card-title class="text-h6 font-weight-bold">登录你的账号</v-card-title>
-          <v-card-subtitle class="login-card-sub">用星焰通行证邮箱接收验证码即可登录</v-card-subtitle>
+          <v-card-subtitle class="login-card-sub">{{ mode === 'passport' ? '用星焰通行证邮箱接收验证码即可登录' : '使用旧的账号或邮箱密码登录，登录后需绑定星焰通行证' }}</v-card-subtitle>
         </v-card-item>
 
         <v-card-text class="px-7 pb-7">
         <v-form @submit.prevent="submit">
-          <v-text-field
-            v-model="email"
-            autofocus
-            autocomplete="email"
-            class="mb-2"
-            label="邮箱"
-            prepend-inner-icon="mdi-email-outline"
-            type="email"
-          />
-
-          <div class="code-row">
+          <template v-if="mode === 'passport'">
             <v-text-field
-              v-model="code"
-              class="code-field"
-              inputmode="numeric"
-              label="邮箱验证码"
-              maxlength="6"
-              prepend-inner-icon="mdi-lock-check-outline"
+              v-model="email"
+              autofocus
+              autocomplete="email"
+              class="mb-2"
+              label="邮箱"
+              prepend-inner-icon="mdi-email-outline"
+              type="email"
             />
-            <v-btn
-              class="code-btn"
-              :disabled="!canSendCode"
-              :loading="sending"
-              size="large"
-              variant="tonal"
-              @click="handleSendCode"
-            >
-              {{ countdown > 0 ? countdown + ' 秒后重发' : '获取验证码' }}
-            </v-btn>
-          </div>
 
-          <div class="code-hint">验证码会发送到该邮箱，5 分钟内有效；仅已加入管理员名单的邮箱可以登录。</div>
+            <div class="code-row">
+              <v-text-field
+                v-model="code"
+                class="code-field"
+                inputmode="numeric"
+                label="邮箱验证码"
+                maxlength="6"
+                prepend-inner-icon="mdi-lock-check-outline"
+              />
+              <v-btn
+                class="code-btn"
+                :disabled="!canSendCode"
+                :loading="sending"
+                size="large"
+                variant="tonal"
+                @click="handleSendCode"
+              >
+                {{ countdown > 0 ? countdown + ' 秒后重发' : '获取验证码' }}
+              </v-btn>
+            </div>
+
+            <div class="code-hint">验证码会发送到该邮箱，5 分钟内有效；仅已加入管理员名单的邮箱可以登录。</div>
+          </template>
+
+          <template v-else>
+            <v-text-field
+              v-model="account"
+              autofocus
+              autocomplete="username"
+              class="mb-2"
+              label="账号或邮箱"
+              prepend-inner-icon="mdi-account-outline"
+            />
+            <v-text-field
+              v-model="password"
+              autocomplete="current-password"
+              label="密码"
+              prepend-inner-icon="mdi-lock-outline"
+              type="password"
+            />
+            <div class="code-hint">旧的账号密码仍可登录，但登录后必须绑定一个星焰通行证才能继续使用后台。</div>
+          </template>
 
           <v-alert v-if="error" class="mb-4" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
 
@@ -65,6 +86,18 @@
           >
             登录管理后台
           </v-btn>
+
+          <div class="mode-switch">
+            <v-btn
+              v-if="mode === 'passport'"
+              size="small"
+              variant="text"
+              @click="switchMode('legacy')"
+            >
+              使用旧账号密码登录
+            </v-btn>
+            <v-btn v-else size="small" variant="text" @click="switchMode('passport')">使用星焰通行证验证码登录</v-btn>
+          </div>
 
           <p class="login-provider">
             🔒 账号服务由
@@ -87,8 +120,11 @@ import { PASSPORT_HOME_URL, sendPassportCode, verifyPassportCode } from '@/lib/p
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const mode = ref<'passport' | 'legacy'>('passport')
 const email = ref('')
 const code = ref('')
+const account = ref('')
+const password = ref('')
 const loading = ref(false)
 const sending = ref(false)
 const error = ref('')
@@ -97,7 +133,11 @@ let timer: ReturnType<typeof setInterval> | null = null
 
 const emailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()))
 const canSendCode = computed(() => !sending.value && countdown.value === 0 && emailValid.value)
-const canSubmit = computed(() => !loading.value && emailValid.value && /^\d{6}$/.test(code.value.trim()))
+const canSubmit = computed(() => {
+  if (loading.value) return false
+  if (mode.value === 'legacy') return account.value.trim().length > 0 && password.value.length > 0
+  return emailValid.value && /^\d{6}$/.test(code.value.trim())
+})
 
 function startCountdown(seconds = 60): void {
   countdown.value = seconds
@@ -117,6 +157,11 @@ onBeforeUnmount(() => {
   timer = null
 })
 
+function switchMode(next: 'passport' | 'legacy'): void {
+  mode.value = next
+  error.value = ''
+}
+
 async function handleSendCode(): Promise<void> {
   if (!canSendCode.value) return
   error.value = ''
@@ -134,19 +179,18 @@ async function handleSendCode(): Promise<void> {
 async function submit(): Promise<void> {
   if (loading.value) return
   error.value = ''
-  if (!emailValid.value) {
-    error.value = '请输入正确的邮箱地址'
-    return
-  }
-  if (!/^\d{6}$/.test(code.value.trim())) {
-    error.value = '请输入 6 位数字验证码'
-    return
-  }
   loading.value = true
   try {
+    if (mode.value === 'legacy') {
+      const user = await auth.login(account.value.trim(), password.value)
+      // 老账号首次登录必须绑定通行证，未绑定时由 store 写入标记，绑定页接管
+      window.location.replace(user.passportBound === false ? '/bind' : '/')
+      return
+    }
+    if (!emailValid.value) throw new Error('请输入正确的邮箱地址')
+    if (!/^\d{6}$/.test(code.value.trim())) throw new Error('请输入 6 位数字验证码')
     const verified = await verifyPassportCode(email.value.trim().toLowerCase(), code.value.trim())
     await auth.loginWithPassport(verified.token)
-    // 多页面站点：登录成功后整页跳转到概览
     window.location.replace('/')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '登录失败'
@@ -225,16 +269,6 @@ async function submit(): Promise<void> {
   box-shadow: 0 10px 26px rgba(244, 81, 30, 0.3);
 }
 
-.brand-dot {
-  width: 58px;
-  height: 58px;
-  border-radius: 19px;
-  display: grid;
-  place-items: center;
-  background-image: linear-gradient(150deg, #ff7a1a 0%, #f4511e 100%);
-  box-shadow: 0 12px 28px rgba(244, 81, 30, 0.32);
-}
-
 .login-title {
   font-size: 32px;
   font-weight: 800;
@@ -263,6 +297,7 @@ async function submit(): Promise<void> {
 .login-card-sub {
   font-size: 13px !important;
   opacity: 0.7;
+  line-height: 1.5;
 }
 
 /* 验证码行：输入框自适应，按钮定宽，窄屏自动换行 */
@@ -279,7 +314,8 @@ async function submit(): Promise<void> {
 
 .code-btn {
   flex: 0 0 auto;
-  height: 56px;
+  /* 与 v-text-field 默认高度对齐，避免按钮比输入框高一截 */
+  height: 48px;
   letter-spacing: 0;
   font-size: 14px;
   white-space: nowrap;
@@ -290,6 +326,12 @@ async function submit(): Promise<void> {
   font-size: 12.5px;
   line-height: 1.5;
   color: #a08e7d;
+}
+
+.mode-switch {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
 }
 
 .login-provider {
@@ -324,7 +366,7 @@ async function submit(): Promise<void> {
 
   .code-btn {
     width: 100%;
-    height: 48px;
+    height: 44px;
   }
 }
 </style>

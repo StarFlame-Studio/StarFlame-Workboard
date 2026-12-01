@@ -28,6 +28,7 @@ export async function requireUser(req: Request, _res: Response, next: NextFuncti
       name: user.name,
       role: user.role,
       avatarUrl: user.avatarUrl ?? null,
+      passportBound: Boolean(user.passportUserId),
     }
     next()
   } catch {

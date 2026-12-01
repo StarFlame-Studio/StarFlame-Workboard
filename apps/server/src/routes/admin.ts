@@ -13,6 +13,7 @@ import {
   userCreateSchema,
   userUpdateSchema,
   DEVICE_ROLE_LABEL,
+  ERROR_CODE,
   type DeviceRole,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
@@ -50,6 +51,7 @@ import { writeAudit } from '../lib/audit.js'
 import { logger } from '../logger.js'
 import { clientIp, loginLimiter, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireAdmin, requireUser } from '../middleware/auth.js'
+import { HttpError } from '../lib/http.js'
 import { validateBody } from '../middleware/validate.js'
 import { issueTokens, userPayload } from './auth.js'
 import { pickPassportToken, verifyPassportToken } from '../services/passport.js'
@@ -173,7 +175,75 @@ router.post('/login-with-passport', loginLimiter, async (req, res, next) => {
   }
 })
 
-router.use(requireUser, requireStaff, readLimiter)
+/**
+ * 老账号密码登录后的通行证绑定：校验通行证 JWT，把通行证身份写进当前登录账号。
+ * 绑定成功后该账号之后的登录即可走邮箱验证码。
+ */
+router.post('/passport/bind', requireUser, loginLimiter, async (req, res, next) => {
+  try {
+    const token = pickPassportToken(req)
+    if (!token) throw badRequest('缺少星焰通行证令牌')
+
+    let identity: { passportUserId: string; email: string }
+    try {
+      identity = verifyPassportToken(token)
+    } catch {
+      throw unauthorized('星焰通行证令牌无效或已过期，请重新获取验证码')
+    }
+
+    const current = req.user
+    if (!current) throw unauthorized()
+
+    const taken = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.passportUserId, identity.passportUserId))
+      .limit(1)
+    if (taken[0] && taken[0].id !== current.id) {
+      throw conflict('该星焰通行证已绑定到其他作业板账号，请联系超级管理员')
+    }
+
+    const rows = await db.select().from(users).where(eq(users.id, current.id)).limit(1)
+    const user = rows[0]
+    if (!user) throw unauthorized()
+    if (user.passportUserId && user.passportUserId !== identity.passportUserId) {
+      throw conflict('该账号已绑定其他星焰通行证，请联系超级管理员解绑')
+    }
+
+    const patch: Record<string, unknown> = { passportUserId: identity.passportUserId, updatedAt: new Date() }
+    // 账号还没填邮箱时，顺手用通行证邮箱补上，方便以后直接按邮箱登录
+    if (!user.email && identity.email) patch.email = identity.email
+    await db.update(users).set(patch).where(eq(users.id, user.id))
+
+    const updated = { ...user, passportUserId: identity.passportUserId, email: (patch.email as string) ?? user.email }
+    await writeAudit({
+      actorType: 'user',
+      actorId: user.id,
+      action: 'user.passport.bind',
+      target: user.id,
+      detail: { email: identity.email, passportUserId: identity.passportUserId },
+      ip: clientIp(req),
+    })
+    ok(res, { user: userPayload(updated) }, '已绑定星焰通行证')
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 未绑定通行证的老账号只能看到绑定接口，其余管理接口一律拦截 */
+function requirePassportBound(
+  req: Parameters<typeof requireUser>[0],
+  _res: Parameters<typeof requireUser>[1],
+  next: Parameters<typeof requireUser>[2],
+): void {
+  if (req.user && !req.user.passportBound) {
+    next(new HttpError(403, ERROR_CODE.PASSPORT_UNBOUND, '请先绑定星焰通行证账号'))
+    return
+  }
+  next()
+}
+
+router.use(requireUser, requirePassportBound, requireStaff, readLimiter)
 
 type StaffRequest = Parameters<typeof requireAdmin>[0]
 

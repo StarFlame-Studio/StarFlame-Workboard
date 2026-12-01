@@ -19,6 +19,8 @@ export interface UserInfo {
   name: string
   role: UserRole
   avatarUrl: string | null
+  /** 是否已绑定星焰通行证（旧账号密码登录后需绑定才能继续使用后台） */
+  passportBound?: boolean
 }
 
 export interface ClassInfo {

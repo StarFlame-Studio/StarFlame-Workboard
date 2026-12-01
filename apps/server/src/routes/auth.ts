@@ -24,6 +24,7 @@ export function userPayload(user: DbUser) {
     name: user.name,
     role: user.role,
     avatarUrl: user.avatarUrl ?? null,
+    passportBound: Boolean(user.passportUserId),
   }
 }
 

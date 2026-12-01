@@ -42,6 +42,8 @@ export const ERROR_CODE = {
   ACCESS_EXPIRED: 40302,
   /** 只读授权码尝试写入 */
   READ_ONLY: 40303,
+  /** 需先绑定星焰通行证才能继续操作 */
+  PASSPORT_UNBOUND: 40305,
   NOT_FOUND: 40400,
   /** 班级ID不存在 */
   CLASS_NOT_FOUND: 40403,

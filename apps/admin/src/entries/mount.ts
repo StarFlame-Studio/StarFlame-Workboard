@@ -8,10 +8,12 @@ import '@/styles/mdi-subset.css'
 import '@/style.css'
 
 const LOGIN_PAGE = '/login'
+const BIND_PAGE = '/bind'
 
 function clearTokens(): void {
   localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
   localStorage.removeItem('sf.refreshToken')
+  localStorage.removeItem('sf.passportBound')
 }
 
 function hasToken(): boolean {
@@ -40,6 +42,11 @@ export function mountAdminPage(page: Component, active: string, title: string): 
     window.location.replace(LOGIN_PAGE)
     return
   }
+  // 老账号密码登录且还没绑通行证：先绑再进后台
+  if (localStorage.getItem('sf.passportBound') === '0') {
+    window.location.replace(BIND_PAGE)
+    return
+  }
   // 页面级准入：教师只能进班级页；用户与审计只有超级管理员能进；其余管理页 owner/admin 可用
   const cachedRole = localStorage.getItem('sf.userRole') ?? ''
   if (cachedRole !== '') {
@@ -66,10 +73,28 @@ export function mountAdminPage(page: Component, active: string, title: string): 
 /** 挂载登录页：已登录则直接回概览 */
 export function mountLoginPage(page: Component): void {
   if (hasToken()) {
-    window.location.replace('/')
+    window.location.replace(localStorage.getItem('sf.passportBound') === '0' ? BIND_PAGE : '/')
     return
   }
   document.title = '登录 · 星焰作业板管理后台'
+  installLogoutHandler()
+  const app = createApp(page)
+  app.use(createPinia())
+  app.use(vuetify)
+  app.mount('#app')
+}
+
+/** 挂载绑定页：必须已登录且未绑定通行证 */
+export function mountBindPage(page: Component): void {
+  if (!hasToken()) {
+    window.location.replace(LOGIN_PAGE)
+    return
+  }
+  if (localStorage.getItem('sf.passportBound') !== '0') {
+    window.location.replace('/')
+    return
+  }
+  document.title = '绑定星焰通行证 · 星焰作业板管理后台'
   installLogoutHandler()
   const app = createApp(page)
   app.use(createPinia())

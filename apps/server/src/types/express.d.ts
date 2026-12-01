@@ -9,6 +9,8 @@ declare global {
         name: string
         role: UserRole
         avatarUrl: string | null
+        /** 是否已绑定星焰通行证；旧账号密码登录且未绑定时为 false */
+        passportBound: boolean
       }
       device?: {
         id: string

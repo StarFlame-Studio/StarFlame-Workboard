@@ -26,11 +26,21 @@ export const useAuthStore = defineStore('auth', {
       localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, result.accessToken)
       localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, result.refreshToken)
       localStorage.setItem('sf.userRole', result.user.role)
+      // passportBound 为 false 时后台页面会强制跳去绑定页
+      localStorage.setItem('sf.passportBound', result.user.passportBound === false ? '0' : '1')
       this.user = result.user
     },
     async login(account: string, password: string) {
       const result = await postData<LoginResult>('/auth/login', { account, password })
       this.persist(result)
+      return result.user
+    },
+    /** 老账号密码登录后，用通行证 JWT 绑定当前账号 */
+    async bindPassport(passportToken: string) {
+      const result = await postData<{ user: UserInfo }>('/admin/passport/bind', { token: passportToken })
+      localStorage.setItem('sf.userRole', result.user.role)
+      localStorage.setItem('sf.passportBound', '1')
+      this.user = result.user
       return result.user
     },
     /** 星焰通行证免密登录：拿通行证 JWT 换作业板会话 */
@@ -51,6 +61,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         const user = await getData<UserInfo>('/auth/me')
         localStorage.setItem('sf.userRole', user.role)
+        localStorage.setItem('sf.passportBound', user.passportBound === false ? '0' : '1')
         this.user = user
         return user
       } catch {
@@ -75,6 +86,7 @@ export const useAuthStore = defineStore('auth', {
       localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
       localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
       localStorage.removeItem('sf.userRole')
+      localStorage.removeItem('sf.passportBound')
       this.user = null
     },
     /** 同步读取本地缓存角色，用于挂载前判断（避免教师落到无权限页面） */

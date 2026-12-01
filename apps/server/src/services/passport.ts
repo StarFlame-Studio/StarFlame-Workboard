@@ -33,14 +33,19 @@ export function verifyPassportToken(token: string): PassportIdentity {
   return { passportUserId, email }
 }
 
-/** 从请求里取出通行证 JWT：优先 Authorization: Bearer，其次请求体 token 字段 */
+/**
+ * 从请求里取出通行证 JWT。
+ * 必须优先读请求体：这两个接口的 Authorization 头装的是作业板自己的 access token
+ * （绑定接口还要靠它做 requireUser 鉴权），拿去校验通行证签名只会白跑一次验签。
+ */
 export function pickPassportToken(req: {
   headers: Record<string, unknown>
   body?: unknown
 }): string {
-  const header = String(req.headers.authorization ?? '')
-  if (header.toLowerCase().startsWith('bearer ')) return header.slice(7).trim()
   const body = req.body as { token?: unknown; passportToken?: unknown } | undefined
   const fromBody = body?.passportToken ?? body?.token
-  return typeof fromBody === 'string' ? fromBody.trim() : ''
+  if (typeof fromBody === 'string' && fromBody.trim() !== '') return fromBody.trim()
+  const header = String(req.headers.authorization ?? '')
+  if (header.toLowerCase().startsWith('bearer ')) return header.slice(7).trim()
+  return ''
 }
