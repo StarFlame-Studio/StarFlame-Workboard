@@ -181,6 +181,11 @@
           <v-alert v-if="timeSyncHintText" :type="timeSyncHintType" variant="tonal" density="comfortable" class="mt-4" :text="timeSyncHintText" />
         </template>
 
+        <!-- 作息时间（按班级同步：网页端、后台作息页改的是同一份数据） -->
+        <template v-else-if="activeTab === 'schedule'">
+          <schedule-settings-card :model="settings" @save="flushSettings" @update="onSettingUpdate" />
+        </template>
+
         <!-- 通知铃声与桌面通知 -->
         <template v-else-if="activeTab === 'notification'">
           <desktop-notice-card v-if="isDesktop" :model="settings" @save="saveAll" @update="onSettingUpdate" />
@@ -242,6 +247,7 @@ import { SETTING_DEFS, getDefault } from '@/lib/settingDefs'
 import { applyTheme, currentTheme, type ThemeMode } from '@/lib/theme'
 import SettingsCard from '@/components/settings/SettingsCard.vue'
 import SettingItem from '@/components/settings/SettingItem.vue'
+import ScheduleSettingsCard from '@/components/settings/ScheduleSettingsCard.vue'
 import AboutCard from '@/components/settings/AboutCard.vue'
 import StatusFooter from '@/components/settings/StatusFooter.vue'
 import TransferCard from '@/components/settings/TransferCard.vue'
@@ -328,6 +334,7 @@ const tabGroups = [
   { label: '班级与看板', items: [
     { title: '科目', icon: 'mdi-book-edit', value: 'subject', hint: '科目管理与作业模板' },
     { title: '花名册', icon: 'mdi-account-group', value: 'student', hint: '学生和教师名单' },
+    { title: '作息时间', icon: 'mdi-school', value: 'schedule', hint: '每周上放学时间、课程节次与时间偏移' },
     { title: '随机点名', icon: 'mdi-dice-multiple', value: 'randomPicker', hint: '抽取方式、人数与排除规则' },
     { title: '通知铃声', icon: 'mdi-bell-ring', value: 'notification', hint: '通知与紧急通知的声音' },
     { title: '一言', icon: 'mdi-comment-quote', value: 'hitokoto', hint: '一言来源与刷新频率' },

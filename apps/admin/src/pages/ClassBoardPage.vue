@@ -56,6 +56,12 @@
         <v-window-item value="exam">
           <class-exam-tab v-if="tab === 'exam'" :class-id="classId" />
         </v-window-item>
+        <v-window-item value="settings">
+          <class-settings-tab v-if="tab === 'settings'" :class-id="classId" />
+        </v-window-item>
+        <v-window-item value="schedule">
+          <class-schedule-tab v-if="tab === 'schedule'" :class-id="classId" />
+        </v-window-item>
         <v-window-item value="subject">
           <class-subject-tab v-if="tab === 'subject'" :class-id="classId" />
         </v-window-item>
@@ -91,6 +97,8 @@ import { useAuthStore } from '../stores/auth'
 import ToastBar from '../components/class/ToastBar.vue'
 import ClassHomeworkTab from '../components/class/ClassHomeworkTab.vue'
 import ClassExamTab from '../components/class/ClassExamTab.vue'
+import ClassSettingsTab from '../components/class/ClassSettingsTab.vue'
+import ClassScheduleTab from '../components/class/ClassScheduleTab.vue'
 import ClassSubjectTab from '../components/class/ClassSubjectTab.vue'
 import ClassStudentTab from '../components/class/ClassStudentTab.vue'
 import ClassNoticeTab from '../components/class/ClassNoticeTab.vue'
@@ -102,6 +110,8 @@ import SfSkeleton from '../components/skeleton/SfSkeleton.vue'
 const TABS = [
   { key: 'homework', title: '作业', icon: 'mdi-notebook-edit-outline' },
   { key: 'exam', title: '考试', icon: 'mdi-calendar-clock-outline' },
+  { key: 'settings', title: '设置', icon: 'mdi-cog-outline' },
+  { key: 'schedule', title: '作息安排', icon: 'mdi-calendar-clock' },
   { key: 'subject', title: '科目', icon: 'mdi-book-open-variant' },
   { key: 'roster', title: '花名册', icon: 'mdi-account-multiple-outline' },
   { key: 'notice', title: '通知', icon: 'mdi-bullhorn-outline' },
@@ -112,8 +122,9 @@ const TABS = [
 
 const auth = useAuthStore()
 const canAdmin = computed(() => auth.user?.role === 'owner' || auth.user?.role === 'admin')
-/** 教师账号只能看业务 Tab，授权码管理仅管理员可见 */
-const visibleTabs = computed(() => (canAdmin.value ? TABS : TABS.filter((item) => item.key !== 'access')))
+/** 教师账号只能看业务 Tab；设备设置、全局作息与授权码仅管理员可见 */
+const ADMIN_ONLY_TABS = new Set(['settings', 'schedule', 'access'])
+const visibleTabs = computed(() => (canAdmin.value ? TABS : TABS.filter((item) => !ADMIN_ONLY_TABS.has(item.key))))
 
 const { toast, notify } = useToast()
 const classId = ref(new URLSearchParams(window.location.search).get('classId') ?? '')

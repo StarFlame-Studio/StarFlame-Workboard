@@ -126,6 +126,13 @@ export interface SfDesktopBridge {
     onRollback(cb: (progress: SfRollbackProgress) => void): () => void
   }
   print: { page(): Promise<void> }
+  /** 系统主音量（仅 Windows 桌面端提供；旧版主进程或网页端为 undefined） */
+  volume?: {
+    /** 读取系统主音量 0~100；不支持时为 null */
+    get(): Promise<number | null>
+    /** 设置系统主音量 0~100；成功返回 true */
+    set(level: number): Promise<boolean>
+  }
   notice: {
     /** 在屏幕指定角落弹出内置悬浮通知窗；返回是否成功显示 */
     popup(payload: SfNoticePopupPayload): Promise<boolean>

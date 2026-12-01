@@ -103,7 +103,10 @@ const KEY_LABELS: Record<string, string> = {
   examCardIds: '考试卡片',
   'schedule.weekly': '作息时间',
   'schedule.periods': '课程时间段',
-  'schedule.bellOffset': '课铃偏移时间（秒）',
+  'schedule.bellOffset': '时间偏移（秒）',
+  'schedule.bellOffsetAutoEnabled': '自动时间偏移',
+  'schedule.bellOffsetAutoStep': '自动时间偏移增量（秒）',
+  'schedule.bellOffsetAutoAppliedAt': '自动偏移上次累加日期',
   // 旧键：早期版本曾支持按周几分别设置偏移
   'schedule.bellOffsetAuto': '每天自动调整课铃偏移（旧）',
   'schedule.bellOffsets': '每天的课铃偏移（旧）',
@@ -116,6 +119,9 @@ const KEY_LABELS: Record<string, string> = {
   randomPicker: '随机点名（旧）',
   background: '背景（旧）',
   'notification.sound': '通知铃声',
+  'notification.speakEnabled': '启用通知朗读',
+  'notification.speakVolume': '朗读音量（%）',
+  'notification.speakDuckVolume': '朗读时自动调整系统音量',
 }
 
 const session = useSessionStore()

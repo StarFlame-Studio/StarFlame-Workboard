@@ -61,6 +61,10 @@ const api = {
   print: {
     page: () => ipcRenderer.invoke('sf:print:page'),
   },
+  volume: {
+    get: () => ipcRenderer.invoke('sf:volume:get') as Promise<number | null>,
+    set: (level: number) => ipcRenderer.invoke('sf:volume:set', level) as Promise<boolean>,
+  },
 }
 
 contextBridge.exposeInMainWorld('sfDesktop', api)

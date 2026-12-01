@@ -51,10 +51,9 @@ import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireAdmin, requireUser } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validate.js'
 import { seedSubjects } from '../services/classService.js'
-import { getGlobalSchedule, saveGlobalSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
+import { getClassSchedule, pickScheduleSettings, saveClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
 import {
-  broadcastAllChange,
   broadcastChange,
   deviceCommandState,
   disconnectDeviceSockets,
@@ -1660,29 +1659,79 @@ router.put('/devices/:id/settings', requireAdmin, writeLimiter, async (req, res,
   }
 })
 
-router.get('/schedule', requireAdmin, async (_req, res, next) => {
+/** 读取某个班级的作息安排（按班级同步，同班设备共享） */
+router.get('/classes/:classId/schedule', async (req, res, next) => {
   try {
-    ok(res, { settings: await getGlobalSchedule() })
+    const classId = param(req, 'classId')
+    const scoped = await accessibleClassIds(req)
+    if (scoped && !scoped.includes(classId)) throw forbidden('无权访问该班级')
+    ok(res, { classId, settings: await getClassSchedule(classId) })
   } catch (error) {
     next(error)
   }
 })
 
-router.put('/schedule', requireOwner, writeLimiter, async (req, res, next) => {
+/** 保存某个班级的作息安排；只广播给该班级的在线设备 */
+router.put('/classes/:classId/schedule', writeLimiter, async (req, res, next) => {
   try {
+    const classId = param(req, 'classId')
+    const scoped = await accessibleClassIds(req)
+    if (scoped && !scoped.includes(classId)) throw forbidden('无权访问该班级')
     const body = req.body as Record<string, unknown>
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw badRequest('请求体必须是对象')
-    const merged = await saveGlobalSchedule(body)
-    // 作息对全部设备生效，广播给所有在线客户端
-    broadcastAllChange({ scope: 'settings', action: 'update', actor: req.user!.id })
+    const payload =
+      body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)
+        ? (body.settings as Record<string, unknown>)
+        : body
+    const merged = await saveClassSchedule(classId, payload)
+    if (!merged) throw notFound('班级不存在')
+    broadcastChange({ classId, scope: 'settings', action: 'update', actor: req.user!.id })
     await writeAudit({
       actorType: 'user',
       actorId: req.user!.id,
       action: 'schedule.update',
-      detail: { keys: Object.keys(body) },
+      target: classId,
+      detail: { keys: Object.keys(pickScheduleSettings(payload)) },
       ip: clientIp(req),
     })
-    ok(res, { settings: merged })
+    ok(res, { classId, settings: merged })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 批量保存多个班级的作息安排（多选班级后一次套用） */
+router.put('/schedules', writeLimiter, async (req, res, next) => {
+  try {
+    const body = req.body as Record<string, unknown>
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw badRequest('请求体必须是对象')
+    const rawIds = Array.isArray(body.classIds) ? body.classIds : []
+    const ids = rawIds.filter((item): item is string => typeof item === 'string' && item.length > 0)
+    if (!ids.length) throw badRequest('请至少选择一个班级')
+    const payload =
+      body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)
+        ? (body.settings as Record<string, unknown>)
+        : body
+    const scoped = await accessibleClassIds(req)
+    const targets = scoped ? ids.filter((id) => scoped.includes(id)) : ids
+    if (!targets.length) throw forbidden('无权操作所选班级')
+    const saved: string[] = []
+    for (const classId of targets) {
+      const merged = await saveClassSchedule(classId, payload)
+      if (!merged) continue
+      saved.push(classId)
+      broadcastChange({ classId, scope: 'settings', action: 'update', actor: req.user!.id })
+    }
+    if (!saved.length) throw notFound('所选班级不存在')
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'schedule.update',
+      target: saved.join(','),
+      detail: { count: saved.length, keys: Object.keys(pickScheduleSettings(payload)) },
+      ip: clientIp(req),
+    })
+    ok(res, { classIds: saved, skipped: ids.length - saved.length, settings: await getClassSchedule(saved[0]) })
   } catch (error) {
     next(error)
   }

@@ -105,6 +105,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: 'notification.speakVoice', title: '朗读音色', desc: '通知朗读使用的音色，默认晓晓（温暖女声）', icon: 'mdi-account-voice', type: 'select', default: DEFAULT_SPEAK_VOICE,
     options: TTS_VOICE_OPTIONS.map((v) => ({ title: v.title + '（' + v.desc + '）', value: v.value })) },
   num('notification.speakVolume', '朗读音量', 80, 0, 100, 10, 'mdi-volume-high', '单位：%，独立于提示音音量'),
+  bool('notification.speakDuckVolume', '朗读时自动调整系统音量', true, 'mdi-volume-high', '桌面端朗读通知前把系统音量调到上课 40%、下课后 70%，读完恢复原音量'),
 
   // ---- 随机点名 randomPicker.* ----
   bool('randomPicker.enabled', '是否启用随机点名功能', true, 'mdi-account-question', '关闭后不显示入口'),
@@ -137,7 +138,9 @@ export const SETTING_DEFS: SettingDef[] = [
       sun: null,
     } },
   { key: 'schedule.periods', title: '每天课程时间段', desc: '各天的上课节次时间；上课时段内暂停桌面端静默更新', icon: 'mdi-timetable', type: 'json', default: {} },
-  num('schedule.bellOffset', '课铃偏移时间', 0, -1800, 1800, 1, 'mdi-bell-ring', '单位：秒；正数=提前响铃，负数=延后响铃（只影响放学倒计时）'),
+  num('schedule.bellOffset', '时间偏移', 0, -1800, 1800, 0.05, 'mdi-clock-outline', '单位：秒，支持两位小数；正数=提前响铃，负数=延后响铃（只影响放学倒计时）'),
+  bool('schedule.bellOffsetAutoEnabled', '自动时间偏移', false, 'mdi-clock-fast', '开启后每天按增量自动调整时间偏移量'),
+  num('schedule.bellOffsetAutoStep', '自动时间偏移增量', 0, -60, 60, 0.05, 'mdi-clock-fast', '单位：秒，支持两位小数；每天自动累加到时间偏移上'),
   bool('update.pauseDuringClass', '上课时段暂停静默更新', true, 'mdi-pause-circle-outline', '上课时间不下载、不安装，下课后 5 分钟自动继续；仅桌面端生效'),
 
   // ---- 时间同步 timeSync.* ----

@@ -279,8 +279,14 @@
 .mdi-clock-end::before {
   content: "\F0151";
 }
+.mdi-clock-fast::before {
+  content: "\F0152";
+}
 .mdi-clock-outline::before {
   content: "\F0150";
+}
+.mdi-clock-star-four-points-outline::before {
+  content: "\F1C2A";
 }
 .mdi-clock-start::before {
   content: "\F0155";
