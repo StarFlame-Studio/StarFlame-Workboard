@@ -19,6 +19,10 @@
           <div class="cell-title">{{ item.username }}</div>
           <div v-if="mobile" class="cell-sub">{{ item.name || item.email || '—' }}</div>
         </template>
+        <template #item.passport="{ item }">
+          <v-chip v-if="item.passportUserId" color="success" size="small" variant="tonal">已绑定</v-chip>
+          <v-chip v-else color="secondary" size="small" variant="text">仅邮箱匹配</v-chip>
+        </template>
         <template #item.role="{ item }">
           <v-chip :color="roleColor(item.role)" size="small" variant="tonal">{{ roleLabel(item.role) }}</v-chip>
         </template>
@@ -49,7 +53,21 @@
           <v-form ref="formRef" @submit.prevent="submit">
             <v-text-field v-model="form.username" :disabled="Boolean(editingId)" :rules="usernameRules" class="mb-2" label="账号" />
             <v-text-field v-model="form.name" class="mb-2" label="姓名" />
-            <v-text-field v-model="form.email" :rules="emailRules" class="mb-2" hint="可用于登录（账号或邮箱均可登录）" label="邮箱（可选）" persistent-hint />
+            <v-text-field
+              v-model="form.email"
+              :rules="emailRules"
+              class="mb-2"
+              hint="星焰通行证登录按邮箱匹配管理员权限"
+              label="邮箱（可选）"
+              persistent-hint
+            />
+            <v-text-field
+              v-model="form.passportUserId"
+              class="mb-2 mt-4"
+              hint="留空则按邮箱匹配，首次登录自动绑定"
+              label="通行证 ID（可选）"
+              persistent-hint
+            />
             <v-select v-model="form.role" :items="roleOptions" class="mb-2" item-title="label" item-value="value" label="角色" />
             <v-text-field v-model="form.password" :label="editingId ? '新密码（留空不改）' : '密码'" :rules="passwordRules" type="password" />
           </v-form>
@@ -94,6 +112,7 @@ interface UserRow {
   name: string
   role: 'owner' | 'admin' | 'teacher'
   status: 'active' | 'disabled'
+  passportUserId: string | null
   lastLoginAt: string | null
 }
 
@@ -102,6 +121,7 @@ const { mobile } = useDisplay()
 const allHeaders = [
   { title: '账号', key: 'username' },
   { title: '邮箱', key: 'email' },
+  { title: '通行证绑定', key: 'passport' },
   { title: '姓名', key: 'name' },
   { title: '角色', key: 'role' },
   { title: '状态', key: 'status' },
@@ -132,7 +152,7 @@ const submitting = ref(false)
 const dialogOpen = ref(false)
 const editingId = ref('')
 const snack = reactive({ show: false, text: '', color: 'success' })
-const form = reactive({ username: '', email: '', name: '', role: 'teacher', password: '' })
+const form = reactive({ username: '', email: '', passportUserId: '', name: '', role: 'teacher', password: '' })
 
 function roleLabel(role: string): string {
   return roleOptions.find((item) => item.value === role)?.label ?? role
@@ -168,6 +188,7 @@ function openCreate(): void {
   editingId.value = ''
   form.username = ''
   form.email = ''
+  form.passportUserId = ''
   form.name = ''
   form.role = 'teacher'
   form.password = ''
@@ -178,6 +199,7 @@ function openEdit(item: UserRow): void {
   editingId.value = item.id
   form.username = item.username
   form.email = item.email ?? ''
+  form.passportUserId = item.passportUserId ?? ''
   form.name = item.name
   form.role = item.role
   form.password = ''
@@ -191,7 +213,12 @@ async function submit(): Promise<void> {
   submitting.value = true
   try {
     if (editingId.value) {
-      const payload: Record<string, unknown> = { name: form.name, role: form.role, email: form.email.trim() || null }
+      const payload: Record<string, unknown> = {
+        name: form.name,
+        role: form.role,
+        email: form.email.trim() || null,
+        passportUserId: form.passportUserId.trim() || null,
+      }
       if (form.password) payload.password = form.password
       await patchData('/admin/users/' + editingId.value, payload)
     } else {

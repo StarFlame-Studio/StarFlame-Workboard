@@ -33,6 +33,12 @@ export const useAuthStore = defineStore('auth', {
       this.persist(result)
       return result.user
     },
+    /** 星焰通行证免密登录：拿通行证 JWT 换作业板会话 */
+    async loginWithPassport(passportToken: string) {
+      const result = await postData<LoginResult>('/admin/login-with-passport', { token: passportToken })
+      this.persist(result)
+      return result.user
+    },
     async register(email: string, password: string, name?: string) {
       const result = await postData<LoginResult>('/auth/register', { email, password, name })
       this.persist(result)

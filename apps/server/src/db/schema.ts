@@ -28,6 +28,8 @@ export const users = mysqlTable(
     id: id(),
     username: varchar('username', { length: 32 }).notNull(),
     email: varchar('email', { length: 128 }),
+    /** 星焰通行证用户 ID（uuid v4）；为空时按 email 匹配通行证 */
+    passportUserId: varchar('passport_user_id', { length: 64 }),
     passwordHash: varchar('password_hash', { length: 100 }).notNull(),
     name: varchar('name', { length: 32 }).notNull(),
     role: mysqlEnum('role', ['owner', 'admin', 'teacher']).notNull().default('teacher'),
@@ -37,7 +39,11 @@ export const users = mysqlTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex('uk_users_username').on(t.username), uniqueIndex('uk_users_email').on(t.email)],
+  (t) => [
+    uniqueIndex('uk_users_username').on(t.username),
+    uniqueIndex('uk_users_email').on(t.email),
+    uniqueIndex('uk_users_passport').on(t.passportUserId),
+  ],
 )
 
 export const refreshTokens = mysqlTable(

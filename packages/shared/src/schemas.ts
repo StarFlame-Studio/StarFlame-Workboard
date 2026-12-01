@@ -264,6 +264,7 @@ export const userCreateSchema = z.object({
 export const userUpdateSchema = z.object({
   name: z.string().trim().min(1).max(32).optional(),
   email: z.string().trim().toLowerCase().email('邮箱格式不正确').max(128).nullable().optional(),
+  passportUserId: z.string().trim().max(64).nullable().optional(),
   role: z.enum(['owner', 'admin', 'teacher']).optional(),
   status: z.enum(['active', 'disabled']).optional(),
   password: z.string().min(6).max(64).optional(),

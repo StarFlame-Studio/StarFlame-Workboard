@@ -13,54 +13,44 @@
 
       <v-card class="login-card" max-width="460" width="100%" variant="flat">
         <v-card-item class="text-center pt-7 pb-0">
-          <v-card-title class="text-h6 font-weight-bold">
-            {{ mode === 'login' ? '登录你的账号' : '注册新账号' }}
-          </v-card-title>
-          <v-card-subtitle class="login-card-sub">
-            {{ mode === 'login' ? '账号或邮箱均可登录' : '注册后默认拥有管理员权限' }}
-          </v-card-subtitle>
+          <v-card-title class="text-h6 font-weight-bold">登录你的账号</v-card-title>
+          <v-card-subtitle class="login-card-sub">用星焰通行证邮箱接收验证码即可登录</v-card-subtitle>
         </v-card-item>
 
         <v-card-text class="px-7 pb-7">
         <v-form @submit.prevent="submit">
-          <template v-if="mode === 'login'">
-            <v-text-field
-              v-model="account"
-              autofocus
-              class="mb-2"
-              label="账号或邮箱"
-              prepend-inner-icon="mdi-account-outline"
-            />
-          </template>
-          <template v-else>
-            <v-text-field
-              v-model="email"
-              class="mb-2"
-              label="邮箱"
-              prepend-inner-icon="mdi-email-outline"
-              type="email"
-            />
-            <v-text-field v-model="name" class="mb-2" label="昵称（可选）" prepend-inner-icon="mdi-account-edit-outline" />
-          </template>
+          <v-text-field
+            v-model="email"
+            autofocus
+            autocomplete="email"
+            class="mb-2"
+            label="邮箱"
+            prepend-inner-icon="mdi-email-outline"
+            type="email"
+          />
 
-          <v-text-field
-            v-model="password"
-            class="mb-2"
-            label="密码"
-            prepend-inner-icon="mdi-lock-outline"
-            type="password"
-          />
-          <v-text-field
-            v-if="mode === 'register'"
-            v-model="password2"
-            class="mb-2"
-            label="确认密码"
-            prepend-inner-icon="mdi-lock-check-outline"
-            type="password"
-          />
-          <div v-if="mode === 'register'" class="text-caption text-medium-emphasis mb-3">
-            密码 8-64 位，需同时包含字母和数字。注册后默认是「管理员」：可以新建班级，也可以在「班级」页凭班级 ID 加入已有班级，加入后即拥有该班级的全部设置权限，并能管理这些班级的通知与设备。
+          <div class="code-row">
+            <v-text-field
+              v-model="code"
+              class="code-field"
+              inputmode="numeric"
+              label="邮箱验证码"
+              maxlength="6"
+              prepend-inner-icon="mdi-lock-check-outline"
+            />
+            <v-btn
+              class="code-btn"
+              :disabled="!canSendCode"
+              :loading="sending"
+              size="large"
+              variant="tonal"
+              @click="handleSendCode"
+            >
+              {{ countdown > 0 ? countdown + ' 秒后重发' : '获取验证码' }}
+            </v-btn>
           </div>
+
+          <div class="code-hint">验证码会发送到该邮箱，5 分钟内有效；仅已加入管理员名单的邮箱可以登录。</div>
 
           <v-alert v-if="error" class="mb-4" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
 
@@ -73,18 +63,14 @@
             type="submit"
             variant="flat"
           >
-            {{ mode === 'login' ? '登录' : '注册并登录' }}
+            登录管理后台
           </v-btn>
 
-          <div class="text-center mt-4">
-            <v-btn
-              size="small"
-              variant="text"
-              @click="switchMode(mode === 'login' ? 'register' : 'login')"
-            >
-              {{ mode === 'login' ? '没有账号？注册' : '已有账号？去登录' }}
-            </v-btn>
-          </div>
+          <p class="login-provider">
+            🔒 账号服务由
+            <a :href="PASSPORT_HOME_URL" rel="noopener" target="_blank">星焰通行证 (Starflame Passport)</a>
+            提供
+          </p>
         </v-form>
         </v-card-text>
       </v-card>
@@ -96,48 +82,74 @@
 
 <script setup lang="ts">
 import logoUrl from '@/assets/logo.svg'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { PASSPORT_HOME_URL, sendPassportCode, verifyPassportCode } from '@/lib/passport'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
-const mode = ref<'login' | 'register'>('login')
-const account = ref('')
 const email = ref('')
-const name = ref('')
-const password = ref('')
-const password2 = ref('')
+const code = ref('')
 const loading = ref(false)
+const sending = ref(false)
 const error = ref('')
+const countdown = ref(0)
+let timer: ReturnType<typeof setInterval> | null = null
 
-const canSubmit = computed(() => {
-  if (loading.value) return false
-  if (mode.value === 'login') return Boolean(account.value.trim() && password.value)
-  return Boolean(email.value.trim() && password.value && password.value === password2.value)
+const emailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()))
+const canSendCode = computed(() => !sending.value && countdown.value === 0 && emailValid.value)
+const canSubmit = computed(() => !loading.value && emailValid.value && /^\d{6}$/.test(code.value.trim()))
+
+function startCountdown(seconds = 60): void {
+  countdown.value = seconds
+  if (timer) clearInterval(timer)
+  timer = setInterval(() => {
+    countdown.value -= 1
+    if (countdown.value <= 0 && timer) {
+      clearInterval(timer)
+      timer = null
+      countdown.value = 0
+    }
+  }, 1000)
+}
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+  timer = null
 })
 
-function switchMode(next: 'login' | 'register'): void {
-  mode.value = next
+async function handleSendCode(): Promise<void> {
+  if (!canSendCode.value) return
   error.value = ''
+  sending.value = true
+  try {
+    await sendPassportCode(email.value.trim().toLowerCase())
+    startCountdown(60)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '验证码发送失败'
+  } finally {
+    sending.value = false
+  }
 }
 
 async function submit(): Promise<void> {
   if (loading.value) return
   error.value = ''
-  if (mode.value === 'register' && password.value !== password2.value) {
-    error.value = '两次输入的密码不一致'
+  if (!emailValid.value) {
+    error.value = '请输入正确的邮箱地址'
+    return
+  }
+  if (!/^\d{6}$/.test(code.value.trim())) {
+    error.value = '请输入 6 位数字验证码'
     return
   }
   loading.value = true
   try {
-    if (mode.value === 'login') {
-      await auth.login(account.value.trim(), password.value)
-    } else {
-      await auth.register(email.value.trim(), password.value, name.value.trim() || undefined)
-    }
+    const verified = await verifyPassportCode(email.value.trim().toLowerCase(), code.value.trim())
+    await auth.loginWithPassport(verified.token)
     // 多页面站点：登录成功后整页跳转到概览
     window.location.replace('/')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : mode.value === 'login' ? '登录失败' : '注册失败'
+    error.value = e instanceof Error ? e.message : '登录失败'
   } finally {
     loading.value = false
   }
@@ -253,10 +265,66 @@ async function submit(): Promise<void> {
   opacity: 0.7;
 }
 
+/* 验证码行：输入框自适应，按钮定宽，窄屏自动换行 */
+.code-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.code-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.code-btn {
+  flex: 0 0 auto;
+  height: 56px;
+  letter-spacing: 0;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.code-hint {
+  margin: 8px 0 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #a08e7d;
+}
+
+.login-provider {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #a89787;
+}
+
+.login-provider a {
+  color: #e8621a;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.login-provider a:hover {
+  text-decoration: underline;
+}
+
 .login-foot {
   margin: 0;
   font-size: 12.5px;
   letter-spacing: 1px;
   color: #a89787;
+}
+
+@media (max-width: 420px) {
+  .code-row {
+    flex-wrap: wrap;
+  }
+
+  .code-btn {
+    width: 100%;
+    height: 48px;
+  }
 }
 </style>
