@@ -14,6 +14,7 @@ import VersionBadge from '@/components/VersionBadge.vue'
 import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
+import { initScrollPerf } from '@/lib/scrollPerf'
 import { initOffline } from '@/lib/offline'
 import { startPresence } from '@/lib/presence'
 import { connectRealtime } from '@/lib/realtime'
@@ -159,6 +160,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     if (!options?.public) initOffline()
   } catch (err) {
     console.error('[boot] 离线模块初始化失败：', err)
+  }
+
+  // 滚动中临时摘掉大面积的实时模糊（磨砂玻璃），停手 140ms 后自动恢复，见 lib/scrollPerf.ts
+  try {
+    initScrollPerf()
+  } catch (err) {
+    console.error('[boot] 滚动优化初始化失败：', err)
   }
 
   app.mount('#app')
