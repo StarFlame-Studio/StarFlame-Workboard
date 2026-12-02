@@ -3,15 +3,19 @@ import { createPinia } from 'pinia'
 import { ACCESS_TOKEN_STORAGE_KEY } from '@starflame/shared'
 import vuetify from '@/plugins/vuetify'
 import { setLogoutHandler } from '@/lib/api'
+import { invalidateProbe, probeSession } from '@/lib/sessionProbe'
 import AdminShell from '@/layouts/AdminShell.vue'
 import '@/styles/mdi-subset.css'
 import '@/style.css'
 
 const LOGIN_PAGE = '/login'
+const BIND_PAGE = '/bind'
 
 function clearTokens(): void {
   localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
   localStorage.removeItem('sf.refreshToken')
+  localStorage.removeItem('sf.passportBound')
+  invalidateProbe()
 }
 
 function hasToken(): boolean {
@@ -35,13 +39,21 @@ const ADMIN_ONLY_ROLES = ['owner', 'admin']
 const OWNER_ONLY_PAGES = ['users', 'audit']
 const TEACHER_PAGES = ['classes']
 
-export function mountAdminPage(page: Component, active: string, title: string): void {
+export async function mountAdminPage(page: Component, active: string, title: string): Promise<void> {
   if (!hasToken()) {
     window.location.replace(LOGIN_PAGE)
     return
   }
+  // 以服务端为准：旧会话（部署前就登录过、本地没有标记）也必须先绑定通行证
+  const user = await probeSession(true)
+  if (user && user.passportBound === false) {
+    localStorage.setItem('sf.passportBound', '0')
+    window.location.replace(BIND_PAGE)
+    return
+  }
+  if (user) localStorage.setItem('sf.passportBound', '1')
   // 页面级准入：教师只能进班级页；用户与审计只有超级管理员能进；其余管理页 owner/admin 可用
-  const cachedRole = localStorage.getItem('sf.userRole') ?? ''
+  const cachedRole = user?.role ?? localStorage.getItem('sf.userRole') ?? ''
   if (cachedRole !== '') {
     if (cachedRole === 'teacher' && !TEACHER_PAGES.includes(active)) {
       window.location.replace('/classes')
@@ -64,12 +76,34 @@ export function mountAdminPage(page: Component, active: string, title: string): 
 }
 
 /** 挂载登录页：已登录则直接回概览 */
-export function mountLoginPage(page: Component): void {
+export async function mountLoginPage(page: Component): Promise<void> {
   if (hasToken()) {
-    window.location.replace('/')
+    const user = await probeSession(true)
+    window.location.replace(user && user.passportBound === false ? BIND_PAGE : '/')
     return
   }
   document.title = '登录 · 星焰作业板管理后台'
+  installLogoutHandler()
+  const app = createApp(page)
+  app.use(createPinia())
+  app.use(vuetify)
+  app.mount('#app')
+}
+
+/** 挂载绑定页：必须已登录且未绑定通行证 */
+export async function mountBindPage(page: Component): Promise<void> {
+  if (!hasToken()) {
+    window.location.replace(LOGIN_PAGE)
+    return
+  }
+  const user = await probeSession(true)
+  // 已经绑过（或换了设备还在旧会话）就不用再绑
+  if (!user || user.passportBound !== false) {
+    window.location.replace('/')
+    return
+  }
+  localStorage.setItem('sf.passportBound', '0')
+  document.title = '绑定星焰通行证 · 星焰作业板管理后台'
   installLogoutHandler()
   const app = createApp(page)
   app.use(createPinia())

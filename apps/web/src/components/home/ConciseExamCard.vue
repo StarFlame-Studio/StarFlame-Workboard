@@ -47,7 +47,7 @@ interface FlatInfo {
 const flat = computed<FlatInfo[]>(() =>
   (props.exam.subjects ?? [])
     .map((item) => ({
-      name: props.subjects.find((s) => s.id === item.subjectId)?.name ?? '其他',
+      name: props.subjects.find((s) => s.id === item.subjectId)?.name ?? item.name ?? '其他',
       start: new Date(String(item.startAt)),
       end: new Date(String(item.endAt)),
     }))

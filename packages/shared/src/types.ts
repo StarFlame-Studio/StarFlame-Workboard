@@ -19,6 +19,8 @@ export interface UserInfo {
   name: string
   role: UserRole
   avatarUrl: string | null
+  /** 是否已绑定星焰通行证（旧账号密码登录后需绑定才能继续使用后台） */
+  passportBound?: boolean
 }
 
 export interface ClassInfo {
@@ -98,6 +100,8 @@ export interface NoticeItem {
 export interface ExamSubjectItem {
   id: string
   subjectId: string
+  /** 科目名快照（服务端保存时的冗余名），科目被删除或跨班级时用它兜底显示 */
+  name?: string | null
   startAt: string
   endAt: string
   room: string | null

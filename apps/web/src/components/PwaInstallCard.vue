@@ -162,4 +162,27 @@ onMounted(async () => {
   line-height: 1.45;
   font-size: 13px;
 }
+
+/* 列表本体必须完全透明：磨砂玻璃靠卡片的 backdrop-filter 透出背后内容，
+   液态玻璃靠 GlassSurface 折射层采样；只要列表带上 Vuetify 的 surface 底色，
+   就会盖住整块玻璃，卡片看起来像一块实心面板。 */
+.pwa-install-card :deep(.v-list) {
+  padding: 4px 0;
+  background: transparent !important;
+  border-radius: 14px;
+}
+
+.pwa-install-card :deep(.v-list-item) {
+  border-radius: 12px;
+  transition: background-color 0.18s ease;
+}
+
+.pwa-install-card :deep(.v-list-item:hover) {
+  background-color: rgba(var(--v-theme-on-surface), 0.06);
+}
+
+/* 两种主题下卡片底边与正文留白保持一致，避免动作区贴边 */
+.pwa-install-card :deep(.v-card-actions) {
+  padding-top: 0;
+}
 </style>

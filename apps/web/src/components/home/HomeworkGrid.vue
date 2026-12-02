@@ -82,10 +82,10 @@
           <GlassLayer />
           <v-card-title class="sf-subject-title">{{ item.name }}</v-card-title>
           <v-card-text class="sf-body" :style="contentStyle">
-            <div v-for="(text, lineIndex) in splitPoint(item.content)" :key="lineIndex" class="sf-body-line">
+            <div v-for="(text, lineIndex) in linesOf(item.key)" :key="lineIndex" class="sf-body-line">
               {{ text }}
             </div>
-            <div v-if="splitPoint(item.content).length === 0" class="sf-body-empty">暂无作业，点击添加</div>
+            <div v-if="linesOf(item.key).length === 0" class="sf-body-empty">暂无作业，点击添加</div>
           </v-card-text>
         </v-card>
       </div>
@@ -185,7 +185,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SubjectInfo } from '@starflame/shared'
 import type { ExamItem } from '@starflame/shared'
 import TimeCard from '@/components/TimeCard.vue'
@@ -424,25 +424,56 @@ function splitPoint(content?: string): string[] {
   return (content || '').split('\n').filter((text) => text.trim())
 }
 
+/** 每张卡的正文行只算一次：原来模板里 v-for 与 v-if 各调一次 splitPoint，等于每帧重算两遍 */
+const bodyLines = computed<Record<string, string[]>>(() => {
+  const map: Record<string, string[]> = {}
+  for (const item of props.sortedItems) map[item.key] = splitPoint(item.content)
+  return map
+})
+
+function linesOf(key: string): string[] {
+  return bodyLines.value[key] ?? []
+}
+
+/**
+ * 卡片跟随鼠标 / 手指的高光位置。
+ * 只写 CSS 变量，但 getBoundingClientRect() 会强制同步布局；滚动时 touchmove 每帧都触发，
+ * 量一次缓存起来（滚动中卡片位置会变，所以按事件节流到「每帧最多量一次」）。
+ */
+let rectCard: HTMLElement | null = null
+let rectAt = 0
+let rectLeft = 0
+let rectTop = 0
+let rectW = 1
+let rectH = 1
+
+function measureCard(card: HTMLElement, now: number): void {
+  if (card !== rectCard || now - rectAt > 120) {
+    const rect = card.getBoundingClientRect()
+    rectCard = card
+    rectAt = now
+    rectLeft = rect.left
+    rectTop = rect.top
+    rectW = rect.width || 1
+    rectH = rect.height || 1
+  }
+}
+
+function paintGlow(card: HTMLElement, clientX: number, clientY: number): void {
+  measureCard(card, performance.now())
+  card.style.setProperty('--x', (((clientX - rectLeft) / rectW) * 100).toFixed(2) + '%')
+  card.style.setProperty('--y', (((clientY - rectTop) / rectH) * 100).toFixed(2) + '%')
+}
+
 function handleMouseMove(event: MouseEvent): void {
-  const card = event.currentTarget as HTMLElement
-  const rect = card.getBoundingClientRect()
-  const x = ((event.clientX - rect.left) / rect.width) * 100
-  const y = ((event.clientY - rect.top) / rect.height) * 100
-  card.style.setProperty('--x', x + '%')
-  card.style.setProperty('--y', y + '%')
+  paintGlow(event.currentTarget as HTMLElement, event.clientX, event.clientY)
 }
 
 function handleTouchMove(event: TouchEvent): void {
   if (event.touches.length !== 1) return
   const touch = event.touches[0]
   if (!touch) return
-  const card = event.currentTarget as HTMLElement
-  const rect = card.getBoundingClientRect()
-  const x = ((touch.clientX - rect.left) / rect.width) * 100
-  const y = ((touch.clientY - rect.top) / rect.height) * 100
-  card.style.setProperty('--x', x + '%')
-  card.style.setProperty('--y', y + '%')
+  paintGlow(event.currentTarget as HTMLElement, touch.clientX, touch.clientY)
 }
 </script>
 

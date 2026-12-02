@@ -13,6 +13,7 @@ import {
   userCreateSchema,
   userUpdateSchema,
   DEVICE_ROLE_LABEL,
+  ERROR_CODE,
   type DeviceRole,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
@@ -42,14 +43,18 @@ import {
   notFound,
   ok,
   param,
+  unauthorized,
 } from '../lib/http.js'
 import { newAccessCode, newClassCode, newClassUid, newId } from '../lib/ids.js'
 import { hashPassword } from '../lib/password.js'
 import { writeAudit } from '../lib/audit.js'
 import { logger } from '../logger.js'
-import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
+import { clientIp, loginLimiter, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireAdmin, requireUser } from '../middleware/auth.js'
+import { HttpError } from '../lib/http.js'
 import { validateBody } from '../middleware/validate.js'
+import { issueTokens, userPayload } from './auth.js'
+import { pickPassportToken, verifyPassportToken } from '../services/passport.js'
 import { seedSubjects } from '../services/classService.js'
 import { getClassSchedule, pickScheduleSettings, saveClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
@@ -120,7 +125,125 @@ function requireStaff(req: Parameters<typeof requireAdmin>[0], res: Parameters<t
   next(forbidden('需要管理员权限'))
 }
 
-router.use(requireUser, requireStaff, readLimiter)
+/**
+ * 星焰通行证免密登录：前端先在当前页向通行证换取 JWT，再带 JWT 调这里换成作业板会话。
+ * 只认管理员名单里已有的邮箱（或已绑定的通行证 ID），未命中一律 403。
+ */
+router.post('/login-with-passport', loginLimiter, async (req, res, next) => {
+  try {
+    const token = pickPassportToken(req)
+    if (!token) throw badRequest('缺少星焰通行证令牌')
+
+    let identity: { passportUserId: string; email: string }
+    try {
+      identity = verifyPassportToken(token)
+    } catch {
+      throw unauthorized('星焰通行证令牌无效或已过期，请重新获取验证码')
+    }
+
+    const rows = await db
+      .select()
+      .from(users)
+      .where(or(eq(users.passportUserId, identity.passportUserId), eq(users.email, identity.email)))
+      .limit(1)
+    const user = rows[0]
+    if (!user) throw forbidden('该星焰通行证未绑定作业板管理员权限，请联系超级管理员')
+    if (user.status !== 'active') throw forbidden('该账号已停用，请联系超级管理员')
+
+    // 首次按邮箱命中时顺手记下通行证 ID，之后按 ID 直连，邮箱改了也认得出本人
+    if (!user.passportUserId) {
+      try {
+        await db.update(users).set({ passportUserId: identity.passportUserId }).where(eq(users.id, user.id))
+      } catch {
+        // 已被别的账号占用时忽略，不阻断本次登录
+      }
+    }
+
+    const tokens = await issueTokens(req, user)
+    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id))
+    await writeAudit({
+      actorType: 'user',
+      actorId: user.id,
+      action: 'user.login.passport',
+      target: user.id,
+      detail: { email: identity.email, passportUserId: identity.passportUserId },
+      ip: clientIp(req),
+    })
+    ok(res, { ...tokens, user: userPayload(user) })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * 老账号密码登录后的通行证绑定：校验通行证 JWT，把通行证身份写进当前登录账号。
+ * 绑定成功后该账号之后的登录即可走邮箱验证码。
+ */
+router.post('/passport/bind', requireUser, loginLimiter, async (req, res, next) => {
+  try {
+    const token = pickPassportToken(req)
+    if (!token) throw badRequest('缺少星焰通行证令牌')
+
+    let identity: { passportUserId: string; email: string }
+    try {
+      identity = verifyPassportToken(token)
+    } catch {
+      throw unauthorized('星焰通行证令牌无效或已过期，请重新获取验证码')
+    }
+
+    const current = req.user
+    if (!current) throw unauthorized()
+
+    const taken = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.passportUserId, identity.passportUserId))
+      .limit(1)
+    if (taken[0] && taken[0].id !== current.id) {
+      throw conflict('该星焰通行证已绑定到其他作业板账号，请联系超级管理员')
+    }
+
+    const rows = await db.select().from(users).where(eq(users.id, current.id)).limit(1)
+    const user = rows[0]
+    if (!user) throw unauthorized()
+    if (user.passportUserId && user.passportUserId !== identity.passportUserId) {
+      throw conflict('该账号已绑定其他星焰通行证，请联系超级管理员解绑')
+    }
+
+    const patch: Record<string, unknown> = { passportUserId: identity.passportUserId, updatedAt: new Date() }
+    // 账号还没填邮箱时，顺手用通行证邮箱补上，方便以后直接按邮箱登录
+    if (!user.email && identity.email) patch.email = identity.email
+    await db.update(users).set(patch).where(eq(users.id, user.id))
+
+    const updated = { ...user, passportUserId: identity.passportUserId, email: (patch.email as string) ?? user.email }
+    await writeAudit({
+      actorType: 'user',
+      actorId: user.id,
+      action: 'user.passport.bind',
+      target: user.id,
+      detail: { email: identity.email, passportUserId: identity.passportUserId },
+      ip: clientIp(req),
+    })
+    ok(res, { user: userPayload(updated) }, '已绑定星焰通行证')
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 未绑定通行证的老账号只能看到绑定接口，其余管理接口一律拦截 */
+function requirePassportBound(
+  req: Parameters<typeof requireUser>[0],
+  _res: Parameters<typeof requireUser>[1],
+  next: Parameters<typeof requireUser>[2],
+): void {
+  if (req.user && !req.user.passportBound) {
+    next(new HttpError(403, ERROR_CODE.PASSPORT_UNBOUND, '请先绑定星焰通行证账号'))
+    return
+  }
+  next()
+}
+
+router.use(requireUser, requirePassportBound, requireStaff, readLimiter)
 
 type StaffRequest = Parameters<typeof requireAdmin>[0]
 
@@ -721,6 +844,7 @@ router.get('/users', requireOwner, async (req, res, next) => {
         id: users.id,
         username: users.username,
         email: users.email,
+        passportUserId: users.passportUserId,
         name: users.name,
         role: users.role,
         status: users.status,
@@ -776,7 +900,14 @@ router.post('/users', requireOwner, writeLimiter, validateBody(userCreateSchema)
 router.patch('/users/:id', requireOwner, writeLimiter, validateBody(userUpdateSchema), async (req, res, next) => {
   try {
     const userId = param(req, 'id')
-    const input = req.validated as { name?: string; email?: string | null; role?: string; status?: string; password?: string }
+    const input = req.validated as {
+      name?: string
+      email?: string | null
+      role?: string
+      status?: string
+      password?: string
+      passportUserId?: string | null
+    }
     const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1)
     const target = rows[0]
     if (!target) throw notFound('用户不存在')
@@ -791,6 +922,7 @@ router.patch('/users/:id', requireOwner, writeLimiter, validateBody(userUpdateSc
     const patch: Record<string, unknown> = {}
     if (input.name !== undefined) patch.name = input.name
     if (input.email !== undefined) patch.email = input.email ?? null
+    if (input.passportUserId !== undefined) patch.passportUserId = input.passportUserId ?? null
     if (input.role !== undefined) patch.role = input.role
     if (input.status !== undefined) patch.status = input.status
     if (input.password !== undefined) patch.passwordHash = await hashPassword(input.password)

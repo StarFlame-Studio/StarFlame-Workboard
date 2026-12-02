@@ -1,0 +1,118 @@
+/**
+ * 全站弹窗动效统一层（管理后台）
+ *
+ * 与网页端 apps/web/src/styles/dialog-motion.scss 保持同一套节奏参数：
+ * 打开 300ms 的 easeOutExpo 收尾曲线、关闭 170ms 快速收起、遮罩 180/240ms 独立淡变。
+ * 后台弹窗多为表单、开关频繁，所以曲线整体偏「快」，不做弹性回弹。
+ *
+ * 选择器锁在 `.v-overlay.v-dialog` 之下：Vuetify 的 VMenu 复用 dialog-transition
+ * 类名，不锁范围会把下拉菜单也一起改成「上浮 + 缩放」。
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---------- 遮罩 ---------- */
+  .v-overlay__scrim.fade-transition-enter-active {
+    transition-duration: 180ms !important;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1) !important;
+  }
+
+  .v-overlay__scrim.fade-transition-leave-active {
+    transition-duration: 240ms !important;
+    transition-timing-function: cubic-bezier(0.25, 0, 0.3, 1) !important;
+  }
+
+  /* ---------- 弹窗本体 ---------- */
+  .v-overlay.v-dialog > .v-overlay__content {
+    transform-origin: center center;
+  }
+
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-enter-active {
+    transition-duration: 300ms !important;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition-property: transform, opacity !important;
+    will-change: transform, opacity;
+  }
+
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-leave-active {
+    transition-duration: 170ms !important;
+    transition-timing-function: cubic-bezier(0.4, 0, 1, 1) !important;
+    transition-property: transform, opacity !important;
+    will-change: transform, opacity;
+  }
+
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-enter-from {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-leave-to {
+    opacity: 0;
+    transform: scale(0.98) translateY(4px);
+  }
+
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-enter-to,
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-leave-from {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* 满屏弹窗：只淡入淡出 */
+  .v-dialog--fullscreen > .v-overlay__content.dialog-transition-enter-from,
+  .v-dialog--fullscreen > .v-overlay__content.dialog-transition-leave-to {
+    opacity: 0;
+    transform: none;
+  }
+
+  /* 卡片内容轻微上浮 */
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-enter-active > .v-card,
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-enter-active > form > .v-card {
+    animation: sf-dialog-content-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* ---------- 提示条 ---------- */
+  .v-snackbar.v-snackbar-transition-enter-active {
+    transition-duration: 220ms !important;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  }
+
+  .v-snackbar.v-snackbar-transition-leave-active {
+    transition-duration: 140ms !important;
+    transition-timing-function: cubic-bezier(0.4, 0, 1, 1) !important;
+  }
+
+  .v-snackbar.v-snackbar-transition-enter-from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+
+@keyframes sf-dialog-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 窄屏：底部滑入 */
+@media (prefers-reduced-motion: no-preference) and (max-width: 600px) {
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-enter-from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.98);
+  }
+
+  .v-overlay.v-dialog > .v-overlay__content.dialog-transition-leave-to {
+    opacity: 0;
+    transform: translateY(16px) scale(0.99);
+  }
+
+  .v-dialog--fullscreen > .v-overlay__content.dialog-transition-enter-from,
+  .v-dialog--fullscreen > .v-overlay__content.dialog-transition-leave-to {
+    opacity: 0;
+    transform: none;
+  }
+}

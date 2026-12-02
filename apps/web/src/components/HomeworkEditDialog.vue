@@ -243,6 +243,7 @@ function startAutoFocusGuard(): void {
   userTouchedInput.value = false
   const startedAt = Date.now()
   autoFocusTimer = window.setInterval(() => {
+    /* 已经点过输入框就别再抢焦点：早退一次比每 60ms 进一次 getComputedStyle 便宜得多 */
     if (userTouchedInput.value || Date.now() - startedAt > 1200) {
       stopAutoFocusGuard()
       return
@@ -318,29 +319,24 @@ onBeforeUnmount(() => {
   stopAutoFocusGuard()
 })
 
-/** 计算光标所在行的起止位置（原项目算法） */
+/**
+ * 计算光标所在行的起止位置。
+ *
+ * 原来每次键入都把整段 content 重新 split('\n') 再线性扫一遍——正文长了以后
+ * 每次按键都要新建一个有几个十元素的数组，是「打字跟不上手」的一部分原因。
+ * 这里改成两次 indexOf：不分配数组，复杂度只和当前行长度有关。
+ */
 function updateCurrentLine(): void {
   const textarea = getTextarea()
   if (!textarea) return
-  const cursor = textarea.selectionStart ?? 0
-  const lines = content.value.split('\n')
-  let pos = 0
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? ''
-    const total = pos + line.length
-    if (cursor <= total || i === lines.length - 1) {
-      currentLine.value = line
-      currentLineStart.value = pos
-      currentLineEnd.value = total
-      break
-    }
-    pos = total + 1
-  }
-  if (!currentLine.value) {
-    currentLine.value = ''
-    currentLineStart.value = content.value.length
-    currentLineEnd.value = content.value.length
-  }
+  const text = content.value
+  const cursor = Math.min(Math.max(textarea.selectionStart ?? 0, 0), text.length)
+  const lineStart = cursor <= 0 ? 0 : text.lastIndexOf('\n', cursor - 1) + 1
+  let lineEnd = text.indexOf('\n', lineStart)
+  if (lineEnd < 0) lineEnd = text.length
+  currentLine.value = text.slice(lineStart, lineEnd)
+  currentLineStart.value = lineStart
+  currentLineEnd.value = lineEnd
 }
 
 /** 模板 v-for 的键在索引签名下被推断为 string | number，这里统一收敛为字符串 */

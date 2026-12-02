@@ -233,6 +233,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
           .map((es) => ({
             id: es.id,
             subjectId: es.subjectId,
+            name: es.name,
             startAt: es.startAt,
             endAt: es.endAt,
             room: es.room,
@@ -983,6 +984,8 @@ router.get('/notices', readLimiter, async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
     const includeExpired = String(req.query.includeExpired ?? '') === '1'
+    // 管理场景（发送通知弹窗里的列表）需要看到还没到点的定时通知，展示场景则只看到点的
+    const includeScheduled = String(req.query.includeScheduled ?? '') === '1'
     const rows = await db
       .select()
       .from(notices)
@@ -991,7 +994,9 @@ router.get('/notices', readLimiter, async (req, res, next) => {
           ? eq(notices.classId, classId)
           : and(
               eq(notices.classId, classId),
-              lte(notices.publishAt, new Date()),
+              includeScheduled
+                ? or(lte(notices.publishAt, new Date()), eq(notices.status, 'scheduled'))
+                : lte(notices.publishAt, new Date()),
               or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
             ),
       )
@@ -1054,6 +1059,7 @@ router.get('/notices', readLimiter, async (req, res, next) => {
         popup: n.popup,
         fullscreen: n.fullscreen,
         speak: n.speak,
+        status: n.status,
         publishAt: n.publishAt,
         expireAt: n.expireAt,
         readCount: readCount.get(n.id) ?? 0,
@@ -1081,6 +1087,7 @@ router.post('/notices', writeLimiter, requireWritable, validateBody(noticeCreate
       popup: boolean
       fullscreen?: boolean
       speak?: boolean
+      publishAt?: string | null
       expireAt?: string | null
     }
     // 弹窗提醒与整屏展示互斥：开启整屏时自动关闭弹窗；两者与置顶至少开启一项
@@ -1088,6 +1095,11 @@ router.post('/notices', writeLimiter, requireWritable, validateBody(noticeCreate
     const popup = fullscreen ? false : input.popup
     const displayError = noticeDisplayRuleError({ pinned: input.pinned, popup, fullscreen })
     if (displayError) throw badRequest(displayError)
+    // 定时发送：填了未来时间就进定时队列（status=scheduled），到点由 noticeScheduler 发布；
+    // 其余情况（空值、过去时间、无法解析）一律立即发送
+    const now = new Date()
+    const scheduledAt = input.publishAt ? new Date(input.publishAt) : null
+    const shouldSchedule = scheduledAt !== null && !Number.isNaN(scheduledAt.getTime()) && scheduledAt.getTime() > now.getTime()
     const id = newId()
     const actorId = req.user?.id ?? req.device?.id ?? ''
     await db.insert(notices).values({
@@ -1100,7 +1112,8 @@ router.post('/notices', writeLimiter, requireWritable, validateBody(noticeCreate
       popup,
       fullscreen,
       speak: input.speak === true,
-      publishAt: new Date(),
+      publishAt: shouldSchedule && scheduledAt ? scheduledAt : now,
+      status: shouldSchedule ? 'scheduled' : 'sent',
       expireAt: input.expireAt ? new Date(input.expireAt) : null,
       createdBy: actorId,
     })
@@ -1113,7 +1126,7 @@ router.post('/notices', writeLimiter, requireWritable, validateBody(noticeCreate
       ip: clientIp(req),
     })
     broadcastChange({ classId, scope: 'notice', action: 'create', actor: actorId })
-    ok(res, { id, title: input.title })
+    ok(res, { id, title: input.title, status: shouldSchedule ? 'scheduled' : 'sent', publishAt: shouldSchedule && scheduledAt ? scheduledAt.toISOString() : now.toISOString() })
   } catch (error) {
     next(error)
   }
@@ -1142,6 +1155,18 @@ router.patch('/notices/:id', writeLimiter, requireWritable, validateBody(noticeU
       if (input.fullscreen === true) patch.popup = false
     }
     if (input.speak !== undefined) patch.speak = input.speak === true
+    // 改定时发送：未来时间改为排队（status=scheduled），空值/过去时间立即发布
+    if (input.publishAt !== undefined) {
+      const scheduledAt = input.publishAt ? new Date(String(input.publishAt)) : null
+      const valid = scheduledAt !== null && !Number.isNaN(scheduledAt.getTime())
+      if (valid && scheduledAt && scheduledAt.getTime() > Date.now()) {
+        patch.publishAt = scheduledAt
+        patch.status = 'scheduled'
+      } else {
+        patch.publishAt = new Date()
+        patch.status = 'sent'
+      }
+    }
     if (input.expireAt !== undefined) patch.expireAt = input.expireAt ? new Date(input.expireAt as string) : null
     if (Object.keys(patch).length === 0) throw badRequest('没有需要更新的字段')
     const nextPinned = (patch.pinned as boolean | undefined) ?? rows[0].pinned

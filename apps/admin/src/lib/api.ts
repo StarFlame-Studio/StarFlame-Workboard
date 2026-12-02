@@ -76,6 +76,12 @@ http.interceptors.response.use(
       onLogout?.()
     }
 
+    // 未绑定星焰通行证：整页跳去绑定，避免每个页面各报一次错
+    if (body?.code === 40305 && !window.location.pathname.startsWith('/bind')) {
+      localStorage.setItem('sf.passportBound', '0')
+      window.location.replace('/bind')
+    }
+
     const message = body?.message ?? (status === 0 ? '网络不可用' : '请求失败')
     return Promise.reject(new ApiError(message, body?.code ?? 50000, status))
   },

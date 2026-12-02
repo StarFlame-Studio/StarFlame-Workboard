@@ -16,7 +16,7 @@ const router = Router()
 
 type DbUser = typeof users.$inferSelect
 
-function userPayload(user: DbUser) {
+export function userPayload(user: DbUser) {
   return {
     id: user.id,
     username: user.username,
@@ -24,10 +24,11 @@ function userPayload(user: DbUser) {
     name: user.name,
     role: user.role,
     avatarUrl: user.avatarUrl ?? null,
+    passportBound: Boolean(user.passportUserId),
   }
 }
 
-async function issueTokens(req: Request, user: DbUser) {
+export async function issueTokens(req: Request, user: DbUser) {
   const rawRefresh = randomToken(32)
   await db.insert(refreshTokens).values({
     id: newId(),

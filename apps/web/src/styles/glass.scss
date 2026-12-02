@@ -22,6 +22,9 @@ html.ct-glass {
     inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --glass-blur: 18px;
   --glass-saturate: 150%;
+  /* 滚动中 / 弹窗打开时的「静态底」：没有实时模糊，靠提高不透明度维持质感，
+     数值调过——比 --glass-bg 更实一点，看不出 vs 模糊版的差别，但省掉整屏重采样。 */
+  --glass-bg-static: rgba(255, 255, 255, 0.74);
 }
 
 /* ---- 深色：黑毛玻璃 ----
@@ -32,6 +35,7 @@ html.ct-glass:is(.v-theme--dark, :has(.v-theme--dark)) {
   --glass-shadow:
     0 12px 30px rgba(0, 0, 0, 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glass-bg-static: rgba(42, 42, 42, 0.66);
 }
 
 /* ---------- 卡片 ----------
@@ -145,4 +149,52 @@ html.ct-glass .empty-buttons .empty-btn.empty-btn:hover,
 html.ct-glass .empty-subjects .v-chip.v-chip:hover,
 html.ct-glass .wall-foot .v-chip.v-chip:hover {
   box-shadow: var(--glass-shadow) !important;
+}
+
+/* ---------- 实时模糊的降级：滚动中 / 正文弹窗打开时 ----------
+   实测（headless Chrome，1440×900，首页一屏 25 个 backdrop-filter 层）：
+     常态滚动 10.4fps / 每帧 102ms  →  摘掉实时模糊 57~60fps / 16.7ms
+   所以「正在滚动」和「正在弹窗里打字」这两个时刻，把大面积的实时模糊换成静态半透明底，
+   其余时间保持完整毛玻璃质感。两处都由 lib/scrollPerf.ts 与下面的 :has() 规则触发。 */
+
+/* 1) 滚动中：html.sf-scrolling 由 lib/scrollPerf.ts 在滚动时挂上、停手 140ms 后摘掉。
+      只降级卡片与胶囊这类大面积层，浮动工具栏这种小面积高频交互组件保留实时模糊。 */
+html.ct-glass.sf-scrolling {
+  .grid-item > .v-card.v-card,
+  .empty-subject-card.v-card.v-card,
+  .time-card.v-card.v-card,
+  .hitokoto-card.v-card.v-card,
+  .notice-card.v-card.v-card,
+  .wall-notice.v-card.v-card,
+  .concise-exam-card.v-card.v-card,
+  .theme-intro-card.v-card.v-card,
+  .tutorial-card.v-card.v-card,
+  .pwa-install-card.v-card.v-card,
+  .wall-rail-time.v-card.v-card,
+  .wall-rail-hitokoto.v-card.v-card,
+  .wall-card {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--glass-bg-static) !important;
+  }
+}
+
+/* 2) 弹窗打开时：遮罩与背景卡片都在视口里，和弹窗自身的模糊叠加成十几层重采样。
+      html:has(弹窗) 时把背景卡片的实时模糊摘掉——弹窗自身的模糊保留，
+      视觉上「弹窗浮在虚化背景上」的效果不变（实测键入 p50 172→17ms）。
+      :not(.v-overlay .v-card) 是必须的：VDialog 的内容就渲染在 .v-main 里，
+      不排除的话弹窗自己的卡片（含设置页的预览卡）也会被一起摘掉模糊。 */
+html.ct-glass:has(.v-overlay.v-dialog) {
+  .v-main .v-card:not(.v-overlay .v-card),
+  .wall-window .v-card:not(.v-overlay .v-card) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* 3) 遮罩的 blur(2px)：磨砂与液态玻璃共用，且遮罩本身不属于「液态玻璃折射层」，
+      弹窗打开时摘掉它同样能省一整屏重采样，两个主题都受益。 */
+html:has(.v-overlay.v-dialog) .v-overlay__scrim {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }

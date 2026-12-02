@@ -71,7 +71,7 @@
           <v-card border class="h-100" variant="flat">
             <v-card-title class="d-flex align-center py-3">
               <v-icon class="mr-2" color="primary" size="small">mdi-book-open-page-variant</v-icon>
-              <span class="text-h6 font-weight-bold">{{ subjectName(info.subjectId) }}</span>
+              <span class="text-h6 font-weight-bold">{{ subjectName(info.subjectId, info.name) }}</span>
             </v-card-title>
             <v-card-text>
               <div class="d-flex align-center mb-2">
@@ -148,12 +148,15 @@
           <tbody>
             <tr v-for="(info, index) in draft.examInfos" :key="index">
               <td>
-                <v-combobox
+                <v-select
                   v-model="info.subjectId"
+                  autocomplete="off"
                   density="compact"
                   hide-details
-                  :items="subjectNames"
-                  placeholder="选择或输入科目"
+                  item-title="name"
+                  item-value="id"
+                  :items="subjectOptions"
+                  placeholder="选择科目"
                   variant="outlined"
                 />
               </td>
@@ -185,6 +188,8 @@ import { apiBase } from '@/lib/api'
 
 export interface ExamInfoRow {
   subjectId: string
+  /** 服务端返回的科目名快照：科目被删除或跨班级时用它在界面上兜底显示 */
+  name?: string
   start: string
   end: string
 }
@@ -224,7 +229,19 @@ const draft = reactive<ExamConfigDraft>({
   examInfos: props.modelValue.examInfos.map((item) => ({ ...item })),
 })
 
-const subjectNames = computed(() => props.subjects.map((item) => item.name))
+const UID_PATTERN = /^[0-9A-HJKMNP-TV-Z]{20,}$/i
+
+/** 下拉选项：本班科目 + 历史数据里出现但已不在科目表中的条目（用记录住的名字兜底，绝不显示 ID） */
+const subjectOptions = computed(() => {
+  const options = props.subjects.map((item) => ({ id: item.id, name: item.name }))
+  const known = new Set(options.map((item) => item.id))
+  for (const row of draft.examInfos) {
+    if (!row.subjectId || known.has(row.subjectId)) continue
+    known.add(row.subjectId)
+    options.push({ id: row.subjectId, name: row.name?.trim() || '未知科目' })
+  }
+  return options
+})
 
 watch(
   () => props.modelValue,
@@ -237,10 +254,13 @@ watch(
   { deep: true },
 )
 
-function subjectName(id: string): string {
+function subjectName(id: string, fallback = ''): string {
   if (!id) return '未命名科目'
   const hit = props.subjects.find((item) => item.id === id || item.name === id)
-  return hit?.name ?? id
+  if (hit) return hit.name
+  // id 查不到时优先用服务端返回的科目名；再不行给可读文案，避免直接暴露 ULID
+  if (fallback && fallback.trim()) return fallback.trim()
+  return UID_PATTERN.test(id) ? '未知科目' : id
 }
 
 // 原项目展示格式 YYYY/MM/DD HH:mm
@@ -260,7 +280,7 @@ const storageObject = computed(() => ({
   message: draft.message,
   room: draft.room,
   examInfos: draft.examInfos.map((info) => ({
-    name: subjectName(info.subjectId),
+    name: subjectName(info.subjectId, info.name),
     start: formatDisplay(info.start),
     end: formatDisplay(info.end),
     alertTime: 15,

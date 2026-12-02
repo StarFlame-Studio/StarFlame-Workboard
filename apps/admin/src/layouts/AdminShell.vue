@@ -156,6 +156,11 @@ async function logout(): Promise<void> {
 
 onMounted(async () => {
   if (!auth.user) await auth.loadMe()
+  // 兜底：会话中途被解绑（或换设备才登录的老账号），任何时候都以服务端为准
+  if (auth.user && auth.user.passportBound === false) {
+    window.location.replace('/bind')
+    return
+  }
   // 没有当前页面权限的账号落到自己有权限的第一个页面，避免打开后被接口 403
   const allowed = navItems.value.some((item) => item.key === props.active)
   if (!allowed) window.location.replace(navItems.value[0]?.href ?? '/classes')
