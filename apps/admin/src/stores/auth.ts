@@ -5,6 +5,7 @@ import {
   type UserInfo,
 } from '@starflame/shared'
 import { getData, postData } from '@/lib/api'
+import { invalidateProbe } from '@/lib/sessionProbe'
 
 interface LoginResult {
   accessToken: string
@@ -28,6 +29,7 @@ export const useAuthStore = defineStore('auth', {
       localStorage.setItem('sf.userRole', result.user.role)
       // passportBound 为 false 时后台页面会强制跳去绑定页
       localStorage.setItem('sf.passportBound', result.user.passportBound === false ? '0' : '1')
+      invalidateProbe()
       this.user = result.user
     },
     async login(account: string, password: string) {
@@ -40,6 +42,7 @@ export const useAuthStore = defineStore('auth', {
       const result = await postData<{ user: UserInfo }>('/admin/passport/bind', { token: passportToken })
       localStorage.setItem('sf.userRole', result.user.role)
       localStorage.setItem('sf.passportBound', '1')
+      invalidateProbe()
       this.user = result.user
       return result.user
     },
@@ -87,6 +90,7 @@ export const useAuthStore = defineStore('auth', {
       localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
       localStorage.removeItem('sf.userRole')
       localStorage.removeItem('sf.passportBound')
+      invalidateProbe()
       this.user = null
     },
     /** 同步读取本地缓存角色，用于挂载前判断（避免教师落到无权限页面） */

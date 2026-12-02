@@ -9,6 +9,8 @@
 @use './liquid-glass';
 // 首页两角角标（版本号 / 备案号）跟随卡片主题，放在最后盖掉页面原有底色
 @use './board-corner-badges';
+// 全站弹窗动效：覆盖 Vuetify 默认的 dialog-transition / 遮罩 fade-transition 时长与曲线
+@use './dialog-motion';
 
 html,
 body,
