@@ -89,6 +89,7 @@ function toDraft(exam: ExamItem | null): ExamConfigDraft {
     room: (exam as unknown as { room?: string }).room ?? '',
     examInfos: (exam.subjects ?? []).map((item) => ({
       subjectId: item.subjectId ?? (item as unknown as { name?: string }).name ?? '',
+      name: item.name ?? undefined,
       start: toLocalInput(String(item.startAt)),
       end: toLocalInput(String(item.endAt)),
     })),
@@ -141,7 +142,7 @@ async function saveConfig(value: ExamConfigDraft): Promise<void> {
         const matched = props.subjects.find((s) => s.id === item.subjectId || s.name === item.subjectId)
         return {
           subjectId: matched ? matched.id : null,
-          name: matched ? matched.name : item.subjectId,
+          name: matched ? matched.name : item.name?.trim() || '其他',
           startAt: toIso(item.start),
           endAt: toIso(item.end),
         }

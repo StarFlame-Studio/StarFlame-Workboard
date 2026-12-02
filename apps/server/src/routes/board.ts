@@ -233,6 +233,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
           .map((es) => ({
             id: es.id,
             subjectId: es.subjectId,
+            name: es.name,
             startAt: es.startAt,
             endAt: es.endAt,
             room: es.room,

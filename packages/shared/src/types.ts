@@ -100,6 +100,8 @@ export interface NoticeItem {
 export interface ExamSubjectItem {
   id: string
   subjectId: string
+  /** 科目名快照（服务端保存时的冗余名），科目被删除或跨班级时用它兜底显示 */
+  name?: string | null
   startAt: string
   endAt: string
   room: string | null
