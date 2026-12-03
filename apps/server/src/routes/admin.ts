@@ -1891,6 +1891,8 @@ function adminFeedbackItem(row: FeedbackRow, repliedByName?: string | null) {
     contact: row.contact ?? null,
     page: row.page ?? null,
     appVersion: row.appVersion ?? null,
+    /** 列表只给标记，日志正文按需在详情里取，避免列表响应过大 */
+    hasLogs: Boolean(row.logs),
     authorName: row.authorName ?? null,
     status: row.status,
     reply: row.reply ?? null,
@@ -1902,7 +1904,7 @@ function adminFeedbackItem(row: FeedbackRow, repliedByName?: string | null) {
 }
 
 /** 反馈列表：按状态/分类/关键词筛选，带未处理数量供侧栏角标使用 */
-router.get('/feedback', readLimiter, async (req, res, next) => {
+router.get('/feedback', requireOwner, readLimiter, async (req, res, next) => {
   try {
     const { page, pageSize, offset } = pageParams(req.query as Record<string, unknown>)
     const status = String(req.query.status ?? '').trim()
@@ -1943,7 +1945,7 @@ router.get('/feedback', readLimiter, async (req, res, next) => {
   }
 })
 
-router.get('/feedback/:id', readLimiter, async (req, res, next) => {
+router.get('/feedback/:id', requireOwner, readLimiter, async (req, res, next) => {
   try {
     const id = param(req, 'id')
     const rows = await db
@@ -1956,14 +1958,14 @@ router.get('/feedback/:id', readLimiter, async (req, res, next) => {
     if (!found) throw notFound('反馈不存在')
     const scopedIds = await accessibleClassIds(req)
     if (scopedIds && found.row.classId && !scopedIds.includes(found.row.classId)) throw forbidden('无权访问该反馈')
-    ok(res, adminFeedbackItem(found.row, found.repliedName))
+    ok(res, { ...adminFeedbackItem(found.row, found.repliedName), logs: found.row.logs ?? null })
   } catch (error) {
     next(error)
   }
 })
 
 /** 回复反馈：同时把状态推进到 replied（可显式传 processing/closed 覆盖） */
-router.post('/feedback/:id/reply', writeLimiter, validateBody(feedbackReplySchema), async (req, res, next) => {
+router.post('/feedback/:id/reply', requireOwner, writeLimiter, validateBody(feedbackReplySchema), async (req, res, next) => {
   try {
     const id = param(req, 'id')
     const input = req.validated as { reply: string; status?: 'open' | 'processing' | 'replied' | 'closed' }
@@ -1992,7 +1994,7 @@ router.post('/feedback/:id/reply', writeLimiter, validateBody(feedbackReplySchem
 })
 
 /** 只改状态（例如从待处理拖到处理中/已关闭） */
-router.patch('/feedback/:id', writeLimiter, validateBody(feedbackUpdateSchema), async (req, res, next) => {
+router.patch('/feedback/:id', requireOwner, writeLimiter, validateBody(feedbackUpdateSchema), async (req, res, next) => {
   try {
     const id = param(req, 'id')
     const input = req.validated as { status: 'open' | 'processing' | 'replied' | 'closed' }
@@ -2008,7 +2010,7 @@ router.patch('/feedback/:id', writeLimiter, validateBody(feedbackUpdateSchema), 
   }
 })
 
-router.delete('/feedback/:id', writeLimiter, async (req, res, next) => {
+router.delete('/feedback/:id', requireOwner, writeLimiter, async (req, res, next) => {
   try {
     const id = param(req, 'id')
     const rows = await db.select().from(feedback).where(eq(feedback.id, id)).limit(1)

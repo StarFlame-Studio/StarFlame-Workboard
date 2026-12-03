@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { DEVICE_TOKEN_STORAGE_KEY, ERROR_CODE, HEADER_DEVICE_TOKEN } from '@starflame/shared'
 import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
+import { pushDiagnostic } from './diagnostics'
 
 export interface ApiEnvelope<T> {
   code: number
@@ -137,6 +138,11 @@ http.interceptors.response.use(
   (error: unknown) => {
     checkCloudAllowed()
     const failure = normalizeAxiosError(error)
+    if (failure instanceof ApiError) {
+      const config = (error as { config?: { method?: string; url?: string } }).config
+      const method = (config?.method ?? 'get').toUpperCase()
+      pushDiagnostic('error', 'api', `${method} ${config?.url ?? '?'} → ${failure.status || '网络'} ${failure.message}`)
+    }
     if (failure instanceof ApiError && failure.status === 401) onUnauthorized?.()
     throw failure
   },

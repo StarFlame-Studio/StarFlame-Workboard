@@ -129,7 +129,7 @@ const NAV = [
 ]
 
 /** 菜单按角色收敛：超级管理员看全部；管理员看概览/班级/通知/设备/作息；教师只保留班级 */
-const ADMIN_NAV_KEYS = ['overview', 'classes', 'notices', 'devices', 'schedule', 'feedback']
+const ADMIN_NAV_KEYS = ['overview', 'classes', 'notices', 'devices', 'schedule']
 const isOwner = computed(() => auth.user?.role === 'owner')
 const isAdmin = computed(() => auth.user?.role === 'owner' || auth.user?.role === 'admin')
 const navItems = computed(() => {

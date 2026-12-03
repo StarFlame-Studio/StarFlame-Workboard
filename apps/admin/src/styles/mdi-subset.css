@@ -348,6 +348,9 @@
 .mdi-star-outline::before {
   content: "\F04D2";
 }
+.mdi-text-box-search-outline::before {
+  content: "\F0EAF";
+}
 .mdi-timer-sync-outline::before {
   content: "\F1AED";
 }

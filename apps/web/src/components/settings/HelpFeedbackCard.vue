@@ -76,6 +76,20 @@
           persistent-hint
           variant="outlined"
         />
+        <div class="hf-logs">
+          <v-switch
+            v-model="attachLogs"
+            color="primary"
+            density="compact"
+            hide-details
+            inset
+            label="附加诊断日志（推荐）"
+          />
+          <span class="hf-logs-meta">{{ logsMeta }}</span>
+        </div>
+        <p class="hf-logs-hint">
+          日志只包含最近的报错、主题与窗口尺寸、浏览器版本等运行信息，不含账号密码与通知内容；不勾选就只提交你填的内容。
+        </p>
         <div class="hf-actions">
           <span class="hf-meta">当前版本 v{{ appVersion }}（{{ appVersionCode }}）</span>
           <v-spacer />
@@ -123,6 +137,7 @@
               {{ FEEDBACK_STATUS_LABELS[item.status] }}
             </v-chip>
             <span class="hf-item-cat">{{ FEEDBACK_CATEGORY_LABELS[item.category] }}</span>
+            <span v-if="item.hasLogs" class="hf-item-logs">含日志</span>
             <span class="hf-item-time">{{ formatTime(item.createdAt) }}</span>
           </div>
           <p class="hf-item-content">{{ item.content }}</p>
@@ -140,7 +155,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import {
   FEEDBACK_CATEGORY_LABELS,
   FEEDBACK_STATUS_LABELS,
@@ -148,9 +163,10 @@ import {
   type FeedbackItem,
   type FeedbackStatus,
 } from '@starflame/shared'
-import { getData, postData } from '@/lib/api'
+import { apiBase, getData, postData } from '@/lib/api'
 import { appVersion, appVersionCode, loadAppVersion } from '@/lib/appVersion'
 import { FAQ_ITEMS } from '@/lib/faq'
+import { buildDiagnosticLog, diagnosticEntryCount, estimateDiagnosticSize, type DiagnosticExtra } from '@/lib/diagnostics'
 import SettingsCard from '@/components/settings/SettingsCard.vue'
 
 const emit = defineEmits<{ navigate: [tab: string] }>()
@@ -170,7 +186,33 @@ const form = reactive<{ category: FeedbackCategory; content: string; contact: st
 const mine = ref<FeedbackItem[]>([])
 const loading = ref(false)
 const submitting = ref(false)
+/** 默认带上诊断日志：报障时最缺的就是「当时报了什么错」，用户仍可一键取消 */
+const attachLogs = ref(true)
+const logBytes = ref(0)
+const logCount = ref(0)
 const submitTip = ref<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null)
+
+const logExtras = (): DiagnosticExtra => ({
+  平台: typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron') ? '桌面端' : '浏览器',
+  服务器: apiBase,
+})
+
+const logsMeta = computed(() => {
+  if (!attachLogs.value) return '不附带日志'
+  const size = `约 ${(logBytes.value / 1024).toFixed(1)} KB`
+  if (logCount.value === 0) return `本次运行没有报错 · ${size} 环境信息`
+  return `约 ${(logBytes.value / 1024).toFixed(1)} KB · ${logCount.value} 条事件`
+})
+
+function refreshLogMeta(): void {
+  if (!attachLogs.value) {
+    logBytes.value = 0
+    logCount.value = 0
+    return
+  }
+  logBytes.value = estimateDiagnosticSize(logExtras())
+  logCount.value = diagnosticEntryCount()
+}
 
 const trimmed = computed(() => form.content.trim())
 const canSubmit = computed(() => trimmed.value.length >= 5 && !submitting.value)
@@ -215,6 +257,7 @@ async function submit(): Promise<void> {
       contact: form.contact.trim() || null,
       page: props.page ?? 'settings',
       appVersion: `${appVersion.value} (${appVersionCode.value})`,
+      logs: attachLogs.value ? buildDiagnosticLog(logExtras()) : null,
     })
     mine.value = [created, ...mine.value]
     form.content = ''
@@ -231,9 +274,12 @@ async function submit(): Promise<void> {
   }
 }
 
+watch(attachLogs, refreshLogMeta)
+
 onMounted(() => {
   void loadAppVersion()
   void loadMine()
+  refreshLogMeta()
 })
 </script>
 
@@ -352,6 +398,15 @@ onMounted(() => {
 }
 
 .hf-item-cat,
+.hf-item-logs {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-info), 0.14);
+  color: rgb(var(--v-theme-info));
+  font-size: 0.66rem;
+  line-height: 1.6;
+}
+
 .hf-item-time {
   font-size: 0.72rem;
   color: rgba(var(--v-theme-on-surface), 0.5);
@@ -391,6 +446,31 @@ onMounted(() => {
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.hf-logs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 4px;
+}
+
+.hf-logs :deep(.v-switch .v-label) {
+  font-size: 0.84rem;
+}
+
+/* 日志体积提示跟随开关走，弱化到说明文字一级 */
+.hf-logs-meta {
+  font-size: 0.76rem;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+
+.hf-logs-hint {
+  margin: 2px 0 12px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 @media (max-width: 600px) {

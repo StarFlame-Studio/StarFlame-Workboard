@@ -138,6 +138,8 @@ export interface FeedbackItem {
   id: string
   category: FeedbackCategory
   content: string
+  /** 是否附带诊断日志（列表里只给标记，正文只在后台详情里取） */
+  hasLogs?: boolean
   /** 联系方式（选填，微信/QQ/邮箱等） */
   contact: string | null
   /** 提交时所在页面，便于定位问题 */

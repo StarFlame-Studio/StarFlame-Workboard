@@ -220,6 +220,8 @@ export const feedbackCreateSchema = z.object({
   /** 提交时所在页面（前端路由），后台定位问题用 */
   page: z.string().trim().max(64).optional().nullable(),
   appVersion: z.string().trim().max(32).optional().nullable(),
+  /** 用户勾选「附加诊断日志」时带上的运行日志文本（前端已截断到 32k 以内） */
+  logs: z.string().trim().max(40_000, '诊断日志过长').optional().nullable(),
 })
 
 export const feedbackReplySchema = z.object({

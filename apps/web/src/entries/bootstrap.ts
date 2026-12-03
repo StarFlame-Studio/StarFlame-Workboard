@@ -15,6 +15,7 @@ import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
 import { initScrollPerf } from '@/lib/scrollPerf'
+import { installDiagnostics } from '@/lib/diagnostics'
 import { initOffline } from '@/lib/offline'
 import { startPresence } from '@/lib/presence'
 import { connectRealtime } from '@/lib/realtime'
@@ -167,6 +168,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     initScrollPerf()
   } catch (err) {
     console.error('[boot] 滚动优化初始化失败：', err)
+  }
+
+  // 反馈用的诊断日志：只记在内存里，用户勾选后才随反馈提交，见 lib/diagnostics.ts
+  try {
+    installDiagnostics()
+  } catch (err) {
+    console.error('[boot] 诊断日志初始化失败：', err)
   }
 
   app.mount('#app')

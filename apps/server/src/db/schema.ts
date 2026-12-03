@@ -445,6 +445,8 @@ export const feedback = mysqlTable(
     /** 提交时所在页面与版本，后台定位问题用 */
     page: varchar('page', { length: 64 }),
     appVersion: varchar('app_version', { length: 32 }),
+    /** 用户勾选后附带的诊断日志（纯文本，最长 40k，落库 TEXT） */
+    logs: text('logs'),
     /** 提交时班级名与设备名的快照，删班删设备后后台仍看得懂 */
     className: varchar('class_name', { length: 64 }),
     authorName: varchar('author_name', { length: 64 }),

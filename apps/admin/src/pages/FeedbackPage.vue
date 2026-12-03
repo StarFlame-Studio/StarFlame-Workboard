@@ -77,6 +77,10 @@
           <div>{{ item.authorName || '—' }}</div>
           <div v-if="item.className" class="cell-sub">{{ item.className }}</div>
         </template>
+        <template #item.hasLogs="{ item }">
+          <v-chip v-if="item.hasLogs" color="info" size="x-small" variant="tonal">含日志</v-chip>
+          <span v-else class="text-caption text-medium-emphasis">—</span>
+        </template>
         <template #no-data>
           <div class="py-8 text-medium-emphasis">没有符合条件的反馈</div>
         </template>
@@ -113,6 +117,19 @@
             <span v-if="current.contact">联系方式 {{ current.contact }}</span>
           </div>
           <p class="detail-content">{{ current.content }}</p>
+          <div v-if="current.hasLogs" class="detail-logs">
+            <div class="d-flex align-center ga-2">
+              <v-icon icon="mdi-text-box-search-outline" size="16" />
+              <span class="text-subtitle-2">诊断日志</span>
+              <v-spacer />
+              <v-btn :loading="loadingLogs" size="x-small" variant="text" @click="toggleLogs">
+                {{ logsOpen ? '收起' : '查看' }}
+              </v-btn>
+              <v-btn :disabled="!logsText" size="x-small" variant="text" @click="copyLogs">复制</v-btn>
+            </div>
+            <pre v-if="logsOpen && logsText" class="logs-pre">{{ logsText }}</pre>
+            <div v-else-if="logsOpen && loadingLogs" class="text-caption text-medium-emphasis">正在读取…</div>
+          </div>
           <v-divider class="my-4" />
           <div class="text-subtitle-2 mb-2">回复</div>
           <div v-if="current.reply" class="detail-reply">
@@ -183,6 +200,8 @@ interface AdminFeedbackRow {
   contact: string | null
   page: string | null
   appVersion: string | null
+  hasLogs?: boolean
+  logs?: string | null
   authorName: string | null
   status: FeedbackStatus
   reply: string | null
@@ -214,6 +233,7 @@ const headers = [
   { title: '状态', key: 'status', width: 100 },
   { title: '类型', key: 'category', width: 100 },
   { title: '内容', key: 'content', sortable: false },
+  { title: '日志', key: 'hasLogs', width: 84 },
   { title: '提交者', key: 'authorName', width: 140 },
 ]
 
@@ -234,6 +254,9 @@ const reply = ref('')
 const statusDraft = ref<FeedbackStatus>('replied')
 const saving = ref(false)
 const error = ref('')
+const logsOpen = ref(false)
+const logsText = ref('')
+const loadingLogs = ref(false)
 const snack = reactive<{ show: boolean; text: string; color: string }>({ show: false, text: '', color: 'success' })
 
 const visibleStatus = computed(() => statusFilter.value)
@@ -288,7 +311,35 @@ function openDetail(_event: unknown, context: { item: AdminFeedbackRow }): void 
   reply.value = ''
   statusDraft.value = row.status === 'open' ? 'replied' : row.status
   error.value = ''
+  logsOpen.value = false
+  logsText.value = ''
   dialog.value = true
+}
+
+/** 日志正文只走详情接口，列表里不带，避免一页 20 条把响应撑大 */
+async function toggleLogs(): Promise<void> {
+  if (!current.value) return
+  logsOpen.value = !logsOpen.value
+  if (!logsOpen.value || logsText.value) return
+  loadingLogs.value = true
+  try {
+    const data = await getData<AdminFeedbackRow>(`/admin/feedback/${current.value.id}`)
+    logsText.value = data.logs ?? '（这条反馈没有附带日志）'
+  } catch (e) {
+    logsText.value = `读取日志失败：${e instanceof Error ? e.message : '请稍后重试'}`
+  } finally {
+    loadingLogs.value = false
+  }
+}
+
+async function copyLogs(): Promise<void> {
+  if (!logsText.value) return
+  try {
+    await navigator.clipboard.writeText(logsText.value)
+    toast('日志已复制')
+  } catch {
+    toast('复制失败，请手动选中文本复制', 'error')
+  }
 }
 
 async function sendReply(): Promise<void> {
@@ -378,6 +429,28 @@ onMounted(() => {
   padding: 10px 12px;
   border-radius: 10px;
   background: rgba(var(--v-theme-primary), 0.08);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detail-logs {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
+}
+
+/* 诊断日志用等宽字体、固定高度内部滚动，几十 KB 也不会把弹窗撑长 */
+.logs-pre {
+  margin: 8px 0 0;
+  padding: 10px;
+  max-height: 300px;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.05);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
 }

@@ -29,6 +29,8 @@ function toFeedbackItem(row: FeedbackRow) {
     contact: row.contact ?? null,
     page: row.page ?? null,
     appVersion: row.appVersion ?? null,
+    /** 日志正文只在后台详情里回传，列表只给「有没有」 */
+    hasLogs: Boolean(row.logs),
     source: row.source,
     authorName: row.authorName ?? null,
     className: row.className ?? null,
@@ -62,6 +64,7 @@ router.post('/', writeLimiter, requireUserOrDevice, validateBody(feedbackCreateS
       contact?: string | null
       page?: string | null
       appVersion?: string | null
+      logs?: string | null
     }
     const classId: string | null = req.device ? req.device.classId : null
     let className: string | null = null
@@ -81,6 +84,7 @@ router.post('/', writeLimiter, requireUserOrDevice, validateBody(feedbackCreateS
       contact: input.contact?.trim() || null,
       page: input.page ?? null,
       appVersion: input.appVersion ?? null,
+      logs: input.logs?.trim() || null,
       className,
       authorName: req.device?.name ?? req.user?.name ?? null,
       status: 'open',
