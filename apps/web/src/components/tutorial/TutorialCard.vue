@@ -20,7 +20,7 @@
         </v-btn>
       </div>
       <div class="text-caption text-medium-emphasis mt-3">
-        基础教程：布置作业、调字体、切日期。进阶教程：考试看板、随机点名、发送通知。
+        基础教程：布置作业、调字体、切日期。进阶教程：考试看板、随机点名{{ noticeUnsupported ? '' : '、发送通知' }}。
       </div>
     </v-card-text>
   </v-card>
@@ -29,6 +29,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
+import { ds } from '@/lib/dataSource'
 import { useSessionStore } from '@/stores/session'
 
 /** 关闭状态存本机：每台设备各自决定要不要显示这张卡片 */
@@ -45,6 +46,8 @@ const visible = ref(false)
 
 /** 只有一体机（terminal）能取到教师授权码，其他设备不显示这个入口 */
 const canTeacherLogin = computed(() => session.role === 'terminal')
+/** 本地数据模式收发通知都不可用，文案里不提「发送通知」 */
+const noticeUnsupported = computed(() => ds.mode === 'local')
 
 function dismiss(): void {
   visible.value = false

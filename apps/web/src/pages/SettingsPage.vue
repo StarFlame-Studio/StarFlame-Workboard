@@ -120,7 +120,7 @@
               重新观看基础教程：如何布置作业、调整字体大小、切换日期。下次打开作业板时教程会自动开始。
             </p>
             <p class="text-body-2 text-medium-emphasis mb-2">
-              进阶教程：单独练习考试看板、随机点名、发送通知，每段都可以随时开始。
+              进阶教程：单独练习考试看板、随机点名{{ noticeUnsupported ? '' : '、发送通知' }}，每段都可以随时开始。
             </p>
             <template #actions>
               <v-btn color="primary" prepend-icon="mdi-play-circle" variant="tonal" @click="replayTutorial">重新观看使用教程</v-btn>
@@ -221,7 +221,7 @@
         </template>
 
         <!-- 通知铃声与桌面通知 -->
-        <template v-else-if="activeTab === 'notification'">
+        <template v-else-if="activeTab === 'notification' && !noticeUnsupported">
           <desktop-notice-card v-if="isDesktop" :model="settings" @save="saveAll" @update="onSettingUpdate" />
           <notification-sound-card :model="settings" @save="saveAll" @update="onSettingUpdate" />
         </template>
@@ -411,7 +411,12 @@ const visibleGroups = computed(() => {
   const query = tabQuery.value.trim().toLowerCase()
   return tabGroups.map((section) => ({
     ...section,
-    items: section.items.filter((tab) => (tab.title + ' ' + tab.hint + ' ' + section.label).toLowerCase().includes(query)),
+    items: section.items.filter(
+      (tab) =>
+        (tab.title + ' ' + tab.hint + ' ' + section.label).toLowerCase().includes(query) &&
+        // 本地数据模式不连服务器：收发通知都不可用，直接不显示这一分类
+        !(noticeUnsupported.value && tab.value === 'notification'),
+    ),
   })).filter((section) => section.items.length > 0)
 })
 
@@ -438,6 +443,10 @@ function jumpToSetting(item: SearchableSetting): void {
 }
 
 function selectTab(value: string): void {
+  if (value === 'notification' && noticeUnsupported.value) {
+    notify('本地数据模式不支持通知功能', 'warning')
+    return
+  }
   activeTab.value = value
   if (compactNav.value) drawer.value = false
 }
@@ -510,6 +519,8 @@ let syncTimer: number | undefined
 
 /** 本地缓存 / 本地数据模式：设置先落本机，联网后再统一推上去 */
 const localView = computed(() => ds.mode === 'local' || ds.offline)
+/** 本地数据模式不连服务器：收发通知都走不通，相关入口一律隐藏 */
+const noticeUnsupported = computed(() => ds.mode === 'local')
 const pendingCount = computed(() => ds.pending)
 
 const syncText = computed(() => {
