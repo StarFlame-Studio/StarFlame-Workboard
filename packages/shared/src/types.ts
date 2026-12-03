@@ -128,6 +128,47 @@ export interface DeviceInfo {
   isReadOnly: boolean
 }
 
+/** 反馈分类：问题报障 / 功能建议 / 使用求助 / 其他 */
+export type FeedbackCategory = 'bug' | 'feature' | 'help' | 'other'
+
+/** 反馈处理状态：待处理 / 处理中 / 已回复 / 已关闭 */
+export type FeedbackStatus = 'open' | 'processing' | 'replied' | 'closed'
+
+export interface FeedbackItem {
+  id: string
+  category: FeedbackCategory
+  content: string
+  /** 联系方式（选填，微信/QQ/邮箱等） */
+  contact: string | null
+  /** 提交时所在页面，便于定位问题 */
+  page: string | null
+  appVersion: string | null
+  /** 提交者类型与名称快照（后台展示用） */
+  source: 'app' | 'admin'
+  authorName: string | null
+  className?: string | null
+  status: FeedbackStatus
+  /** 后台回复内容，未回复为 null */
+  reply: string | null
+  repliedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export const FEEDBACK_CATEGORY_LABELS: Record<FeedbackCategory, string> = {
+  bug: '问题报障',
+  feature: '功能建议',
+  help: '使用求助',
+  other: '其他',
+}
+
+export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
+  open: '待处理',
+  processing: '处理中',
+  replied: '已回复',
+  closed: '已关闭',
+}
+
 export interface BoardBootstrap {
   class: ClassInfo
   settings: Record<string, unknown>

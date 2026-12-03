@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull, like, or } from 'drizzle-orm'
 import {
   classCreateSchema,
   classJoinSchema,
@@ -7,6 +7,8 @@ import {
   noticeBatchSchema,
   noticeBroadcastSchema,
   noticeDeleteBatchSchema,
+  feedbackReplySchema,
+  feedbackUpdateSchema,
   noticeDisplayRuleError,
   accessCodeCreateSchema,
   accessCodeUpdateSchema,
@@ -23,6 +25,7 @@ import {
   classMembers,
   classes,
   devices,
+  feedback,
   homework,
   noticeReads,
   noticeReplies,
@@ -1864,6 +1867,154 @@ router.put('/schedules', writeLimiter, async (req, res, next) => {
       ip: clientIp(req),
     })
     ok(res, { classIds: saved, skipped: ids.length - saved.length, settings: await getClassSchedule(saved[0]) })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** ---------- 帮助与反馈 ---------- */
+
+type FeedbackRow = typeof feedback.$inferSelect
+
+function adminFeedbackItem(row: FeedbackRow, repliedByName?: string | null) {
+  return {
+    id: row.id,
+    classId: row.classId ?? null,
+    className: row.className ?? null,
+    source: row.source,
+    category: row.category,
+    content: row.content,
+    contact: row.contact ?? null,
+    page: row.page ?? null,
+    appVersion: row.appVersion ?? null,
+    authorName: row.authorName ?? null,
+    status: row.status,
+    reply: row.reply ?? null,
+    repliedByName: repliedByName ?? null,
+    repliedAt: row.repliedAt ? row.repliedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+/** 反馈列表：按状态/分类/关键词筛选，带未处理数量供侧栏角标使用 */
+router.get('/feedback', readLimiter, async (req, res, next) => {
+  try {
+    const { page, pageSize, offset } = pageParams(req.query as Record<string, unknown>)
+    const status = String(req.query.status ?? '').trim()
+    const category = String(req.query.category ?? '').trim()
+    const keyword = String(req.query.keyword ?? '').trim()
+    const filters = []
+    // 超级管理员看全站；管理员只看自己班级（含未归属班级的反馈，方便兜底处理）
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds) {
+      filters.push(or(inArray(feedback.classId, scopedIds.length > 0 ? scopedIds : ['__none__']), isNull(feedback.classId))!)
+    }
+    if (status) filters.push(eq(feedback.status, status as 'open' | 'processing' | 'replied' | 'closed'))
+    if (category) filters.push(eq(feedback.category, category as 'bug' | 'feature' | 'help' | 'other'))
+    if (keyword) {
+      const pattern = '%' + keyword + '%'
+      filters.push(or(like(feedback.content, pattern), like(feedback.contact, pattern), like(feedback.authorName, pattern), like(feedback.className, pattern))!)
+    }
+    const where = filters.length > 0 ? and(...filters) : undefined
+    const rows = await db
+      .select({ row: feedback, repliedName: users.name })
+      .from(feedback)
+      .leftJoin(users, eq(users.id, feedback.repliedBy))
+      .where(where)
+      .orderBy(desc(feedback.createdAt))
+      .limit(pageSize)
+      .offset(offset)
+    const [totalRow] = await db.select({ value: count() }).from(feedback).where(where)
+    const [openRow] = await db.select({ value: count() }).from(feedback).where(and(eq(feedback.status, 'open'), where))
+    ok(res, {
+      items: rows.map((r) => adminFeedbackItem(r.row, r.repliedName)),
+      total: Number(totalRow?.value ?? 0),
+      pending: Number(openRow?.value ?? 0),
+      page,
+      pageSize,
+    })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.get('/feedback/:id', readLimiter, async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const rows = await db
+      .select({ row: feedback, repliedName: users.name })
+      .from(feedback)
+      .leftJoin(users, eq(users.id, feedback.repliedBy))
+      .where(eq(feedback.id, id))
+      .limit(1)
+    const found = rows[0]
+    if (!found) throw notFound('反馈不存在')
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds && found.row.classId && !scopedIds.includes(found.row.classId)) throw forbidden('无权访问该反馈')
+    ok(res, adminFeedbackItem(found.row, found.repliedName))
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 回复反馈：同时把状态推进到 replied（可显式传 processing/closed 覆盖） */
+router.post('/feedback/:id/reply', writeLimiter, validateBody(feedbackReplySchema), async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const input = req.validated as { reply: string; status?: 'open' | 'processing' | 'replied' | 'closed' }
+    const rows = await db.select().from(feedback).where(eq(feedback.id, id)).limit(1)
+    const row = rows[0]
+    if (!row) throw notFound('反馈不存在')
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds && row.classId && !scopedIds.includes(row.classId)) throw forbidden('无权回复该反馈')
+    await db
+      .update(feedback)
+      .set({ reply: input.reply, status: input.status ?? 'replied', repliedBy: req.user!.id, repliedAt: new Date() })
+      .where(eq(feedback.id, id))
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      classId: row.classId,
+      action: 'feedback.reply',
+      target: id,
+      detail: { status: input.status ?? 'replied' },
+      ip: clientIp(req),
+    })
+    ok(res, { id, status: input.status ?? 'replied' })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 只改状态（例如从待处理拖到处理中/已关闭） */
+router.patch('/feedback/:id', writeLimiter, validateBody(feedbackUpdateSchema), async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const input = req.validated as { status: 'open' | 'processing' | 'replied' | 'closed' }
+    const rows = await db.select().from(feedback).where(eq(feedback.id, id)).limit(1)
+    const row = rows[0]
+    if (!row) throw notFound('反馈不存在')
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds && row.classId && !scopedIds.includes(row.classId)) throw forbidden('无权修改该反馈')
+    await db.update(feedback).set({ status: input.status }).where(eq(feedback.id, id))
+    ok(res, { id, status: input.status })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/feedback/:id', writeLimiter, async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const rows = await db.select().from(feedback).where(eq(feedback.id, id)).limit(1)
+    const row = rows[0]
+    if (!row) throw notFound('反馈不存在')
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds && row.classId && !scopedIds.includes(row.classId)) throw forbidden('无权删除该反馈')
+    await db.delete(feedback).where(eq(feedback.id, id))
+    await writeAudit({ actorType: 'user', actorId: req.user!.id, classId: row.classId, action: 'feedback.delete', target: id, ip: clientIp(req) })
+    ok(res, { id })
   } catch (error) {
     next(error)
   }

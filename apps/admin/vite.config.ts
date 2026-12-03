@@ -22,6 +22,7 @@ export default defineConfig({
         devices: html('devices'),
         schedule: html('schedule'),
         audit: html('audit'),
+        feedback: html('feedback'),
         login: html('login'),
         bind: html('bind'),
       },

@@ -218,6 +218,11 @@
           <transfer-card />
         </template>
 
+        <!-- 帮助与反馈 -->
+        <template v-else-if="activeTab === 'help'">
+          <help-feedback-card page="settings" @navigate="selectTab" />
+        </template>
+
         <!-- 关于 -->
         <template v-else-if="activeTab === 'about'">
           <attribution-card />
@@ -249,6 +254,7 @@ import SettingsCard from '@/components/settings/SettingsCard.vue'
 import SettingItem from '@/components/settings/SettingItem.vue'
 import ScheduleSettingsCard from '@/components/settings/ScheduleSettingsCard.vue'
 import AboutCard from '@/components/settings/AboutCard.vue'
+import HelpFeedbackCard from '@/components/settings/HelpFeedbackCard.vue'
 import StatusFooter from '@/components/settings/StatusFooter.vue'
 import TransferCard from '@/components/settings/TransferCard.vue'
 import OpenSourceCard from '@/components/settings/OpenSourceCard.vue'
@@ -344,6 +350,7 @@ const tabGroups = [
     { title: '时间同步', icon: 'mdi-timer-sync-outline', value: 'timeSync', hint: '校时来源与同步频率' },
     { title: '预配链接', icon: 'mdi-share', value: 'share', hint: '生成可复用的配置链接' },
     { title: '备份迁移', icon: 'mdi-cloud-sync-outline', value: 'transfer', hint: '导入导出与备份' },
+    { title: '帮助与反馈', icon: 'mdi-lifebuoy', value: 'help', hint: '常见问题、用法答疑与问题反馈' },
     { title: '关于', icon: 'mdi-information', value: 'about', hint: '版本、授权与服务状态' },
   ] },
 ]

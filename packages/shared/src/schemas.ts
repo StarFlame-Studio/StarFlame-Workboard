@@ -206,6 +206,31 @@ export const boardSettingsSchema = z.object({
   settings: z.record(z.unknown()),
 })
 
+export const feedbackCategorySchema = z.enum(['bug', 'feature', 'help', 'other'])
+export const feedbackStatusSchema = z.enum(['open', 'processing', 'replied', 'closed'])
+
+export const feedbackCreateSchema = z.object({
+  category: feedbackCategorySchema.default('bug'),
+  content: z
+    .string()
+    .trim()
+    .min(5, '请至少描述 5 个字，方便我们定位问题')
+    .max(2000, '反馈内容最多 2000 字'),
+  contact: z.string().trim().max(64).optional().nullable(),
+  /** 提交时所在页面（前端路由），后台定位问题用 */
+  page: z.string().trim().max(64).optional().nullable(),
+  appVersion: z.string().trim().max(32).optional().nullable(),
+})
+
+export const feedbackReplySchema = z.object({
+  reply: z.string().trim().min(1, '请填写回复内容').max(2000, '回复最多 2000 字'),
+  status: feedbackStatusSchema.optional(),
+})
+
+export const feedbackUpdateSchema = z.object({
+  status: feedbackStatusSchema,
+})
+
 export const uploadTokenSchema = z.object({
   fileName: z.string().min(1).max(128),
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp']),

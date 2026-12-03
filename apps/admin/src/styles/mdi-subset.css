@@ -18,9 +18,6 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-.mdi-account-edit-outline::before {
-  content: "\F0FFB";
-}
 .mdi-account-group-outline::before {
   content: "\F0B58";
 }
@@ -254,6 +251,9 @@
 }
 .mdi-leaf::before {
   content: "\F032A";
+}
+.mdi-lifebuoy::before {
+  content: "\F087E";
 }
 .mdi-link-variant::before {
   content: "\F0339";

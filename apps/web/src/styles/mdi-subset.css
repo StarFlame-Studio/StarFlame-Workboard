@@ -339,6 +339,9 @@
 .mdi-cog-outline::before {
   content: "\F08BB";
 }
+.mdi-comment-question-outline::before {
+  content: "\F0186";
+}
 .mdi-comment-quote::before {
   content: "\F1021";
 }
@@ -522,6 +525,9 @@
 .mdi-leaf::before {
   content: "\F032A";
 }
+.mdi-lifebuoy::before {
+  content: "\F087E";
+}
 .mdi-link::before {
   content: "\F0337";
 }
@@ -551,6 +557,9 @@
 }
 .mdi-menu-right::before {
   content: "\F035F";
+}
+.mdi-message-alert-outline::before {
+  content: "\F0A04";
 }
 .mdi-message-badge-outline::before {
   content: "\F1942";
@@ -662,6 +671,9 @@
 }
 .mdi-refresh-auto::before {
   content: "\F18F2";
+}
+.mdi-reply::before {
+  content: "\F045A";
 }
 .mdi-reply-outline::before {
   content: "\F0F20";

@@ -123,11 +123,12 @@ const NAV = [
   { key: 'users', title: '用户', icon: 'mdi-account-multiple-outline', href: '/users' },
   { key: 'devices', title: '设备', icon: 'mdi-monitor-dashboard', href: '/devices' },
   { key: 'schedule', title: '作息安排', icon: 'mdi-calendar-clock', href: '/schedule' },
+  { key: 'feedback', title: '帮助与反馈', icon: 'mdi-lifebuoy', href: '/feedback' },
   { key: 'audit', title: '审计日志', icon: 'mdi-clipboard-list-outline', href: '/audit' },
 ]
 
 /** 菜单按角色收敛：超级管理员看全部；管理员看概览/班级/通知/设备/作息；教师只保留班级 */
-const ADMIN_NAV_KEYS = ['overview', 'classes', 'notices', 'devices', 'schedule']
+const ADMIN_NAV_KEYS = ['overview', 'classes', 'notices', 'devices', 'schedule', 'feedback']
 const isOwner = computed(() => auth.user?.role === 'owner')
 const isAdmin = computed(() => auth.user?.role === 'owner' || auth.user?.role === 'admin')
 const navItems = computed(() => {

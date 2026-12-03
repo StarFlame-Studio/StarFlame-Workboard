@@ -8,6 +8,7 @@ import healthRouter from './routes/health.js'
 import authRouter from './routes/auth.js'
 import adminRouter from './routes/admin.js'
 import deviceRouter from './routes/device.js'
+import feedbackRouter from './routes/feedback.js'
 import boardRouter from './routes/board.js'
 import miscRouter from './routes/misc.js'
 import publicRouter from './routes/public.js'
@@ -46,6 +47,7 @@ export function createApp() {
   app.use(API_PREFIX + '/admin', adminRouter)
   app.use(API_PREFIX + '/device', deviceRouter)
   app.use(API_PREFIX + '/board', boardRouter)
+  app.use(API_PREFIX + '/feedback', feedbackRouter)
   app.use(API_PREFIX + '/misc', miscRouter)
   app.use(API_PREFIX + '/public', publicRouter)
   app.use(API_PREFIX + '/tts', ttsRouter)

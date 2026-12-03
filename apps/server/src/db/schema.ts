@@ -424,3 +424,40 @@ export const systemSettings = mysqlTable('system_settings', {
   value: json('value'),
   updatedAt: updatedAt(),
 })
+
+/**
+ * 帮助与反馈：一体机/网页端提交的问题反馈，后台在此回复。
+ * 归属用 classId + 提交者（设备或用户）双轨记录：设备换绑后仍能按 classId 聚合，
+ * 同一台设备的历史反馈通过 deviceId 也能继续看到自己的进度。
+ */
+export const feedback = mysqlTable(
+  'feedback',
+  {
+    id: id(),
+    classId: char('class_id', { length: 26 }),
+    /** 提交者：一体机设备 ID 或网页端登录用户 ID（二选一） */
+    deviceId: char('device_id', { length: 26 }),
+    userId: char('user_id', { length: 26 }),
+    source: mysqlEnum('source', ['app', 'admin']).notNull().default('app'),
+    category: mysqlEnum('category', ['bug', 'feature', 'help', 'other']).notNull().default('bug'),
+    content: text('content').notNull(),
+    contact: varchar('contact', { length: 64 }),
+    /** 提交时所在页面与版本，后台定位问题用 */
+    page: varchar('page', { length: 64 }),
+    appVersion: varchar('app_version', { length: 32 }),
+    /** 提交时班级名与设备名的快照，删班删设备后后台仍看得懂 */
+    className: varchar('class_name', { length: 64 }),
+    authorName: varchar('author_name', { length: 64 }),
+    status: mysqlEnum('status', ['open', 'processing', 'replied', 'closed']).notNull().default('open'),
+    reply: text('reply'),
+    repliedBy: char('replied_by', { length: 26 }),
+    repliedAt: datetime('replied_at', { fsp: 3 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('idx_feedback_status').on(t.status, t.createdAt),
+    index('idx_feedback_device').on(t.deviceId, t.createdAt),
+    index('idx_feedback_class').on(t.classId, t.createdAt),
+  ],
+)
