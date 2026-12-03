@@ -4,7 +4,7 @@ import { VApp } from 'vuetify/components'
 import vuetify from '@/plugins/vuetify'
 import { initDesktopScale } from '@/lib/uiScale'
 import { initDeviceMode } from '@/lib/deviceMode'
-import { setUnauthorizedHandler } from '@/lib/api'
+import { setUnauthorizedHandler, startApiBaseWatchdog } from '@/lib/api'
 import { ROUTES } from '@/lib/nav'
 import { applyStoredTheme } from '@/lib/theme'
 import { applyStoredCardTheme, CARD_THEME_KEY } from '@/lib/cardTheme'
@@ -13,8 +13,10 @@ import { APP_VERSION_CODE } from '@starflame/shared'
 import VersionBadge from '@/components/VersionBadge.vue'
 import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
+import DomainChangeDialog from '@/components/DomainChangeDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
 import { initScrollPerf } from '@/lib/scrollPerf'
+import { installDiagnostics } from '@/lib/diagnostics'
 import { initOffline } from '@/lib/offline'
 import { startPresence } from '@/lib/presence'
 import { connectRealtime } from '@/lib/realtime'
@@ -114,6 +116,9 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
           ...(options?.versionBadge ? [h(VersionBadge)] : []),
           h(UpdateNoticeDialog),
           h(UpdateProgressDialog),
+          // 域名更换公告：版本号达到 DOMAIN_NOTICE_MIN_CODE 后首次打开弹一次（每台设备各自确认）。
+          // 公开页（欢迎页 / 绑定页）不弹——那里是还没绑定设备的新用户，弹「域名换了」没意义还挡操作。
+          ...(options?.public ? [] : [h(DomainChangeDialog)]),
         ],
       }),
   })
@@ -142,6 +147,16 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
 
   installBootErrorGuard()
 
+  // 主接口域名连不上时自动降级到备用域名，恢复后自动切回（见 lib/api.ts）
+  // 手动本地模式整页不连服务器，探测本身没有意义，还会在控制台刷失败请求
+  if (!localReady) {
+    try {
+      startApiBaseWatchdog()
+    } catch (err) {
+      console.error('[boot] 接口域名探测启动失败：', err)
+    }
+  }
+
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色
   migrateLiquidGlassDefaults()
   migrateCardThemeToGlass()
@@ -167,6 +182,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     initScrollPerf()
   } catch (err) {
     console.error('[boot] 滚动优化初始化失败：', err)
+  }
+
+  // 反馈用的诊断日志：只记在内存里，用户勾选后才随反馈提交，见 lib/diagnostics.ts
+  try {
+    installDiagnostics()
+  } catch (err) {
+    console.error('[boot] 诊断日志初始化失败：', err)
   }
 
   app.mount('#app')

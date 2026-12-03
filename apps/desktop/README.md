@@ -96,7 +96,7 @@ node apps/desktop/scripts/pack.mjs all
 客户端（v1.2.1 起）优先按这个数字判断有没有新版本，所以**每次发布都必须递增 `APP_VERSION_CODE`**，
 否则显示版本号相同、只是重新构建的包，已安装的设备会认为「已经是最新」而收不到。
 
-发布目录与更新源一致：`https://zy.yanhuoyiyou.cn/desktop/<channel>/`，即服务器
+发布目录与更新源一致：`https://zy.starflameleap.com/desktop/<channel>/`，即服务器
 `/www/wwwroot/starflame-workboard-web/desktop/<channel>/`。发布步骤：
 
 ```bash
@@ -144,7 +144,7 @@ NSIS 安装包内的 `nsis-require-win7.nsh` / `nsis-require-win10.nsh` 会在�
 
 - `build/bootstrap.nsi` + `scripts/build-bootstrap.mjs` → `release/bootstrap/StarflameWorkboard-Setup-<version>.exe`（版本号取自 `apps/desktop/package.json`）
   （按 `AtLeastWin10` / `RunningX64` 选通道，`NSISdl` 走 http 下载后拉起真正的安装包）；
-- `download-page/index.html` → 发布为 `https://zy.yanhuoyiyou.cn/desktop/`。
+- `download-page/index.html` → 发布为 `https://zy.starflameleap.com/desktop/`。
 
 ```bash
 node apps/desktop/scripts/build-bootstrap.mjs

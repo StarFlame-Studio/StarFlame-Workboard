@@ -39,6 +39,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
+import { ds } from '@/lib/dataSource'
 
 interface Item {
   key: string
@@ -50,6 +51,8 @@ interface Item {
 }
 
 const DISMISS_KEY = 'sf.pwaCardDismissed'
+/** 本地数据模式不支持通知，权限项一并隐藏 */
+const noticeUnsupported = computed(() => ds.mode === 'local')
 
 const visible = ref(false)
 const installPrompt = ref<{ prompt: () => Promise<void> } | null>(null)
@@ -58,11 +61,24 @@ const notified = ref(false)
 const persisted = ref(false)
 const tip = reactive({ show: false, text: '' })
 
-const items = computed<Item[]>(() => [
-  { key: 'install', title: '安装应用', desc: '将网站安装为独立应用，便于快速启动', icon: 'mdi-download-box-outline', color: 'primary', done: installed.value },
-  { key: 'notify', title: '通知权限', desc: '允许接收作业、考试等通知提醒', icon: 'mdi-bell-outline', color: 'warning', done: notified.value },
-  { key: 'storage', title: '离线存储', desc: '启用持久化存储以获得更可靠的离线体验', icon: 'mdi-database-outline', color: 'info', done: persisted.value },
-])
+const items = computed<Item[]>(() => {
+  const list: Item[] = [
+    { key: 'install', title: '安装应用', desc: '将网站安装为独立应用，便于快速启动', icon: 'mdi-download-box-outline', color: 'primary', done: installed.value },
+    { key: 'storage', title: '离线存储', desc: '启用持久化存储以获得更可靠的离线体验', icon: 'mdi-database-outline', color: 'info', done: persisted.value },
+  ]
+  // 本地数据模式没有通知功能，不提示申请通知权限
+  if (!noticeUnsupported.value) {
+    list.splice(1, 0, {
+      key: 'notify',
+      title: '通知权限',
+      desc: '允许接收作业、考试等通知提醒',
+      icon: 'mdi-bell-outline',
+      color: 'warning',
+      done: notified.value,
+    })
+  }
+  return list
+})
 
 function isMobileDevice(): boolean {
   return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)

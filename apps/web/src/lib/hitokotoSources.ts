@@ -1,4 +1,5 @@
 import { apiBase } from './api'
+import { isManualLocalPreferred } from './dataModePreference'
 import { randomBuiltinSentence } from './hitokotoBuiltin'
 
 /** 一言可用的数据源 */
@@ -175,6 +176,8 @@ function pickString(source: Record<string, unknown>, keys: string[]): string {
  * 因此这个请求通常是纯内存取值；服务端与上游都不可用时返回 502，这里再降级为浏览器直连。
  */
 async function fetchHitokotoFromServer(config: HitokotoConfig): Promise<HitokotoSentence | null> {
+  // 本地模式不经过自家服务器，直接去一言官方接口取
+  if (isManualLocalPreferred()) return null
   const params = new URLSearchParams()
   if (config.categories.length > 0) params.set('categories', config.categories.join(','))
   const query = params.toString()
@@ -306,6 +309,7 @@ export interface PickResult {
 
 
 export async function pickHitokoto(config: HitokotoConfig): Promise<PickResult> {
+  // 手动本地模式不与服务器通信：跳过需要走接口的数据源，直接用内置词库
   const remoteSources = config.sources.filter(
     (item): item is Exclude<HitokotoSourceId, 'builtin'> => item !== 'builtin',
   )

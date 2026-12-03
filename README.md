@@ -8,8 +8,8 @@
 
 - GitHub：<https://github.com/StarFlame-Studio/StarFlame-Workboard>
 - Gitee：<https://gitee.com/starflame-studio/starflame-workboard>
-- 官网：<https://zy.yanhuoyiyou.cn> ｜ 后台管理：<https://zyadmin.yanhuoyiyou.cn>
-- 桌面端下载：<https://zy.yanhuoyiyou.cn/desktop/>
+- 官网：<https://zy.starflameleap.com> ｜ 后台管理：<https://zyadmin.starflameleap.com>
+- 桌面端下载：<https://zy.starflameleap.com/desktop/>
 
 > 本项目以 GNU AGPL-3.0 协议开源，欢迎 Issue / PR。
 
@@ -110,7 +110,7 @@ node scripts/build-bootstrap.mjs             # 统一引导下载安装器
 
 - GitHub Releases：<https://github.com/StarFlame-Studio/StarFlame-Workboard/releases>
 - Gitee 发行版：<https://gitee.com/starflame-studio/starflame-workboard/releases>
-- 官网下载页：<https://zy.yanhuoyiyou.cn/desktop/>
+- 官网下载页：<https://zy.starflameleap.com/desktop/>
 
 ## 安全说明
 

@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
-import { apiBase } from './api'
+import { apiBase, onApiBaseChange } from './api'
 import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
 
 export type BoardScope = 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance'
@@ -37,7 +37,7 @@ function setConnected(value: boolean): void {
 }
 
 function resolveSocketUrl(): string {
-  // apiBase 生产为 https://zyapi.yanhuoyiyou.cn/api，开发为 /api
+  // apiBase 生产为 https://zyapi.starflameleap.com/api，开发为 /api
   if (apiBase.startsWith('http')) {
     return apiBase.replace(/\/api\/?$/, '')
   }
@@ -173,6 +173,13 @@ export function disconnectRealtime(): void {
 
 onDataModePreferenceChange((mode) => {
   if (mode === 'local') disconnectRealtime()
+})
+
+// 接口域名在主/备之间切换时重连，否则实时通道还挂在连不上的那个域名上
+onApiBaseChange(() => {
+  if (isManualLocalPreferred()) return
+  disconnectRealtime()
+  connectRealtime()
 })
 
 export function onBoardChange(listener: Listener): () => void {

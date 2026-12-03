@@ -129,6 +129,9 @@
 .mdi-check-circle::before {
   content: "\F05E0";
 }
+.mdi-check-circle-outline::before {
+  content: "\F05E1";
+}
 .mdi-checkbox-blank-outline::before {
   content: "\F0131";
 }
@@ -207,6 +210,9 @@
 .mdi-email-outline::before {
   content: "\F01F0";
 }
+.mdi-eye-off-outline::before {
+  content: "\F06D1";
+}
 .mdi-eyedropper::before {
   content: "\F020A";
 }
@@ -254,6 +260,9 @@
 }
 .mdi-leaf::before {
   content: "\F032A";
+}
+.mdi-lifebuoy::before {
+  content: "\F087E";
 }
 .mdi-link-variant::before {
   content: "\F0339";
@@ -348,6 +357,9 @@
 .mdi-star-outline::before {
   content: "\F04D2";
 }
+.mdi-text-box-search-outline::before {
+  content: "\F0EAF";
+}
 .mdi-timer-sync-outline::before {
   content: "\F1AED";
 }
@@ -383,4 +395,7 @@
 }
 .mdi-volume-variant-off::before {
   content: "\F0E08";
+}
+.mdi-vote::before {
+  content: "\F0A1F";
 }

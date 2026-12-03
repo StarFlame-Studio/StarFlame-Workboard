@@ -28,8 +28,8 @@
               <v-chip v-if="item.teacherOnly" class="ml-2" size="x-small" variant="tonal">教师端专属</v-chip>
             </div>
             <div class="text-body-2 text-medium-emphasis">{{ item.description }}</div>
-            <div v-if="isDisabled(item)" class="text-caption text-warning mt-1">
-              当前设备不是教师端，无法练习这个功能
+            <div v-if="disabledReason(item)" class="text-caption text-warning mt-1">
+              {{ disabledReason(item) }}
             </div>
           </div>
           <v-icon class="ml-2" color="primary" size="20">mdi-chevron-right</v-icon>
@@ -52,7 +52,10 @@ import { computed } from 'vue'
 import { useSessionStore } from '@/stores/session'
 import { ADVANCED_TUTORIALS, type AdvancedTutorialId, type AdvancedTutorialInfo } from '@/lib/tutorial'
 
-withDefaults(defineProps<{ modelValue: boolean }>(), { modelValue: false })
+const props = withDefaults(
+  defineProps<{ modelValue: boolean; noticeUnsupported?: boolean }>(),
+  { modelValue: false, noticeUnsupported: false },
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
@@ -63,8 +66,14 @@ const session = useSessionStore()
 /** 发送通知是教师端专属功能 */
 const isTeacher = computed(() => session.role === 'teacher')
 
+function disabledReason(item: AdvancedTutorialInfo): string | null {
+  if (item.id === 'notice' && props.noticeUnsupported) return '本地数据模式不支持通知功能'
+  if (Boolean(item.teacherOnly) && !isTeacher.value) return '当前设备不是教师端，无法练习这个功能'
+  return null
+}
+
 function isDisabled(item: AdvancedTutorialInfo): boolean {
-  return Boolean(item.teacherOnly) && !isTeacher.value
+  return disabledReason(item) !== null
 }
 
 function start(item: AdvancedTutorialInfo): void {

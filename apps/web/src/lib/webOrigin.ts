@@ -8,7 +8,7 @@
 import { apiBase } from './api'
 
 /** 兜底的生产网页地址 */
-const FALLBACK_WEB_ORIGIN = 'https://zy.yanhuoyiyou.cn'
+const FALLBACK_WEB_ORIGIN = 'https://zy.starflameleap.com'
 
 /** 本机地址不算可分发的网页地址 */
 function isLocalHost(hostname: string): boolean {

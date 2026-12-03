@@ -134,12 +134,12 @@
         <v-list density="compact">
           <v-list-item :prepend-icon="isDark ? 'mdi-weather-sunny' : 'mdi-weather-night'" :title="isDark ? '切换到亮色模式' : '切换到暗色模式'" @click="onToggleTheme" />
           <v-list-item :prepend-icon="layoutMode === 'wall' ? 'mdi-view-grid-outline' : 'mdi-view-dashboard-variant-outline'" :title="layoutMode === 'wall' ? '切换为经典布局' : '切换为作业墙布局'" @click="toggleLayout" />
-          <v-list-item v-if="!isReadOnly" prepend-icon="mdi-bullhorn-outline" title="发送通知" @click="openNoticeDialog" />
+          <v-list-item v-if="noticeSupported" prepend-icon="mdi-bullhorn-outline" title="发送通知" @click="openNoticeDialog" />
         </v-list>
       </v-menu>
-      <v-btn v-if="compact && !isReadOnly" aria-label="发送通知" class="act-notify mr-1" data-tutorial-anchor="notice-entry" icon="mdi-bullhorn-outline" title="发送通知" variant="tonal" @click="openNoticeDialog" />
-      <v-btn v-else-if="!isReadOnly" class="act-notify mr-2" data-tutorial-anchor="notice-entry" prepend-icon="mdi-chat" variant="tonal" @click="openNoticeDialog">发送通知</v-btn>
-      <v-btn aria-label="通知" icon="mdi-bell" title="通知" variant="text" @click="noticeDrawer = true" />
+      <v-btn v-if="compact && noticeSupported" aria-label="发送通知" class="act-notify mr-1" data-tutorial-anchor="notice-entry" icon="mdi-bullhorn-outline" title="发送通知" variant="tonal" @click="openNoticeDialog" />
+      <v-btn v-else-if="noticeSupported" class="act-notify mr-2" data-tutorial-anchor="notice-entry" prepend-icon="mdi-chat" variant="tonal" @click="openNoticeDialog">发送通知</v-btn>
+      <v-btn v-if="noticeSupported" aria-label="通知" icon="mdi-bell" title="通知" variant="text" @click="noticeDrawer = true" />
       <v-btn aria-label="设置" icon="mdi-cog" title="设置" variant="text" @click="go('settings')" />
     </template>
   </v-app-bar>
@@ -289,7 +289,12 @@
         @toggle-fullscreen="toggleFullscreen"
       />
 
-      <theme-intro-card class="mt-4" @open-settings="openThemeSettings" />
+      <theme-intro-card
+        v-if="showThemeIntroCard"
+        class="mt-4"
+        @close="closeThemeIntroCard"
+        @open-settings="openThemeSettings"
+      />
 
       <tutorial-card
         class="mt-4"
@@ -368,7 +373,12 @@
         @toggle-fullscreen="toggleFullscreen"
       />
 
-      <theme-intro-card class="mt-4" @open-settings="openThemeSettings" />
+      <theme-intro-card
+        v-if="showThemeIntroCard"
+        class="mt-4"
+        @close="closeThemeIntroCard"
+        @open-settings="openThemeSettings"
+      />
 
       <tutorial-card
         class="mt-4"
@@ -456,7 +466,11 @@
     @dismiss="dismissAdvancedAsk"
     @start="openAdvancedChooser"
   />
-  <advanced-tutorial-dialog v-model="advancedChooserOpen" @start="startAdvancedTutorial" />
+  <advanced-tutorial-dialog
+    v-model="advancedChooserOpen"
+    :notice-unsupported="ds.mode === 'local'"
+    @start="startAdvancedTutorial"
+  />
   <teacher-login-dialog v-model="teacherLoginOpen" />
   <tutorial-overlay ref="tutorialRef" v-model="tutorialOpen" :steps="activeTutorialSteps" @finish="onTutorialFinish" />
 
@@ -488,7 +502,7 @@
     @deleted="onExamDeleted"
   />
 
-  <v-navigation-drawer v-model="noticeDrawer" location="right" temporary width="420">
+  <v-navigation-drawer v-if="noticeSupported" v-model="noticeDrawer" location="right" temporary width="420">
     <v-list-item subtitle="开启「弹窗提醒」的新通知会自动弹窗，需点击「我已阅读」才会关闭" title="通知" />
     <v-divider />
     <v-list v-if="board.notices.length">
@@ -1124,6 +1138,8 @@ const wallNotices = computed(() =>
 
 const className = computed(() => session.classInfo?.name ?? '')
 const isReadOnly = computed(() => Boolean(session.device?.isReadOnly))
+/** 能否收发通知：只读设备不行，本地数据模式（不连服务器）也不行 */
+const noticeSupported = computed(() => !isReadOnly.value && ds.mode !== 'local')
 // 是否为「一体机」授权设备：只有它才享受弹窗、整屏展示与语音朗读
 const isTerminalDevice = computed(() => session.role === 'terminal')
 // 随机点名入口常显：只有班级设置里明确关闭时才隐藏（花名册为空时由弹窗内部提示）
@@ -1258,6 +1274,15 @@ const enhancedTouchSetting = computed(() =>
   boolSetting(settings.value, 'display.enhancedTouchMode', true),
 )
 const hidePwaCardSetting = computed(() => boolSetting(settings.value, 'pwa.hideInstallCard', false))
+/**
+ * 首页「卡片主题」介绍卡片：本机偏好，关掉后不再显示。
+ * 一体机的 settings 只取云端值、不合并 localSettings，所以这里直接读本机存储；
+ * 设置 → 显示 里重新打开后，回到看板即恢复（同一份 localSettings）。
+ */
+const showThemeIntroCard = computed(() => localSettings.value['display.showThemeIntroCard'] !== false)
+function closeThemeIntroCard(): void {
+  writeLocalSetting('display.showThemeIntroCard', false)
+}
 /** 迟到学生是否计入「实到」 */
 const lateIsPresentSetting = computed(() =>
   boolSetting(settings.value, 'display.lateStudentsArePresent', false),
@@ -1920,6 +1945,10 @@ function openRandomPicker(): void {
 
 /** 打开发送通知（教程里的「点一下发送通知」；三个入口共用） */
 function openNoticeDialog(): void {
+  if (!noticeSupported.value) {
+    notify('本地数据模式不支持发送通知，切换到服务器数据后即可使用', 'warning')
+    return
+  }
   signalTutorial('open-notice-dialog')
   notifyOpen.value = true
 }
@@ -1994,6 +2023,10 @@ function cleanupTutorialDemo(): void {
 
 /** 开始一段进阶教程：先备好演示数据，再打开浮层 */
 function startAdvancedTutorial(id: AdvancedTutorialId): void {
+  if (id === 'notice' && !noticeSupported.value) {
+    notify('本地数据模式不支持通知功能', 'warning')
+    return
+  }
   cleanupTutorialDemo()
   if (id === 'exam') {
     if (board.subjects.length === 0) {

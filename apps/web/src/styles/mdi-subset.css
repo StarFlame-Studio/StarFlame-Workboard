@@ -339,6 +339,9 @@
 .mdi-cog-outline::before {
   content: "\F08BB";
 }
+.mdi-comment-question-outline::before {
+  content: "\F0186";
+}
 .mdi-comment-quote::before {
   content: "\F1021";
 }
@@ -522,6 +525,12 @@
 .mdi-leaf::before {
   content: "\F032A";
 }
+.mdi-lifebuoy::before {
+  content: "\F087E";
+}
+.mdi-lightbulb-on-outline::before {
+  content: "\F06E9";
+}
 .mdi-link::before {
   content: "\F0337";
 }
@@ -551,6 +560,9 @@
 }
 .mdi-menu-right::before {
   content: "\F035F";
+}
+.mdi-message-alert-outline::before {
+  content: "\F0A04";
 }
 .mdi-message-badge-outline::before {
   content: "\F1942";
@@ -663,6 +675,9 @@
 .mdi-refresh-auto::before {
   content: "\F18F2";
 }
+.mdi-reply::before {
+  content: "\F045A";
+}
 .mdi-reply-outline::before {
   content: "\F0F20";
 }
@@ -732,6 +747,9 @@
 .mdi-theme-light-dark::before {
   content: "\F050E";
 }
+.mdi-thumb-up::before {
+  content: "\F0513";
+}
 .mdi-timer-outline::before {
   content: "\F051B";
 }
@@ -782,6 +800,12 @@
 }
 .mdi-volume-variant-off::before {
   content: "\F0E08";
+}
+.mdi-vote::before {
+  content: "\F0A1F";
+}
+.mdi-vote-outline::before {
+  content: "\F0A20";
 }
 .mdi-weather-night::before {
   content: "\F0594";

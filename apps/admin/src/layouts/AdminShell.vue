@@ -85,6 +85,8 @@
         <slot />
       </v-container>
     </v-main>
+    <!-- 域名更换公告：到达指定版本后本机首次打开弹一次 -->
+    <DomainChangeDialog />
   </v-app>
 </template>
 
@@ -93,6 +95,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import logoUrl from '@/assets/logo.svg'
 import { useAuthStore } from '@/stores/auth'
+import DomainChangeDialog from '@/components/DomainChangeDialog.vue'
 
 const props = defineProps<{ active: string; title: string }>()
 
@@ -123,6 +126,8 @@ const NAV = [
   { key: 'users', title: '用户', icon: 'mdi-account-multiple-outline', href: '/users' },
   { key: 'devices', title: '设备', icon: 'mdi-monitor-dashboard', href: '/devices' },
   { key: 'schedule', title: '作息安排', icon: 'mdi-calendar-clock', href: '/schedule' },
+  { key: 'feedback', title: '帮助与反馈', icon: 'mdi-lifebuoy', href: '/feedback' },
+  { key: 'votes', title: '功能投票', icon: 'mdi-vote', href: '/votes' },
   { key: 'audit', title: '审计日志', icon: 'mdi-clipboard-list-outline', href: '/audit' },
 ]
 

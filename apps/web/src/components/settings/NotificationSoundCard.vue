@@ -13,7 +13,7 @@
       </v-alert>
 
       <v-list class="mb-4">
-        <v-list-item>
+        <v-list-item data-setting-key="notification.enabled">
           <template #prepend><v-icon class="mr-3" icon="mdi-bell-outline" /></template>
           <v-list-item-title>启用通知提示音</v-list-item-title>
           <template #append>
@@ -28,7 +28,7 @@
           </template>
         </v-list-item>
         <v-divider class="my-2" />
-        <v-list-item>
+        <v-list-item data-setting-key="notification.volume">
           <template #prepend><v-icon class="mr-3" icon="mdi-volume-high" /></template>
           <v-list-item-title>提示音音量</v-list-item-title>
           <v-list-item-subtitle>{{ volume }}%</v-list-item-subtitle>
@@ -50,7 +50,7 @@
       <v-divider class="my-4" />
       <div class="text-subtitle-2 mb-2">通知朗读</div>
       <v-list class="mb-4">
-        <v-list-item>
+        <v-list-item data-setting-key="notification.speakEnabled">
           <template #prepend><v-icon class="mr-3" icon="mdi-account-voice" /></template>
           <v-list-item-title>启用通知朗读</v-list-item-title>
           <v-list-item-subtitle>老师勾选「朗读」的通知，一体机收到后自动语音播报标题与正文</v-list-item-subtitle>
@@ -66,7 +66,7 @@
           </template>
         </v-list-item>
         <v-divider class="my-2" />
-        <v-list-item>
+        <v-list-item data-setting-key="notification.speakVoice">
           <template #prepend><v-icon class="mr-3" icon="mdi-account-voice" /></template>
           <v-list-item-title>朗读音色</v-list-item-title>
           <v-list-item-subtitle>{{ speakVoiceDesc }}</v-list-item-subtitle>
@@ -84,7 +84,7 @@
             </div>
           </template>
         </v-list-item>
-        <v-list-item>
+        <v-list-item data-setting-key="notification.speakVolume">
           <template #prepend><v-icon class="mr-3" icon="mdi-volume-high" /></template>
           <v-list-item-title>朗读音量</v-list-item-title>
           <v-list-item-subtitle>{{ speakVolume }}%</v-list-item-subtitle>

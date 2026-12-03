@@ -2,7 +2,7 @@ import { createApp, h, type Component } from 'vue'
 import { createPinia } from 'pinia'
 import { ACCESS_TOKEN_STORAGE_KEY } from '@starflame/shared'
 import vuetify from '@/plugins/vuetify'
-import { setLogoutHandler } from '@/lib/api'
+import { setLogoutHandler, startApiBaseWatchdog } from '@/lib/api'
 import { invalidateProbe, probeSession } from '@/lib/sessionProbe'
 import AdminShell from '@/layouts/AdminShell.vue'
 import '@/styles/mdi-subset.css'
@@ -22,6 +22,15 @@ function hasToken(): boolean {
   return Boolean(localStorage.getItem(ACCESS_TOKEN_STORAGE_KEY))
 }
 
+/** 主接口域名连不上时自动降级到备用域名，恢复后自动切回（见 lib/api.ts） */
+function installApiWatchdog(): void {
+  try {
+    startApiBaseWatchdog()
+  } catch {
+    // 探测失败不能影响页面启动
+  }
+}
+
 function installLogoutHandler(): void {
   setLogoutHandler(() => {
     clearTokens()
@@ -36,7 +45,7 @@ function installLogoutHandler(): void {
  * 未登录直接跳登录页，不做前端路由拦截。
  */
 const ADMIN_ONLY_ROLES = ['owner', 'admin']
-const OWNER_ONLY_PAGES = ['users', 'audit']
+const OWNER_ONLY_PAGES = ['users', 'audit', 'votes', 'feedback']
 const TEACHER_PAGES = ['classes']
 
 export async function mountAdminPage(page: Component, active: string, title: string): Promise<void> {
@@ -110,3 +119,6 @@ export async function mountBindPage(page: Component): Promise<void> {
   app.use(vuetify)
   app.mount('#app')
 }
+
+// 所有后台页面共用：启动时探测主接口域名，不可用则自动降级到备用域名
+installApiWatchdog()

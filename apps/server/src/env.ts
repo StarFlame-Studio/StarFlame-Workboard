@@ -25,7 +25,7 @@ export const env = {
   logLevel: process.env.LOG_LEVEL ?? 'info',
   // 星焰通行证（Starflame Passport）：与通行证后端共用同一套 JWT 密钥与签发约束
   passport: {
-    apiBase: process.env.PASSPORT_API_BASE ?? 'https://user.yanhuoyiyou.cn/api',
+    apiBase: process.env.PASSPORT_API_BASE ?? 'https://user.starflameleap.com/api',
     jwtSecret: process.env.PASSPORT_JWT_SECRET ?? 'starflame-passport-2026-a7f3c9d1e5b8462f9c0d3a7e1b5f8c24',
     jwtIssuer: process.env.PASSPORT_JWT_ISSUER ?? 'starflame-passport',
     jwtAudience: process.env.PASSPORT_JWT_AUDIENCE ?? 'starflame',

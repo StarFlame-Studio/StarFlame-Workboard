@@ -15,7 +15,7 @@ import { registerNoticePopupIpc } from './noticePopup'
 import { registerSystemVolumeIpc } from './systemVolume'
 
 const MAX_CACHE_BYTES = 4 * 1024 * 1024
-const EXTRA_HOSTS = ['yanhuoyiyou.cn']
+const EXTRA_HOSTS = ['starflameleap.com', 'yanhuoyiyou.cn']
 
 function cacheFile(key: string): string | null {
   if (!/^[\w.@-]{1,80}$/.test(key)) return null

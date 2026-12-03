@@ -4,7 +4,7 @@ export const API_PREFIX = '/api'
  * 产品版本号：全站唯一来源（网页端页脚、设置「关于」、桌面端窗口与安装器都读这里）。
  * 升级版本时只改这一处 + apps/desktop/package.json 的 version。
  */
-export const APP_VERSION = '1.3.2'
+export const APP_VERSION = '1.3.3'
 /**
  * 数字版本号（用于 Electron / Android 风格的整数比较）。
  * 规则（自 v1.2.0 起）：固定四位数，每次发版递增 1 ——
@@ -15,7 +15,7 @@ export const APP_VERSION = '1.3.2'
  * 这个数字同时是桌面端自动更新的判断依据（打包脚本会把它写进 latest.yml 的 versionCode），
  * 所以每次发版必须严格递增：显示版本号不变、只换构建的覆盖发布也靠它才能推下去。
  */
-export const APP_VERSION_CODE = 1017
+export const APP_VERSION_CODE = 1018
 
 /** 通知朗读默认音色（Edge-TTS 的 zh-CN 女声，温暖柔和） */
 export const DEFAULT_TTS_VOICE = 'zh-CN-XiaoxiaoNeural'
@@ -184,3 +184,24 @@ export function withoutScheduleSettings(settings: Record<string, unknown> | null
   }
   return out
 }
+
+/**
+ * 域名更换公告（2026-12：yanhuoyiyou.cn → starflameleap.com）。
+ *
+ * 网页端与管理后台在「版本号达到 DOMAIN_NOTICE_MIN_CODE」后首次打开时各弹一次，
+ * 已读标记只写本机 localStorage，不进云端设置、不影响班级数据。
+ * 在这里写死一个比当前发布版更大的数字，是为了让公告跟随「下个版本」一起发出：
+ * 还没升版本时（APP_VERSION_CODE 小于它）不弹，升到新版本后第一次打开就弹一次。
+ */
+export const DOMAIN_NOTICE_MIN_CODE = 1018
+/** 本机已读标记的 localStorage 键 */
+export const DOMAIN_NOTICE_SEEN_KEY = 'sf.domainNotice.seenCode'
+export const DOMAIN_NOTICE = {
+  web: 'https://zy.starflameleap.com',
+  admin: 'https://zyadmin.starflameleap.com',
+  api: 'https://zyapi.starflameleap.com',
+  /** 旧域名，仅用于在弹窗里说明「从哪个换成哪个」 */
+  legacyWeb: 'https://zy.yanhuoyiyou.cn',
+  legacyAdmin: 'https://zyadmin.yanhuoyiyou.cn',
+  legacyApi: 'https://zyapi.yanhuoyiyou.cn',
+} as const
