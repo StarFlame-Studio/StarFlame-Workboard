@@ -384,3 +384,6 @@
 .mdi-volume-variant-off::before {
   content: "\F0E08";
 }
+.mdi-vote::before {
+  content: "\F0A1F";
+}

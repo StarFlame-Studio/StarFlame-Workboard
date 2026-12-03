@@ -13,6 +13,7 @@ import boardRouter from './routes/board.js'
 import miscRouter from './routes/misc.js'
 import publicRouter from './routes/public.js'
 import ttsRouter from './routes/tts.js'
+import votesRouter from './routes/votes.js'
 
 export function createApp() {
   const app = express()
@@ -48,6 +49,7 @@ export function createApp() {
   app.use(API_PREFIX + '/device', deviceRouter)
   app.use(API_PREFIX + '/board', boardRouter)
   app.use(API_PREFIX + '/feedback', feedbackRouter)
+  app.use(API_PREFIX + '/votes', votesRouter)
   app.use(API_PREFIX + '/misc', miscRouter)
   app.use(API_PREFIX + '/public', publicRouter)
   app.use(API_PREFIX + '/tts', ttsRouter)

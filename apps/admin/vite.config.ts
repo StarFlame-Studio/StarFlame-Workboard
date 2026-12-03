@@ -23,6 +23,7 @@ export default defineConfig({
         schedule: html('schedule'),
         audit: html('audit'),
         feedback: html('feedback'),
+        votes: html('votes'),
         login: html('login'),
         bind: html('bind'),
       },

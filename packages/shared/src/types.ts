@@ -169,6 +169,40 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
   closed: '已关闭',
 }
 
+/** 投票墙条目的类型：新功能 / 体验优化 */
+export type FeatureIdeaType = 'feature' | 'improvement'
+
+/** 投票墙条目的进度：开发中 / 已规划 / 规划中 */
+export type FeatureIdeaStatus = 'developing' | 'planned' | 'planning'
+
+export interface FeatureIdeaItem {
+  id: string
+  title: string
+  description: string | null
+  type: FeatureIdeaType
+  status: FeatureIdeaStatus
+  /** 预计上线的版本号，例如 1.4.0；未定则为 null */
+  targetVersion: string | null
+  /** 是否在网页端投票墙展示 */
+  visible: boolean
+  votes: number
+  /** 当前班级是否已投票 */
+  voted: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export const FEATURE_IDEA_TYPE_LABELS: Record<FeatureIdeaType, string> = {
+  feature: '新功能',
+  improvement: '体验优化',
+}
+
+export const FEATURE_IDEA_STATUS_LABELS: Record<FeatureIdeaStatus, string> = {
+  developing: '开发中',
+  planned: '已规划',
+  planning: '规划中',
+}
+
 export interface BoardBootstrap {
   class: ClassInfo
   settings: Record<string, unknown>

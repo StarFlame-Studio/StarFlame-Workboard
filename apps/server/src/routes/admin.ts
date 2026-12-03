@@ -8,6 +8,8 @@ import {
   noticeBroadcastSchema,
   noticeDeleteBatchSchema,
   feedbackReplySchema,
+  featureIdeaCreateSchema,
+  featureIdeaUpdateSchema,
   feedbackUpdateSchema,
   noticeDisplayRuleError,
   accessCodeCreateSchema,
@@ -26,6 +28,8 @@ import {
   classes,
   devices,
   feedback,
+  featureIdeas,
+  featureVotes,
   homework,
   noticeReads,
   noticeReplies,
@@ -2014,6 +2018,119 @@ router.delete('/feedback/:id', writeLimiter, async (req, res, next) => {
     if (scopedIds && row.classId && !scopedIds.includes(row.classId)) throw forbidden('无权删除该反馈')
     await db.delete(feedback).where(eq(feedback.id, id))
     await writeAudit({ actorType: 'user', actorId: req.user!.id, classId: row.classId, action: 'feedback.delete', target: id, ip: clientIp(req) })
+    ok(res, { id })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** ---------- 功能投票墙（仅超级管理员维护） ---------- */
+
+function adminFeatureIdea(row: typeof featureIdeas.$inferSelect, votes: number) {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description ?? null,
+    type: row.type,
+    status: row.status,
+    targetVersion: row.targetVersion ?? null,
+    visible: row.visible,
+    votes,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+router.get('/feature-ideas', requireOwner, readLimiter, async (_req, res, next) => {
+  try {
+    const rows = await db
+      .select()
+      .from(featureIdeas)
+    const countRows = await db
+      .select({ ideaId: featureVotes.ideaId, n: count() })
+      .from(featureVotes)
+      .groupBy(featureVotes.ideaId)
+    const voteCounts = new Map<string, number>()
+    for (const c of countRows) voteCounts.set(c.ideaId, Number(c.n ?? 0))
+    const items = rows.map((r) => adminFeatureIdea(r, voteCounts.get(r.id) ?? 0))
+    // 与网页端投票墙同一套排序：票数降序 → 后台排序值 → 新建时间
+    items.sort(
+      (a, b) =>
+        b.votes - a.votes ||
+        (rows.find((r) => r.id === a.id)!.sortIndex - rows.find((r) => r.id === b.id)!.sortIndex) ||
+        b.createdAt.localeCompare(a.createdAt),
+    )
+    ok(res, { items })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.post('/feature-ideas', requireOwner, writeLimiter, validateBody(featureIdeaCreateSchema), async (req, res, next) => {
+  try {
+    const input = req.validated as {
+      title: string
+      description?: string | null
+      type: 'feature' | 'improvement'
+      status: 'developing' | 'planned' | 'planning'
+      targetVersion?: string | null
+      visible: boolean
+    }
+    const id = newId()
+    await db.insert(featureIdeas).values({
+      id,
+      title: input.title,
+      description: input.description?.trim() || null,
+      type: input.type,
+      status: input.status,
+      targetVersion: input.targetVersion?.trim() || null,
+      visible: input.visible,
+      createdBy: req.user!.id,
+    })
+    const rows = await db.select().from(featureIdeas).where(eq(featureIdeas.id, id)).limit(1)
+    ok(res, adminFeatureIdea(rows[0]!, 0))
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.patch('/feature-ideas/:id', requireOwner, writeLimiter, validateBody(featureIdeaUpdateSchema), async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const input = req.validated as Partial<{
+      title: string
+      description: string | null
+      type: 'feature' | 'improvement'
+      status: 'developing' | 'planned' | 'planning'
+      targetVersion: string | null
+      visible: boolean
+    }>
+    const rows = await db.select().from(featureIdeas).where(eq(featureIdeas.id, id)).limit(1)
+    if (!rows[0]) throw notFound('功能条目不存在')
+    const patch: Record<string, unknown> = {}
+    if (input.title !== undefined) patch.title = input.title
+    if (input.description !== undefined) patch.description = input.description?.trim() || null
+    if (input.type !== undefined) patch.type = input.type
+    if (input.status !== undefined) patch.status = input.status
+    if (input.targetVersion !== undefined) patch.targetVersion = input.targetVersion?.trim() || null
+    if (input.visible !== undefined) patch.visible = input.visible
+    if (Object.keys(patch).length > 0) {
+      await db.update(featureIdeas).set(patch).where(eq(featureIdeas.id, id))
+    }
+    const after = await db.select().from(featureIdeas).where(eq(featureIdeas.id, id)).limit(1)
+    const [votesRow] = await db.select({ value: count() }).from(featureVotes).where(eq(featureVotes.ideaId, id))
+    ok(res, adminFeatureIdea(after[0]!, Number(votesRow?.value ?? 0)))
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/feature-ideas/:id', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    await db.delete(featureVotes).where(eq(featureVotes.ideaId, id))
+    await db.delete(featureIdeas).where(eq(featureIdeas.id, id))
+    await writeAudit({ actorType: 'user', actorId: req.user!.id, action: 'feature_idea.delete', target: id, ip: clientIp(req) })
     ok(res, { id })
   } catch (error) {
     next(error)

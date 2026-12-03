@@ -36,7 +36,7 @@ function installLogoutHandler(): void {
  * 未登录直接跳登录页，不做前端路由拦截。
  */
 const ADMIN_ONLY_ROLES = ['owner', 'admin']
-const OWNER_ONLY_PAGES = ['users', 'audit']
+const OWNER_ONLY_PAGES = ['users', 'audit', 'votes']
 const TEACHER_PAGES = ['classes']
 
 export async function mountAdminPage(page: Component, active: string, title: string): Promise<void> {

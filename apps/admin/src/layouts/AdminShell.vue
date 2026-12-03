@@ -124,6 +124,7 @@ const NAV = [
   { key: 'devices', title: '设备', icon: 'mdi-monitor-dashboard', href: '/devices' },
   { key: 'schedule', title: '作息安排', icon: 'mdi-calendar-clock', href: '/schedule' },
   { key: 'feedback', title: '帮助与反馈', icon: 'mdi-lifebuoy', href: '/feedback' },
+  { key: 'votes', title: '功能投票', icon: 'mdi-vote', href: '/votes' },
   { key: 'audit', title: '审计日志', icon: 'mdi-clipboard-list-outline', href: '/audit' },
 ]
 

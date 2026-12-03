@@ -231,6 +231,20 @@ export const feedbackUpdateSchema = z.object({
   status: feedbackStatusSchema,
 })
 
+export const featureIdeaTypeSchema = z.enum(['feature', 'improvement'])
+export const featureIdeaStatusSchema = z.enum(['developing', 'planned', 'planning'])
+
+export const featureIdeaCreateSchema = z.object({
+  title: z.string().trim().min(1, '请填写功能名称').max(120, '名称最多 120 字'),
+  description: z.string().trim().max(1000, '说明最多 1000 字').optional().nullable(),
+  type: featureIdeaTypeSchema.default('feature'),
+  status: featureIdeaStatusSchema.default('planning'),
+  targetVersion: z.string().trim().max(32).optional().nullable(),
+  visible: z.boolean().default(true),
+})
+
+export const featureIdeaUpdateSchema = featureIdeaCreateSchema.partial()
+
 export const uploadTokenSchema = z.object({
   fileName: z.string().min(1).max(128),
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp']),

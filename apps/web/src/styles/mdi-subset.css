@@ -744,6 +744,9 @@
 .mdi-theme-light-dark::before {
   content: "\F050E";
 }
+.mdi-thumb-up::before {
+  content: "\F0513";
+}
 .mdi-timer-outline::before {
   content: "\F051B";
 }
@@ -794,6 +797,12 @@
 }
 .mdi-volume-variant-off::before {
   content: "\F0E08";
+}
+.mdi-vote::before {
+  content: "\F0A1F";
+}
+.mdi-vote-outline::before {
+  content: "\F0A20";
 }
 .mdi-weather-night::before {
   content: "\F0594";

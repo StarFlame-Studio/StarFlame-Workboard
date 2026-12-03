@@ -461,3 +461,48 @@ export const feedback = mysqlTable(
     index('idx_feedback_class').on(t.classId, t.createdAt),
   ],
 )
+
+/**
+ * 功能投票墙：超级管理员维护「即将上线」的功能条目，各班级对每项最多投一票。
+ * 票数不落冗余列，列表按 feature_votes 聚合实时排序（条目量级很小，避免计数漂移）。
+ */
+export const featureIdeas = mysqlTable(
+  'feature_ideas',
+  {
+    id: id(),
+    title: varchar('title', { length: 120 }).notNull(),
+    description: text('description'),
+    type: mysqlEnum('type', ['feature', 'improvement']).notNull().default('feature'),
+    status: mysqlEnum('status', ['developing', 'planned', 'planning']).notNull().default('planning'),
+    /** 预计上线的版本号（例如 1.4.0），可以不填 */
+    targetVersion: varchar('target_version', { length: 32 }),
+    /** 下架后网页端不展示，但票数保留，重新上架后立刻恢复 */
+    visible: boolean('visible').notNull().default(true),
+    sortIndex: int('sort_index').notNull().default(0),
+    createdBy: char('created_by', { length: 26 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('idx_feature_ideas_visible').on(t.visible, t.sortIndex)],
+)
+
+/**
+ * 班级投票：唯一键 (idea_id, class_id) 保证「每个班级每项只能投一票」，
+ * 重复投票走幂等返回而不是报错。
+ */
+export const featureVotes = mysqlTable(
+  'feature_votes',
+  {
+    id: id(),
+    ideaId: char('idea_id', { length: 26 }).notNull(),
+    classId: char('class_id', { length: 26 }).notNull(),
+    voterDeviceId: char('voter_device_id', { length: 26 }),
+    voterUserId: char('voter_user_id', { length: 26 }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('uk_feature_votes_idea_class').on(t.ideaId, t.classId),
+    index('idx_feature_votes_idea').on(t.ideaId),
+    index('idx_feature_votes_class').on(t.classId),
+  ],
+)
