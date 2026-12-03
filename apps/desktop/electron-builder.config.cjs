@@ -29,7 +29,7 @@ function signWithOssl(config) {
     '-pkcs12', pfx,
     '-pass', pass,
     '-n', '焰火工作室',
-    '-i', 'https://zy.yanhuoyiyou.cn',
+    '-i', 'https://zy.starflameleap.com',
     '-h', config.hash === 'sha1' ? 'sha1' : 'sha256',
     '-in', file,
     '-out', out,

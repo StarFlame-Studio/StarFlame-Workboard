@@ -7,7 +7,7 @@ export interface ApiEnvelope<T> {
   data: T
 }
 
-const PROD_API_BASE = 'https://zyapi.yanhuoyiyou.cn/api'
+const PROD_API_BASE = 'https://zyapi.starflameleap.com/api'
 
 export const apiBase =
   (import.meta.env.VITE_API_BASE as string | undefined) ??

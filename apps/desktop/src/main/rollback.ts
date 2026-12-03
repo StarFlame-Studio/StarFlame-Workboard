@@ -12,7 +12,7 @@ import { setQuitting } from './appState'
  * electron-builder 的 artifactName 是 StarflameWorkboard-<version>-<arch>.exe，
  * 所有历史版本都平铺在 <UPDATE_BASE_URL>/<channel>/ 下，因此回退只需要拼 URL。
  */
-const UPDATE_BASE_URL = 'https://zy.yanhuoyiyou.cn/desktop'
+const UPDATE_BASE_URL = 'https://zy.starflameleap.com/desktop'
 
 /** 通道 → 安装包架构后缀（与 electron-builder.config.cjs 里的 ch.arch 对应） */
 const CHANNEL_ARCH: Record<string, string> = {

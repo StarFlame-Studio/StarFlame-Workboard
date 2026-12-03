@@ -37,7 +37,7 @@ function setConnected(value: boolean): void {
 }
 
 function resolveSocketUrl(): string {
-  // apiBase 生产为 https://zyapi.yanhuoyiyou.cn/api，开发为 /api
+  // apiBase 生产为 https://zyapi.starflameleap.com/api，开发为 /api
   if (apiBase.startsWith('http')) {
     return apiBase.replace(/\/api\/?$/, '')
   }
