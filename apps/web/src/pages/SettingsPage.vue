@@ -287,6 +287,7 @@ import { isMobileUi } from '@/lib/deviceMode'
 import { isDesktop } from '@/lib/platform'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
+import { ds } from '@/lib/dataSource'
 import { SETTING_DEFS, getDefault } from '@/lib/settingDefs'
 import { searchSettings, type SearchableSetting } from '@/lib/settingsSearch'
 import { applyTheme, currentTheme, type ThemeMode } from '@/lib/theme'
@@ -507,7 +508,13 @@ type SyncState = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 const syncState = ref<SyncState>('idle')
 let syncTimer: number | undefined
 
+/** 本地缓存 / 本地数据模式：设置先落本机，联网后再统一推上去 */
+const localView = computed(() => ds.mode === 'local' || ds.offline)
+const pendingCount = computed(() => ds.pending)
+
 const syncText = computed(() => {
+  // 本地缓存 / 本地数据模式：设置以本机为准
+  if (localView.value) return pendingCount.value > 0 ? `待同步 ${pendingCount.value} 项` : '本机设置'
   // 非一体机：设置只保存在本机，不参与云端同步
   if (!settingsCloudSyncEnabled.value) return '本机设置'
   switch (syncState.value) {
@@ -520,6 +527,7 @@ const syncText = computed(() => {
 })
 
 const syncColor = computed(() => {
+  if (localView.value) return pendingCount.value > 0 ? 'warning' : 'default'
   if (!settingsCloudSyncEnabled.value) return 'default'
   switch (syncState.value) {
     case 'pending': return 'warning'
@@ -531,6 +539,7 @@ const syncColor = computed(() => {
 })
 
 const syncIcon = computed(() => {
+  if (localView.value) return pendingCount.value > 0 ? 'mdi-cloud-clock-outline' : 'mdi-harddisk'
   if (!settingsCloudSyncEnabled.value) return 'mdi-cloud-off-outline'
   switch (syncState.value) {
     case 'pending': return 'mdi-cloud-clock-outline'

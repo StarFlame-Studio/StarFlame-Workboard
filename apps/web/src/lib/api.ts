@@ -176,8 +176,19 @@ onDataModePreferenceChange((mode) => {
   if (mode === 'local') cloudRequests.abort()
 })
 
+/**
+ * 手动本地模式下回放待同步队列时的临时旁路：
+ * 队列里的改动本来就是「联上网就该推上去」的，不能被本地模式门禁挡住。
+ */
+let manualLocalBypass = false
+
+export function setManualLocalBypass(value: boolean): void {
+  manualLocalBypass = value
+}
+
 function checkCloudAllowed(): void {
-  if (cloudRequests.signal.aborted || isManualLocalPreferred()) throw new ManualLocalApiError()
+  if (cloudRequests.signal.aborted) throw new ManualLocalApiError()
+  if (isManualLocalPreferred() && !manualLocalBypass) throw new ManualLocalApiError()
 }
 
 http.interceptors.request.use((config) => {
@@ -287,7 +298,9 @@ export async function getData<T>(
   config?: { timeout?: number },
 ): Promise<T> {
   const manual = isManualLocalPreferred()
-  const hook = manual ? manualLocalReadHook : localReadHook
+  // 本地读钩子只有一个实现：手动本地模式与自动离线模式都指向同一份快照读取逻辑，
+  // 避免此前「manual 钩子从未注册 → 手动本地模式下读请求全部抛出」的问题。
+  const hook = manual ? (manualLocalReadHook ?? localReadHook) : localReadHook
   const local = hook?.(url, params)
   if (local !== undefined) return local as T
   checkCloudAllowed()
@@ -303,7 +316,8 @@ export async function getData<T>(
 
 async function writeData<T>(method: WriteMethod, url: string, body?: unknown): Promise<T> {
   const manual = isManualLocalPreferred()
-  const hook = manual ? manualLocalWriteHook : localWriteHook
+  // 同上：手动本地模式与自动离线模式共用同一套本地写入实现
+  const hook = manual ? (manualLocalWriteHook ?? localWriteHook) : localWriteHook
   if (hook && isBoardWrite(url)) return (await hook(method, url, body)) as T
   return sendCloudWrite<T>(method, url, body)
 }

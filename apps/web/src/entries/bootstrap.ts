@@ -148,10 +148,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
   installBootErrorGuard()
 
   // 主接口域名连不上时自动降级到备用域名，恢复后自动切回（见 lib/api.ts）
-  try {
-    startApiBaseWatchdog()
-  } catch (err) {
-    console.error('[boot] 接口域名探测启动失败：', err)
+  // 手动本地模式整页不连服务器，探测本身没有意义，还会在控制台刷失败请求
+  if (!localReady) {
+    try {
+      startApiBaseWatchdog()
+    } catch (err) {
+      console.error('[boot] 接口域名探测启动失败：', err)
+    }
   }
 
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色

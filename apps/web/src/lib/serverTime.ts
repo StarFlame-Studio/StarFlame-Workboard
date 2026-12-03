@@ -1,4 +1,5 @@
 import { apiBase } from './api'
+import { isManualLocalPreferred } from './dataModePreference'
 
 /** 默认重新校准间隔（分钟），服务端可通过设置覆盖 */
 const DEFAULT_INTERVAL_MIN = 5
@@ -70,6 +71,8 @@ function handleVisible(): void {
 /** 启动同步：立即一次 + 定时 + 页面重新可见时 */
 export function startTimeSync(): void {
   if (started) return
+  // 手动本地模式不与服务器通信：时间直接用本机时钟（offsetMs 保持 0）
+  if (isManualLocalPreferred()) return
   started = true
   void syncOnce()
   scheduleTimer()

@@ -17,6 +17,9 @@ import {
   putData,
   setLocalReadHook,
   setLocalWriteHook,
+  setManualLocalBypass,
+  setManualLocalReadHook,
+  setManualLocalWriteHook,
   setReadNoteHook,
 } from '@/lib/api'
 import type { PendingKind, PendingWrite, WriteMethod } from '@/lib/localCache'
@@ -172,6 +175,10 @@ function applyHooks(): void {
   const local = isLocalMode()
   setLocalWriteHook(local ? handleLocalWrite : null)
   setLocalReadHook(local ? handleLocalRead : null)
+  // 手动本地模式的读写钩子是另一套变量，必须同步注册，
+  // 否则手动本地模式下所有 /board/* 读写都会落到网络并抛出「不可访问星焰服务器」。
+  setManualLocalWriteHook(local ? handleLocalWrite : null)
+  setManualLocalReadHook(local ? handleLocalRead : null)
 }
 
 function activeClassId(): string | null {
@@ -756,8 +763,11 @@ function handleSettingsWrite(classId: string, method: WriteMethod, url: string, 
     if (!sameValue(baselineSetting(snapshot, key), value)) changed.push([key, value])
   }
   if (changed.length > 0) {
-    for (const [key, value] of changed) {
-      upsertSettingsPending(classId, key, { settings: { [key]: value } }, '修改设置 · ' + (getDef(key)?.title ?? key))
+    // 本地独立虚拟班级在云端不存在，排队也推不上去，只落到本机快照
+    if (classId !== LOCAL_CLASS_ID) {
+      for (const [key, value] of changed) {
+        upsertSettingsPending(classId, key, { settings: { [key]: value } }, '修改设置 · ' + (getDef(key)?.title ?? key))
+      }
     }
     mutateSnapshot(classId, (target) =>
       applySnapshotMutation(target, method, url, { settings: Object.fromEntries(changed) }),
@@ -800,6 +810,32 @@ function handleLocalRead(url: string, params?: Record<string, unknown>): unknown
     return snapshot ? deriveSnapshotForDate(snapshot, target) : emptyBootstrap(target)
   }
 
+  // 设备信息也读本地：设置页、模板页、数据源卡片都靠它拿 settings，
+  // 本地模式下没有令牌，走网络必然 401，整页设置就会空白。
+  if (path === '/device/me') {
+    const snapshot = getCacheClassSnapshot(classId)
+    const cls = snapshot?.class
+    return {
+      device: {
+        id: 'local-device',
+        name: '本机',
+        isReadOnly: false,
+        role: 'terminal',
+        roleLabel: ds.mode === 'local' ? '本地模式' : '本机缓存',
+        isGuest: ds.mode === 'local',
+        permission: 'write',
+        lastSeenAt: new Date().toISOString(),
+      },
+      class: {
+        id: cls?.id ?? classId,
+        name: cls?.name ?? LOCAL_CLASS_NAME,
+        grade: cls?.grade ?? null,
+        school: cls?.school ?? null,
+      },
+      settings: snapshot?.settings ?? {},
+    }
+  }
+
   if (url === '/board/attendance') {
     const snapshot = getCacheClassSnapshot(classId)
     const date = String(params?.date ?? snapshot?.date ?? todayString())
@@ -826,12 +862,16 @@ function handleLocalRead(url: string, params?: Record<string, unknown>): unknown
   }
   if (cached) return cached
 
-  // 手动本地模式：其余 /board/* 读接口一律用快照兜底，绝不回落到网络
-  if (ds.mode === 'local' && path.startsWith('/board/')) {
+  // 本地缓存 / 本地数据模式：其余 /board/* 读接口一律用快照兜底，绝不回落到网络。
+  // 回落到网络会让设置页等页面在断网时长时间挂起（等待请求超时），表现为「加载缓慢」。
+  if (isLocalMode() && path.startsWith('/board/')) {
     const snapshot = getCacheClassSnapshot(classId)
     if (path === '/board/settings') return { settings: snapshot?.settings ?? {} }
     if (path === '/board/homework') return { items: snapshot?.homework ?? [] }
     if (path === '/board/notices') return { items: snapshot?.notices ?? [], devices: [], deviceCount: 0 }
+    if (path.startsWith('/board/subjects')) {
+      return { items: snapshot?.subjects ?? DEFAULT_SUBJECTS.map((item, i) => ({ ...item, sortIndex: i, enabled: true })) }
+    }
     return { items: [] }
   }
   return undefined
@@ -841,6 +881,9 @@ function handleLocalRead(url: string, params?: Record<string, unknown>): unknown
 
 async function replay(item: PendingWrite, options?: { force?: boolean }): Promise<unknown> {
   setLocalWriteHook(null)
+  setManualLocalWriteHook(null)
+  // 手动本地模式下也要能把积压的改动推上去，临时解除「不可访问服务器」门禁
+  setManualLocalBypass(true)
   try {
     let body: unknown = item.body
     if (options?.force && body && typeof body === 'object') {
@@ -851,7 +894,9 @@ async function replay(item: PendingWrite, options?: { force?: boolean }): Promis
     if (item.method === 'patch') return await patchData(item.url, body)
     return await deleteData(item.url)
   } finally {
+    setManualLocalBypass(false)
     setLocalWriteHook(isLocalMode() ? handleLocalWrite : null)
+    setManualLocalWriteHook(isLocalMode() ? handleLocalWrite : null)
   }
 }
 

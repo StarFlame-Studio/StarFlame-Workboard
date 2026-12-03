@@ -337,8 +337,18 @@ async function tick(): Promise<void> {
     await flushAndRecover()
     return
   }
-  // 用户手动选择的本地模式不会自动切回在线
-  if (ds.mode === 'local') return
+  // 用户手动选择的本地模式不会自动切回在线，
+  // 但（联网后）仍要把本地缓存模式下积压的改动统一推上去。
+  if (ds.mode === 'local') {
+    if (!navigator.onLine) return
+    const classId = getActiveClassId()
+    if (!classId || countPending(classId) === 0) return
+    offlineUi.status = 'syncing'
+    const result = await flushPending()
+    offlineUi.syncedCount = result.synced
+    offlineUi.status = 'online'
+    return
+  }
   if (!navigator.onLine) {
     await enterOffline('网络已断开')
     return
