@@ -528,6 +528,9 @@
 .mdi-lifebuoy::before {
   content: "\F087E";
 }
+.mdi-lightbulb-on-outline::before {
+  content: "\F06E9";
+}
 .mdi-link::before {
   content: "\F0337";
 }

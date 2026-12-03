@@ -480,12 +480,23 @@ export const featureIdeas = mysqlTable(
     targetVersion: varchar('target_version', { length: 32 }),
     /** 下架后网页端不展示，但票数保留，重新上架后立刻恢复 */
     visible: boolean('visible').notNull().default(true),
+    /** 来源：admin = 后台添加；app = 班级（用户或一体机）提交的建议 */
+    source: mysqlEnum('source', ['admin', 'app']).notNull().default('admin'),
+    /** 建议提交者展示名（设备名或用户名）；后台添加的为 null */
+    submitterName: varchar('submitter_name', { length: 64 }),
+    submitterDeviceId: char('submitter_device_id', { length: 26 }),
+    submitterUserId: char('submitter_user_id', { length: 26 }),
+    submitterClassId: char('submitter_class_id', { length: 26 }),
     sortIndex: int('sort_index').notNull().default(0),
     createdBy: char('created_by', { length: 26 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('idx_feature_ideas_visible').on(t.visible, t.sortIndex)],
+  (t) => [
+    index('idx_feature_ideas_visible').on(t.visible, t.sortIndex),
+    index('idx_feature_ideas_source').on(t.source, t.visible, t.createdAt),
+    index('idx_feature_ideas_submitter_class').on(t.submitterClassId, t.visible),
+  ],
 )
 
 /**

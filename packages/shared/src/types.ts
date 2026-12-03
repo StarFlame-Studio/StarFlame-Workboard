@@ -177,6 +177,9 @@ export type FeatureIdeaType = 'feature' | 'improvement'
 /** 投票墙条目的进度：开发中 / 已规划 / 规划中 */
 export type FeatureIdeaStatus = 'developing' | 'planned' | 'planning'
 
+/** 条目来源：后台添加 or 班级提交的建议 */
+export type FeatureIdeaSource = 'admin' | 'app'
+
 export interface FeatureIdeaItem {
   id: string
   title: string
@@ -187,6 +190,12 @@ export interface FeatureIdeaItem {
   targetVersion: string | null
   /** 是否在网页端投票墙展示 */
   visible: boolean
+  /** admin = 后台添加；app = 班级提交的建议 */
+  source: FeatureIdeaSource
+  /** 建议提交者（班级名或设备名），后台添加的为 null */
+  submitterName: string | null
+  /** 班级提交且尚未上架：只有提交者自己看得到 */
+  pendingReview: boolean
   votes: number
   /** 当前班级是否已投票 */
   voted: boolean

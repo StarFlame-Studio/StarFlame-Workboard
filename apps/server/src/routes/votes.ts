@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { and, count, eq } from 'drizzle-orm'
-import type { FeatureIdeaItem } from '@starflame/shared'
+import { featureIdeaSuggestSchema, type FeatureIdeaItem } from '@starflame/shared'
 import { db } from '../db/index.js'
 import { classMembers, classes, featureIdeas, featureVotes } from '../db/schema.js'
 import { badRequest, forbidden, notFound, ok } from '../lib/http.js'
@@ -8,6 +8,7 @@ import { newId } from '../lib/ids.js'
 import { writeAudit } from '../lib/audit.js'
 import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireUserOrDevice } from '../middleware/auth.js'
+import { validateBody } from '../middleware/validate.js'
 
 /**
  * 功能投票墙（网页端 / 一体机侧）
@@ -59,6 +60,8 @@ router.get('/feature-ideas', readLimiter, async (req, res, next) => {
         status: featureIdeas.status,
         targetVersion: featureIdeas.targetVersion,
         visible: featureIdeas.visible,
+        source: featureIdeas.source,
+        submitterName: featureIdeas.submitterName,
         sortIndex: featureIdeas.sortIndex,
         createdAt: featureIdeas.createdAt,
         updatedAt: featureIdeas.updatedAt,
@@ -94,6 +97,9 @@ router.get('/feature-ideas', readLimiter, async (req, res, next) => {
       status: row.status,
       targetVersion: row.targetVersion ?? null,
       visible: row.visible,
+      source: row.source,
+      submitterName: row.submitterName ?? null,
+      pendingReview: false,
       votes: voteCounts.get(row.id) ?? 0,
       voted: votedIds.has(row.id),
       createdAt: row.createdAt.toISOString(),
@@ -105,6 +111,147 @@ router.get('/feature-ideas', readLimiter, async (req, res, next) => {
         (rows.find((r) => r.id === a.id)?.sortIndex ?? 0) - (rows.find((r) => r.id === b.id)?.sortIndex ?? 0) ||
         a.createdAt.localeCompare(b.createdAt),
     )
+    ok(res, { items })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 投票：同班重复投同一项走幂等返回，不报错也不加票 */
+/**
+ * 班级提交功能建议：先落在 feature_ideas 里，但 visible = false（不上墙、不可投票），
+ * 等超级管理员在后台审核上架后才进入投票墙。这样建议和正式条目共用一套表，
+ * 上架只是把 visible 打开，票数与排序都不用迁移。
+ */
+router.post(
+  '/feature-ideas',
+  writeLimiter,
+  validateBody(featureIdeaSuggestSchema),
+  async (req, res, next) => {
+    try {
+      const input = req.validated as { title: string; description?: string | null; type: 'feature' | 'improvement' }
+      const classId = await resolveClassId(req, true)
+      const deviceId = req.device?.id ?? null
+      const userId = req.user?.id ?? null
+      const title = input.title.trim()
+
+      // 防刷：同一台设备/同一个账号一天最多留 3 条待审核建议
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+      const pendingCountRows = await db
+        .select({ id: featureIdeas.id, title: featureIdeas.title, createdAt: featureIdeas.createdAt })
+        .from(featureIdeas)
+        .where(
+          and(
+            eq(featureIdeas.source, 'app'),
+            eq(featureIdeas.visible, false),
+            deviceId
+              ? eq(featureIdeas.submitterDeviceId, deviceId)
+              : eq(featureIdeas.submitterUserId, userId!),
+          ),
+        )
+      const recent = pendingCountRows.filter((row) => row.createdAt >= since)
+      if (recent.length >= 3) throw badRequest('今天提交的建议有点多，等后台处理完再提吧')
+      if (recent.some((row) => row.title === title)) throw badRequest('已经提交过相同的建议，后台正在审核')
+
+      const duplicate = await db
+        .select({ id: featureIdeas.id })
+        .from(featureIdeas)
+        .where(
+          and(
+            eq(featureIdeas.source, 'app'),
+            eq(featureIdeas.submitterClassId, classId!),
+            eq(featureIdeas.title, title),
+          ),
+        )
+        .limit(1)
+      if (duplicate.length > 0) throw badRequest('本班已经提过相同的建议了')
+
+      const submitterName = (req.device?.name ?? req.user?.name ?? req.user?.username ?? '').slice(0, 64) || null
+      const id = newId()
+      await db.insert(featureIdeas).values({
+        id,
+        title,
+        description: input.description?.trim() || null,
+        type: input.type,
+        status: 'planning',
+        visible: false,
+        source: 'app',
+        submitterName,
+        submitterDeviceId: deviceId,
+        submitterUserId: userId,
+        submitterClassId: classId,
+      })
+      await writeAudit({
+        actorType: req.device ? 'device' : 'user',
+        actorId: deviceId ?? userId,
+        classId,
+        action: 'feature_idea.suggest',
+        target: id,
+        ip: clientIp(req),
+      })
+      const rows = await db.select().from(featureIdeas).where(eq(featureIdeas.id, id)).limit(1)
+      const row = rows[0]!
+      ok(res, {
+        item: {
+          id: row.id,
+          title: row.title,
+          description: row.description ?? null,
+          type: row.type,
+          status: row.status,
+          targetVersion: row.targetVersion ?? null,
+          visible: row.visible,
+          source: row.source,
+          submitterName: row.submitterName ?? null,
+          pendingReview: true,
+          votes: 0,
+          voted: false,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        } satisfies FeatureIdeaItem,
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+/** 我（本设备/本账号）提交过的建议，含未上架、审核中的条目 */
+router.get('/feature-ideas/mine', readLimiter, async (req, res, next) => {
+  try {
+    const classId = await resolveClassId(req, true)
+    const deviceId = req.device?.id ?? null
+    const userId = req.user?.id ?? null
+    const rows = await db
+      .select()
+      .from(featureIdeas)
+      .where(and(eq(featureIdeas.source, 'app'), eq(featureIdeas.submitterClassId, classId!)))
+    const mine = rows.filter((row) =>
+      deviceId ? row.submitterDeviceId === deviceId : row.submitterUserId === userId,
+    )
+    const countRows = await db
+      .select({ ideaId: featureVotes.ideaId, n: count() })
+      .from(featureVotes)
+      .groupBy(featureVotes.ideaId)
+    const voteCounts = new Map<string, number>()
+    for (const row of countRows) voteCounts.set(row.ideaId, Number(row.n ?? 0))
+    const items: FeatureIdeaItem[] = mine
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        description: row.description ?? null,
+        type: row.type,
+        status: row.status,
+        targetVersion: row.targetVersion ?? null,
+        visible: row.visible,
+        source: row.source,
+        submitterName: row.submitterName ?? null,
+        pendingReview: !row.visible,
+        votes: voteCounts.get(row.id) ?? 0,
+        voted: false,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      }))
     ok(res, { items })
   } catch (error) {
     next(error)

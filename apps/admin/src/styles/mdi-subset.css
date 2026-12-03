@@ -18,6 +18,9 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+.mdi-account-edit-outline::before {
+  content: "\F0FFB";
+}
 .mdi-account-group-outline::before {
   content: "\F0B58";
 }
@@ -126,6 +129,9 @@
 .mdi-check-circle::before {
   content: "\F05E0";
 }
+.mdi-check-circle-outline::before {
+  content: "\F05E1";
+}
 .mdi-checkbox-blank-outline::before {
   content: "\F0131";
 }
@@ -203,6 +209,9 @@
 }
 .mdi-email-outline::before {
   content: "\F01F0";
+}
+.mdi-eye-off-outline::before {
+  content: "\F06D1";
 }
 .mdi-eyedropper::before {
   content: "\F020A";

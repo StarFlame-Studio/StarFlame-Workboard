@@ -3,22 +3,47 @@
     <v-card class="pa-4" variant="flat">
       <div class="list-toolbar">
         <div class="text-subtitle-1 font-weight-bold">功能投票墙</div>
+        <v-chip v-if="pending > 0" class="ml-3" color="warning" size="small" variant="flat">
+          {{ pending }} 条待审核
+        </v-chip>
         <v-spacer />
+        <v-select
+          v-model="filter"
+          :items="filterOptions"
+          class="mr-3"
+          density="compact"
+          hide-details
+          style="max-width: 150px"
+          variant="outlined"
+        />
         <v-btn class="mr-2" icon="mdi-refresh" variant="text" @click="load" />
         <v-btn color="primary" prepend-icon="mdi-plus" variant="flat" @click="openCreate">新建条目</v-btn>
       </div>
 
       <p class="hint">
-        这里配置的功能会出现在网页端「设置 → 功能投票」里，各班级投票，按票数排序。「下架」只是隐藏，票数会保留。
+        这里配置的功能会出现在网页端「设置 → 功能投票」里，各班级投票，按票数排序。「下架」只是隐藏，票数会保留；
+        各班在网页端提交的建议会先进入「待审核」，点 ✓ 上架后才出现在投票墙。
       </p>
 
-      <v-data-table :headers="headers" :items="items" :loading="loading" item-value="id" @click:row="openEdit">
+      <v-data-table :headers="headers" :items="filteredItems" :loading="loading" item-value="id" @click:row="openEdit">
         <template #loading>
           <SfTableSkeleton :cols="headers.length" :rows="6" />
         </template>
         <template #item.title="{ item }">
           <span class="font-weight-medium">{{ item.title }}</span>
           <div v-if="item.description" class="cell-sub clamp">{{ item.description }}</div>
+        </template>
+        <template #item.source="{ item }">
+          <v-chip
+            v-if="item.source === 'app'"
+            color="info"
+            prepend-icon="mdi-account-edit-outline"
+            size="small"
+            variant="tonal"
+          >
+            {{ item.submitterName || '班级建议' }}
+          </v-chip>
+          <span v-else class="text-medium-emphasis">后台</span>
         </template>
         <template #item.type="{ item }">
           <v-chip :color="item.type === 'improvement' ? 'info' : 'success'" size="small" variant="flat">
@@ -37,12 +62,30 @@
           <span class="font-weight-bold">{{ item.votes }}</span>
         </template>
         <template #item.visible="{ item }">
-          <v-chip :color="item.visible ? 'success' : 'default'" size="small" variant="tonal">
+          <v-chip v-if="item.pendingReview" color="warning" size="small" variant="flat">待审核</v-chip>
+          <v-chip v-else :color="item.visible ? 'success' : 'default'" size="small" variant="tonal">
             {{ item.visible ? '已上架' : '已下架' }}
           </v-chip>
         </template>
         <template #item.actions="{ item }">
           <div class="row-actions">
+            <v-btn
+              v-if="!item.visible"
+              color="success"
+              icon="mdi-check-circle-outline"
+              size="small"
+              title="审核上架"
+              variant="text"
+              @click.stop="setVisible(item, true)"
+            />
+            <v-btn
+              v-else
+              icon="mdi-eye-off-outline"
+              size="small"
+              title="下架"
+              variant="text"
+              @click.stop="setVisible(item, false)"
+            />
             <v-btn icon="mdi-pencil" size="small" title="编辑" variant="text" @click.stop="openEdit({}, { item })" />
             <v-btn icon="mdi-delete-outline" size="small" title="删除" variant="text" @click.stop="confirmDelete(item)" />
           </div>
@@ -115,7 +158,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   FEATURE_IDEA_STATUS_LABELS,
   FEATURE_IDEA_TYPE_LABELS,
@@ -133,6 +176,9 @@ interface IdeaRow {
   status: FeatureIdeaStatus
   targetVersion: string | null
   visible: boolean
+  source: 'admin' | 'app'
+  submitterName: string | null
+  pendingReview: boolean
   votes: number
   createdAt: string
   updatedAt: string
@@ -140,6 +186,7 @@ interface IdeaRow {
 
 const headers = [
   { title: '功能', key: 'title' },
+  { title: '来源', key: 'source', width: 132 },
   { title: '类型', key: 'type', width: 96 },
   { title: '状态', key: 'status', width: 96 },
   { title: '预计版本', key: 'targetVersion', width: 104 },
@@ -157,7 +204,16 @@ const statusOptions = (Object.keys(FEATURE_IDEA_STATUS_LABELS) as FeatureIdeaSta
   title: FEATURE_IDEA_STATUS_LABELS[value],
 }))
 
+type Filter = 'all' | 'pending' | 'visible'
+const filterOptions = [
+  { value: 'all', title: '全部' },
+  { value: 'pending', title: '待审核' },
+  { value: 'visible', title: '已上架' },
+]
+
 const items = ref<IdeaRow[]>([])
+const pending = ref(0)
+const filter = ref<Filter>('all')
 const loading = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -189,11 +245,29 @@ function toast(text: string, color = 'success'): void {
   snack.show = true
 }
 
+const filteredItems = computed(() => {
+  if (filter.value === 'pending') return items.value.filter((item) => item.pendingReview)
+  if (filter.value === 'visible') return items.value.filter((item) => item.visible)
+  return items.value
+})
+
+/** 审核上架 / 下架：只改 visible，不动票数与排序 */
+async function setVisible(row: IdeaRow, visible: boolean): Promise<void> {
+  try {
+    await patchData(`/admin/feature-ideas/${row.id}`, { visible })
+    toast(visible ? '已上架到投票墙' : '已下架，票数保留')
+    void load()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '操作失败', 'error')
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const data = await getData<{ items: IdeaRow[] }>('/admin/feature-ideas')
+    const data = await getData<{ items: IdeaRow[]; pending?: number }>('/admin/feature-ideas')
     items.value = data.items
+    pending.value = data.pending ?? data.items.filter((item) => item.pendingReview).length
   } catch (e) {
     toast(e instanceof Error ? e.message : '加载失败', 'error')
   } finally {

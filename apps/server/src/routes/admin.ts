@@ -2037,6 +2037,9 @@ function adminFeatureIdea(row: typeof featureIdeas.$inferSelect, votes: number) 
     status: row.status,
     targetVersion: row.targetVersion ?? null,
     visible: row.visible,
+    source: row.source,
+    submitterName: row.submitterName ?? null,
+    pendingReview: row.source === 'app' && !row.visible,
     votes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -2062,7 +2065,7 @@ router.get('/feature-ideas', requireOwner, readLimiter, async (_req, res, next) 
         (rows.find((r) => r.id === a.id)!.sortIndex - rows.find((r) => r.id === b.id)!.sortIndex) ||
         b.createdAt.localeCompare(a.createdAt),
     )
-    ok(res, { items })
+    ok(res, { items, pending: items.filter((item) => item.pendingReview).length })
   } catch (error) {
     next(error)
   }

@@ -247,6 +247,18 @@ export const featureIdeaCreateSchema = z.object({
 
 export const featureIdeaUpdateSchema = featureIdeaCreateSchema.partial()
 
+/**
+ * 班级提交的功能建议：比后台新建更严格（标题 2~60 字），
+ * 避免一句话占满投票墙；状态与是否上架一律由后台决定，所以这里不接受这些字段。
+ */
+export const featureIdeaSuggestSchema = z.object({
+  title: z.string().trim().min(2, '请填写建议名称（至少 2 个字）').max(60, '名称最多 60 字'),
+  description: z.string().trim().max(500, '说明最多 500 字').optional().nullable(),
+  type: featureIdeaTypeSchema.default('feature'),
+})
+
+export type FeatureIdeaSuggestInput = z.infer<typeof featureIdeaSuggestSchema>
+
 export const uploadTokenSchema = z.object({
   fileName: z.string().min(1).max(128),
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp']),

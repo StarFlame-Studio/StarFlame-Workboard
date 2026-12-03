@@ -13,6 +13,16 @@
         <v-icon start icon="mdi-refresh" size="16" />
         刷新
       </v-btn>
+      <v-btn
+        :disabled="!canVote"
+        color="primary"
+        prepend-icon="mdi-lightbulb-on-outline"
+        size="small"
+        variant="tonal"
+        @click="openSuggest"
+      >
+        提个建议
+      </v-btn>
     </div>
 
     <div v-if="loading" class="fv-loading">
@@ -63,12 +73,67 @@
       </li>
     </ol>
 
-    <p v-if="!canVote" class="fv-note">当前是只读浏览模式，绑定班级后才能投票。</p>
+    <div v-if="myItems.length > 0" class="fv-mine">
+      <div class="fv-mine-head">本班提交的建议</div>
+      <div v-for="item in myItems" :key="item.id" class="fv-mine-row">
+        <span class="fv-mine-title">{{ item.title }}</span>
+        <v-chip v-if="item.pendingReview" color="warning" size="x-small" variant="flat">待审核</v-chip>
+        <v-chip v-else color="success" size="x-small" variant="tonal">已上架 · {{ item.votes }} 票</v-chip>
+      </div>
+      <p class="fv-mine-hint">审核通过后会出现在上面的榜单里，其他班级也能投票。</p>
+    </div>
+
+    <p v-if="!canVote" class="fv-note">当前是只读浏览模式，绑定班级后才能投票与提交建议。</p>
+
+    <v-dialog v-model="suggestDialog" max-width="520">
+      <v-card>
+        <v-card-title>提交功能建议</v-card-title>
+        <v-card-text>
+          <p class="fv-dialog-hint">
+            说说你希望星焰作业板增加什么，或哪里用着不顺手。提交后由管理员审核，通过后会出现在投票墙。
+          </p>
+          <v-select v-model="suggestForm.type" :items="typeOptions" label="类型" variant="outlined" />
+          <v-text-field
+            v-model="suggestForm.title"
+            counter="60"
+            label="建议名称"
+            maxlength="60"
+            placeholder="例如：作业支持拍照上传"
+            variant="outlined"
+          />
+          <v-textarea
+            v-model="suggestForm.description"
+            auto-grow
+            counter="500"
+            label="想解决什么问题（选填）"
+            maxlength="500"
+            rows="3"
+            variant="outlined"
+          />
+          <v-alert v-if="suggestError" class="mt-1" density="compact" type="error" variant="tonal">
+            {{ suggestError }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="suggestDialog = false">取消</v-btn>
+          <v-btn
+            :disabled="suggestForm.title.trim().length < 2"
+            :loading="suggesting"
+            color="primary"
+            variant="flat"
+            @click="submitSuggestion"
+          >
+            提交
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </settings-card>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   FEATURE_IDEA_STATUS_LABELS,
   FEATURE_IDEA_TYPE_LABELS,
@@ -84,6 +149,19 @@ const items = ref<FeatureIdeaItem[]>([])
 const loading = ref(true)
 const error = ref('')
 const pending = ref<string | null>(null)
+const myItems = ref<FeatureIdeaItem[]>([])
+const suggestDialog = ref(false)
+const suggesting = ref(false)
+const suggestError = ref('')
+const suggestForm = reactive<{ type: FeatureIdeaType; title: string; description: string }>({
+  type: 'feature',
+  title: '',
+  description: '',
+})
+const typeOptions = [
+  { value: 'feature', title: FEATURE_IDEA_TYPE_LABELS.feature },
+  { value: 'improvement', title: FEATURE_IDEA_TYPE_LABELS.improvement },
+]
 const classId = ref<string | null>(getActiveClassId())
 
 const canVote = computed(() => Boolean(classId.value))
@@ -100,16 +178,53 @@ async function load(): Promise<void> {
   error.value = ''
   classId.value = getActiveClassId()
   try {
-    const data = await getData<{ items: FeatureIdeaItem[] }>('/votes/feature-ideas', {
-      classId: classId.value ?? undefined,
-    })
+    const [data, mine] = await Promise.all([
+      getData<{ items: FeatureIdeaItem[] }>('/votes/feature-ideas', {
+        classId: classId.value ?? undefined,
+      }),
+      classId.value
+        ? getData<{ items: FeatureIdeaItem[] }>('/votes/feature-ideas/mine', { classId: classId.value }).catch(
+            () => ({ items: [] as FeatureIdeaItem[] }),
+          )
+        : Promise.resolve({ items: [] as FeatureIdeaItem[] }),
+    ])
     items.value = Array.isArray(data?.items) ? data.items : []
+    myItems.value = Array.isArray(mine?.items) ? mine.items : []
   } catch (e) {
     const message = e instanceof Error ? e.message : ''
     error.value = message.includes('网络') ? '网络不通，暂时看不到投票列表。' : message || '加载失败'
     items.value = []
   } finally {
     loading.value = false
+  }
+}
+
+function openSuggest(): void {
+  if (!classId.value) return
+  suggestError.value = ''
+  Object.assign(suggestForm, { type: 'feature', title: '', description: '' })
+  suggestDialog.value = true
+}
+
+async function submitSuggestion(): Promise<void> {
+  if (!classId.value || suggesting.value) return
+  const title = suggestForm.title.trim()
+  if (title.length < 2) return
+  suggesting.value = true
+  suggestError.value = ''
+  try {
+    const result = await postData<{ item: FeatureIdeaItem }>('/votes/feature-ideas', {
+      classId: classId.value,
+      title,
+      description: suggestForm.description.trim() || null,
+      type: suggestForm.type,
+    })
+    if (result?.item) myItems.value = [result.item, ...myItems.value]
+    suggestDialog.value = false
+  } catch (e) {
+    suggestError.value = e instanceof Error ? e.message : '提交失败，请稍后重试'
+  } finally {
+    suggesting.value = false
   }
 }
 
@@ -255,6 +370,53 @@ onMounted(() => {
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
   color: rgba(var(--v-theme-on-surface), 0.6);
+}
+
+.fv-mine {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(var(--v-theme-on-surface), 0.14);
+}
+
+.fv-mine-head {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+
+.fv-mine-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 2px;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.06);
+}
+
+.fv-mine-row:last-of-type {
+  border-bottom: none;
+}
+
+.fv-mine-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--text-1);
+}
+
+.fv-mine-hint {
+  margin: 6px 0 0;
+  font-size: 0.72rem;
+  color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.fv-dialog-hint {
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  color: rgba(var(--v-theme-on-surface), 0.65);
 }
 
 .fv-note {
