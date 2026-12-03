@@ -155,6 +155,8 @@ export const SETTING_DEFS: SettingDef[] = [
 
   // ---- 其他 ----
   bool('pwa.hideInstallCard', '隐藏安装提示卡片', false, 'mdi-cellphone-remove', '不再显示 PWA 安装引导'),
+  // 首页「卡片主题」介绍卡片：首页可以一键关掉，这里可以重新打开（本机偏好）
+  bool('display.showThemeIntroCard', '首页显示卡片主题介绍', true, 'mdi-palette-swatch-outline', '关闭后首页不再显示换主题的提示卡片，可随时在这里重新打开'),
   { key: 'server.provider', title: '数据提供者', desc: '当前数据来源', icon: 'mdi-database', type: 'select', default: 'starflame-api',
     options: [
       { title: '星焰作业板API', value: 'starflame-api' },
@@ -166,7 +168,12 @@ export const SETTING_DEFS: SettingDef[] = [
 // - theme.card / liquid.*：卡片材质与液态玻璃参数
 // - background.*：壁纸、模糊与遮罩（同一张壁纸同步给所有设备既占带宽也拖慢首屏，故只存本机）
 for (const def of SETTING_DEFS) {
-  if (def.key === 'theme.card' || def.key.startsWith('liquid.') || def.key.startsWith('background.')) {
+  if (
+    def.key === 'theme.card'
+    || def.key === 'display.showThemeIntroCard'
+    || def.key.startsWith('liquid.')
+    || def.key.startsWith('background.')
+  ) {
     def.local = true
   }
 }

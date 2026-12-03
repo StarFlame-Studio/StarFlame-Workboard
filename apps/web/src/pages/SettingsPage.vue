@@ -400,7 +400,7 @@ const group = {
     'display.enhancedTouchMode', 'display.showQuickTools', 'display.showPasteButtons',
     'display.showExamScheduleButton',
     'display.showListCard', 'display.showAttendance', 'display.forceDesktopMode',
-    'display.lateStudentsArePresent', 'pwa.hideInstallCard',
+    'display.lateStudentsArePresent', 'display.showThemeIntroCard', 'pwa.hideInstallCard',
   ],
   timeSync: ['timeSync.source', 'timeSync.customHost', 'timeSync.intervalMin'],
   notification: ['notification.singleSound', 'notification.urgentSound'],

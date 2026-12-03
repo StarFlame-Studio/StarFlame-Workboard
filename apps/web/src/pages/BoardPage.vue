@@ -289,7 +289,12 @@
         @toggle-fullscreen="toggleFullscreen"
       />
 
-      <theme-intro-card class="mt-4" @open-settings="openThemeSettings" />
+      <theme-intro-card
+        v-if="showThemeIntroCard"
+        class="mt-4"
+        @close="closeThemeIntroCard"
+        @open-settings="openThemeSettings"
+      />
 
       <tutorial-card
         class="mt-4"
@@ -368,7 +373,12 @@
         @toggle-fullscreen="toggleFullscreen"
       />
 
-      <theme-intro-card class="mt-4" @open-settings="openThemeSettings" />
+      <theme-intro-card
+        v-if="showThemeIntroCard"
+        class="mt-4"
+        @close="closeThemeIntroCard"
+        @open-settings="openThemeSettings"
+      />
 
       <tutorial-card
         class="mt-4"
@@ -1258,6 +1268,15 @@ const enhancedTouchSetting = computed(() =>
   boolSetting(settings.value, 'display.enhancedTouchMode', true),
 )
 const hidePwaCardSetting = computed(() => boolSetting(settings.value, 'pwa.hideInstallCard', false))
+/**
+ * 首页「卡片主题」介绍卡片：本机偏好，关掉后不再显示。
+ * 一体机的 settings 只取云端值、不合并 localSettings，所以这里直接读本机存储；
+ * 设置 → 显示 里重新打开后，回到看板即恢复（同一份 localSettings）。
+ */
+const showThemeIntroCard = computed(() => localSettings.value['display.showThemeIntroCard'] !== false)
+function closeThemeIntroCard(): void {
+  writeLocalSetting('display.showThemeIntroCard', false)
+}
 /** 迟到学生是否计入「实到」 */
 const lateIsPresentSetting = computed(() =>
   boolSetting(settings.value, 'display.lateStudentsArePresent', false),
