@@ -17,24 +17,58 @@
     <v-navigation-drawer v-model="drawer" class="settings-drawer" :permanent="!compactNav" :temporary="compactNav" :width="248">
       <template #prepend>
         <div class="settings-search">
-          <v-text-field v-model="tabQuery" aria-label="搜索设置分类" density="compact" hide-details placeholder="搜索设置分类" prepend-inner-icon="mdi-magnify" variant="outlined" />
+          <v-text-field
+            v-model="tabQuery"
+            aria-label="搜索设置项或键名"
+            clearable
+            density="compact"
+            hide-details
+            placeholder="搜索设置项或键名"
+            prepend-inner-icon="mdi-magnify"
+            variant="outlined"
+          />
         </div>
       </template>
-      <nav aria-label="设置分类">
-        <v-list v-for="section in visibleGroups" :key="section.label" class="settings-nav" nav density="compact">
-          <v-list-subheader>{{ section.label }}</v-list-subheader>
-          <v-list-item
-            v-for="tab in section.items"
-            :key="tab.value"
-            :active="activeTab === tab.value"
-            :aria-current="activeTab === tab.value ? 'page' : undefined"
-            color="primary"
-            :prepend-icon="tab.icon"
-            :title="tab.title"
-            @click="selectTab(tab.value)"
-          />
-        </v-list>
-        <p v-if="visibleGroups.length === 0" class="settings-no-results" role="status">找不到匹配的分类，试试「壁纸」或「科目」。</p>
+      <nav aria-label="设置导航">
+        <!-- 输入关键词后：把「设置项」本身列出来（标题、说明、键名都能搜到），点一条直接跳过去 -->
+        <template v-if="queryMode">
+          <v-list class="settings-nav" density="compact" nav>
+            <v-list-subheader>搜索结果 · {{ settingResults.length }} 项</v-list-subheader>
+            <v-list-item
+              v-for="item in settingResults"
+              :key="item.key"
+              class="settings-result"
+              :prepend-icon="item.icon"
+              :title="item.title"
+              @click="jumpToSetting(item)"
+            >
+              <v-list-item-subtitle class="settings-result-sub">
+                <span class="settings-result-key" :title="item.key">{{ item.key }}</span>
+                <span class="settings-result-tab">{{ tabTitleOf(item.tab) }}</span>
+              </v-list-item-subtitle>
+            </v-list-item>
+          </v-list>
+          <p v-if="settingResults.length === 0" class="settings-no-results" role="status">
+            没有匹配的设置项，试试「音量」「标题」或键名 notification.volume。
+          </p>
+        </template>
+        <!-- 未输入关键词：分类导航（输入关键词时也仍然过滤分类，保留原有习惯） -->
+        <template v-else>
+          <v-list v-for="section in visibleGroups" :key="section.label" class="settings-nav" nav density="compact">
+            <v-list-subheader>{{ section.label }}</v-list-subheader>
+            <v-list-item
+              v-for="tab in section.items"
+              :key="tab.value"
+              :active="activeTab === tab.value"
+              :aria-current="activeTab === tab.value ? 'page' : undefined"
+              color="primary"
+              :prepend-icon="tab.icon"
+              :title="tab.title"
+              @click="selectTab(tab.value)"
+            />
+          </v-list>
+          <p v-if="visibleGroups.length === 0" class="settings-no-results" role="status">找不到匹配的分类，试试「壁纸」或「科目」。</p>
+        </template>
       </nav>
       <template #append>
         <div v-if="session.classInfo?.name || session.device?.name" class="settings-device">
@@ -244,7 +278,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { getData, patchData, postData } from '@/lib/api'
 import { navigate, type PageName } from '@/lib/nav'
@@ -254,6 +288,7 @@ import { isDesktop } from '@/lib/platform'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import { SETTING_DEFS, getDefault } from '@/lib/settingDefs'
+import { searchSettings, type SearchableSetting } from '@/lib/settingsSearch'
 import { applyTheme, currentTheme, type ThemeMode } from '@/lib/theme'
 import SettingsCard from '@/components/settings/SettingsCard.vue'
 import SettingItem from '@/components/settings/SettingItem.vue'
@@ -364,6 +399,13 @@ const tabGroups = [
 const tabs = tabGroups.flatMap((section) => section.items)
 const currentTab = computed(() => tabs.find((tab) => tab.value === activeTab.value) ?? tabs[0]!)
 const tabQuery = ref('')
+const queryMode = computed(() => tabQuery.value.trim().length > 0)
+/** tab 值 → 分类标题，用于结果里的归属提示与按分类名匹配 */
+function tabTitleOf(value: string): string {
+  return tabs.find((tab) => tab.value === value)?.title ?? value
+}
+/** 搜索命中的设置项（标题 / 说明 / 键名任一命中） */
+const settingResults = computed(() => (queryMode.value ? searchSettings(tabQuery.value, tabTitleOf) : []))
 const visibleGroups = computed(() => {
   const query = tabQuery.value.trim().toLowerCase()
   return tabGroups.map((section) => ({
@@ -371,6 +413,28 @@ const visibleGroups = computed(() => {
     items: section.items.filter((tab) => (tab.title + ' ' + tab.hint + ' ' + section.label).toLowerCase().includes(query)),
   })).filter((section) => section.items.length > 0)
 })
+
+/**
+ * 跳到命中的设置项：切到它的分类并把那一行滚到视野中央、短暂高亮。
+ * 少数设置项写在卡片里（没有 data-setting-key），此时只打开分类并提示。
+ */
+function jumpToSetting(item: SearchableSetting): void {
+  selectTab(item.tab)
+  void nextTick(() => {
+    // 分类切换后卡片是重新渲染的，留一帧给它把 DOM 挂上
+    window.setTimeout(() => {
+      const selector = `[data-setting-key="${CSS.escape(item.key)}"]`
+      const el = document.querySelector<HTMLElement>(selector)
+      if (!el) {
+        notify(`已打开「${tabTitleOf(item.tab)}」`, 'info')
+        return
+      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      el.classList.add('is-search-hit')
+      window.setTimeout(() => el.classList.remove('is-search-hit'), 2200)
+    }, 120)
+  })
+}
 
 function selectTab(value: string): void {
   activeTab.value = value
@@ -683,6 +747,30 @@ onMounted(async () => {
 .settings-nav :deep(.v-list-item) { min-height: 44px; border-radius: var(--r-xs); }
 .settings-nav :deep(.v-list-item__prepend > .v-icon) { margin-inline-end: 14px; }
 .settings-no-results { padding: 12px 18px; color: var(--text-2); font-size: .875rem; line-height: 1.55; }
+/* 搜索结果行：标题 + 键名/所属分类两行，键名用等宽字体，方便照着抄 */
+.settings-result :deep(.v-list-item-subtitle) { opacity: 1; }
+.settings-result-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: .72rem; }
+.settings-result-key {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(var(--v-theme-on-surface), .07);
+  color: var(--text-2);
+  /* 键名不一定能完整放下：单行省略，完整值放 title，避免在单词中间断开 */
+  display: inline-block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.settings-result-tab { color: var(--text-2); }
+/* 跳转后的短暂高亮（覆盖 SettingItem 以及卡片内的行） */
+:deep(.is-search-hit) {
+  background-color: rgba(var(--v-theme-primary), .14);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-primary), .55);
+  border-radius: 10px;
+}
 .settings-device { display: grid; gap: 3px; margin: 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-xs); color: var(--text-2); font-size: .8rem; overflow-wrap: anywhere; }
 .settings-content { padding: clamp(14px, 3vw, 36px); }
 .settings-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border-strong); }

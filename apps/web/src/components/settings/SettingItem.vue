@@ -1,5 +1,5 @@
 <template>
-  <v-list-item :class="['setting-item', { 'setting-item--stacked': stacked }]" :disabled="disabled">
+  <v-list-item :class="['setting-item', { 'setting-item--stacked': stacked }]" :data-setting-key="settingKey" :disabled="disabled">
     <template #prepend>
       <v-icon :icon="def?.icon || 'mdi-cog-outline'" />
     </template>
@@ -178,6 +178,14 @@ function resetDefault(): void {
 </script>
 
 <style scoped>
+/* 搜索跳转后短暂高亮：让人一眼看到「就是这一行」 */
+.setting-item.is-search-hit {
+  background-color: rgba(var(--v-theme-primary), 0.14);
+  box-shadow: inset 0 0 0 1px rgba(var(--v-theme-primary), 0.55);
+  border-radius: 10px;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
 /* 移动端：需要输入的设置项改为三行（标题 / 说明 / 控件），控件占满整行 */
 @media (max-width: 700px) {
   .setting-item--stacked {

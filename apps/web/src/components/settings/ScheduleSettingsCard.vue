@@ -13,7 +13,7 @@
         关闭某一天（右侧开关）表示当天不上学，时间卡会显示「今天不上学」。住宿放学时间晚于走读放学时间时，时间卡会分「走读 → 住宿」两阶段倒计时。
       </v-alert>
 
-      <div class="pause-row">
+      <div class="pause-row" data-setting-key="update.pauseDuringClass">
         <v-icon class="mr-2" icon="mdi-update" size="22" />
         <div class="pause-text">
           <div class="font-weight-medium">上课时段暂停静默更新</div>
@@ -34,7 +34,7 @@
       <v-divider class="my-3" />
 
       <!-- 时间偏移：只调整时间卡的倒计时，时钟与作息时间文字保持原样 -->
-      <div class="pause-row">
+      <div class="pause-row" data-setting-key="schedule.bellOffset">
         <v-icon class="mr-2" icon="mdi-clock-outline" size="24" />
         <div class="pause-text">
           <div class="font-weight-medium">时间偏移</div>
@@ -62,7 +62,7 @@
 
       <v-divider class="my-3" />
 
-      <div class="pause-row">
+      <div class="pause-row" data-setting-key="schedule.bellOffsetAutoEnabled">
         <v-icon class="mr-2" icon="mdi-clock-star-four-points-outline" size="24" />
         <div class="pause-text">
           <div class="font-weight-medium">自动时间偏移</div>
