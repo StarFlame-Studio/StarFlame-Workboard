@@ -5,11 +5,11 @@ import axios from 'axios'
  * 后台登录页在「当前页」直接向通行证换取验证码与 JWT，全程不跳转。
  */
 const PASSPORT_API_BASE =
-  (import.meta.env.VITE_PASSPORT_API_BASE as string | undefined)?.trim() || 'https://user.yanhuoyiyou.cn/api'
+  (import.meta.env.VITE_PASSPORT_API_BASE as string | undefined)?.trim() || 'https://user.starflameleap.com/api'
 
 const client = axios.create({ baseURL: PASSPORT_API_BASE, timeout: 20000 })
 
-export const PASSPORT_HOME_URL = 'https://user.yanhuoyiyou.cn'
+export const PASSPORT_HOME_URL = 'https://user.starflameleap.com'
 
 interface PassportEnvelope<T> {
   code: number

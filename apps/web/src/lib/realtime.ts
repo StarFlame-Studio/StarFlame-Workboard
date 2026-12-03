@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
-import { apiBase } from './api'
+import { apiBase, onApiBaseChange } from './api'
 import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
 
 export type BoardScope = 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance'
@@ -173,6 +173,13 @@ export function disconnectRealtime(): void {
 
 onDataModePreferenceChange((mode) => {
   if (mode === 'local') disconnectRealtime()
+})
+
+// 接口域名在主/备之间切换时重连，否则实时通道还挂在连不上的那个域名上
+onApiBaseChange(() => {
+  if (isManualLocalPreferred()) return
+  disconnectRealtime()
+  connectRealtime()
 })
 
 export function onBoardChange(listener: Listener): () => void {

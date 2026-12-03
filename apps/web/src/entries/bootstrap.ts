@@ -4,7 +4,7 @@ import { VApp } from 'vuetify/components'
 import vuetify from '@/plugins/vuetify'
 import { initDesktopScale } from '@/lib/uiScale'
 import { initDeviceMode } from '@/lib/deviceMode'
-import { setUnauthorizedHandler } from '@/lib/api'
+import { setUnauthorizedHandler, startApiBaseWatchdog } from '@/lib/api'
 import { ROUTES } from '@/lib/nav'
 import { applyStoredTheme } from '@/lib/theme'
 import { applyStoredCardTheme, CARD_THEME_KEY } from '@/lib/cardTheme'
@@ -142,6 +142,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
   }
 
   installBootErrorGuard()
+
+  // 主接口域名连不上时自动降级到备用域名，恢复后自动切回（见 lib/api.ts）
+  try {
+    startApiBaseWatchdog()
+  } catch (err) {
+    console.error('[boot] 接口域名探测启动失败：', err)
+  }
 
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色
   migrateLiquidGlassDefaults()
