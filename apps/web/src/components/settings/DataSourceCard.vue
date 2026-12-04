@@ -456,6 +456,21 @@ onMounted(() => {
 </script>
 
 <style scoped>
+:deep(.v-list-item) {
+  height: auto;
+  min-height: 52px;
+  padding-block: 8px;
+}
+
+/* 说明文字较长时允许换行，避免被 48px 行高裁掉半行 */
+:deep(.v-list-item-subtitle) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  line-height: 1.45;
+}
+
 .device-info {
   margin: 0;
   display: block;
