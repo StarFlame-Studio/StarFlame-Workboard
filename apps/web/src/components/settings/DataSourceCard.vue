@@ -95,22 +95,35 @@
         设备信息
       </v-card-title>
       <v-card-text>
-        <v-table density="compact">
-          <tbody>
-            <tr><td class="text-medium-emphasis">设备名称</td><td>{{ device.name || '-' }}</td></tr>
-            <tr>
-              <td class="text-medium-emphasis">身份</td>
-              <td>
-                {{ session.roleText || '-' }}
-                <v-chip v-if="session.isGuest" class="ml-2" color="warning" size="x-small" variant="tonal">游客只读</v-chip>
-              </td>
-            </tr>
-            <tr><td class="text-medium-emphasis">所属班级</td><td>{{ className || '-' }}</td></tr>
-            <tr><td class="text-medium-emphasis">权限</td><td>{{ device.isReadOnly ? '只读' : '可写' }}</td></tr>
-            <tr><td class="text-medium-emphasis">最近心跳</td><td>{{ lastSeen }}</td></tr>
-            <tr><td class="text-medium-emphasis">接口地址</td><td>{{ apiBase }}</td></tr>
-          </tbody>
-        </v-table>
+        <dl class="device-info">
+          <div class="device-info-row">
+            <dt>设备名称</dt>
+            <dd>{{ device.name || '-' }}</dd>
+          </div>
+          <div class="device-info-row">
+            <dt>身份</dt>
+            <dd>
+              {{ session.roleText || '-' }}
+              <v-chip v-if="session.isGuest" class="ml-2" color="warning" size="x-small" variant="tonal">游客只读</v-chip>
+            </dd>
+          </div>
+          <div class="device-info-row">
+            <dt>所属班级</dt>
+            <dd>{{ className || '-' }}</dd>
+          </div>
+          <div class="device-info-row">
+            <dt>权限</dt>
+            <dd>{{ device.isReadOnly ? '只读' : '可写' }}</dd>
+          </div>
+          <div class="device-info-row">
+            <dt>最近心跳</dt>
+            <dd>{{ lastSeen }}</dd>
+          </div>
+          <div class="device-info-row">
+            <dt>接口地址</dt>
+            <dd class="device-info-url">{{ apiBase }}</dd>
+          </div>
+        </dl>
       </v-card-text>
       <v-card-actions class="px-4 pb-4">
         <device-binding-reset class="ml-0" size="small" variant="tonal" />
@@ -441,3 +454,65 @@ onMounted(() => {
   refreshSnapshotInfo()
 })
 </script>
+
+<style scoped>
+:deep(.v-list-item) {
+  height: auto;
+  min-height: 52px;
+  padding-block: 8px;
+}
+
+/* 说明文字较长时允许换行，避免被 48px 行高裁掉半行 */
+:deep(.v-list-item-subtitle) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  -webkit-line-clamp: unset;
+  line-height: 1.45;
+}
+
+.device-info {
+  margin: 0;
+  display: block;
+}
+
+.device-info-row {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 0;
+  align-items: baseline;
+}
+
+.device-info-row + .device-info-row {
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.device-info-row dt {
+  color: rgb(var(--v-theme-on-surface));
+  opacity: 0.6;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.device-info-row dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.device-info-url {
+  font-family: var(--sf-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+}
+
+/* 极窄屏：标签在上、值在下，避免长接口地址挤压左列 */
+@media (max-width: 359px) {
+  .device-info-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 8px 0;
+  }
+}
+</style>

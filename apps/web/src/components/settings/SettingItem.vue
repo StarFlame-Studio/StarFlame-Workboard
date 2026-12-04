@@ -1,5 +1,5 @@
 <template>
-  <v-list-item :class="['setting-item', { 'setting-item--stacked': stacked }]" :data-setting-key="settingKey" :disabled="disabled">
+  <v-list-item :class="['setting-item', { 'setting-item--stacked': stacked, 'setting-item--switch': isSwitch }]" :data-setting-key="settingKey" :disabled="disabled">
     <template #prepend>
       <v-icon :icon="def?.icon || 'mdi-cog-outline'" />
     </template>
@@ -131,6 +131,8 @@ const def = computed(() => getDef(props.settingKey))
 const stacked = computed(
   () => mobile.value && ['string', 'number', 'select'].includes(String(def.value?.type ?? '')),
 )
+/** 开关型：移动端单独用「图标 / 标题+说明 / 开关」三列，开关始终贴在右上角 */
+const isSwitch = computed(() => mobile.value && def.value?.type === 'boolean')
 const localValue = ref<unknown>(props.modelValue)
 
 watch(
@@ -252,6 +254,110 @@ function resetDefault(): void {
 
   .setting-item--stacked :deep(.v-list-item__append .v-menu) {
     flex: 0 0 auto;
+  }
+
+  /*
+   * 开关型：不堆成三行（那会让「显示」「编辑」这类开关多的页面变得很长），
+   * 改成三列 —— 图标 / 标题+说明 / 开关，开关贴住右上角，文案拿回整行宽度。
+   */
+  .setting-item--switch {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 8px;
+    min-height: 0 !important;
+    padding: 10px 4px 10px 12px !important;
+  }
+
+  .setting-item--switch :deep(.v-list-item__prepend) {
+    grid-area: 1 / 1;
+    align-self: start;
+    margin-inline-end: 0;
+    padding-top: 2px;
+  }
+
+  /* Vuetify 默认给前置图标 32px 右外边距，会把图标列撑到 53px，这里收回 */
+  .setting-item--switch :deep(.v-list-item__prepend > .v-icon) {
+    margin-inline-end: 0;
+  }
+
+  /* 前置列里的 32px spacer 在网格布局下纯属浪费，直接去掉 */
+  .setting-item--switch :deep(.v-list-item__prepend > .v-list-item__spacer),
+  .setting-item--switch :deep(.v-list-item__append > .v-list-item__spacer) {
+    display: none;
+  }
+
+  .setting-item--switch :deep(.v-list-item__content) {
+    grid-area: 1 / 2;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .setting-item--switch :deep(.v-list-item__append) {
+    grid-area: 1 / 3;
+    align-self: start;
+    justify-content: flex-end;
+    width: auto;
+    min-width: 0;
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+  }
+
+  .setting-item--switch :deep(.v-list-item__append > .d-flex) {
+    gap: 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  /* 重置按钮在窄屏收成 28px，并去掉左外边距 */
+  .setting-item--switch :deep(.v-list-item__append .v-btn.ml-1) {
+    margin-inline-start: 2px !important;
+    width: 28px;
+    min-width: 28px;
+  }
+
+  /*
+   * 360px 及以下（小屏安卓 / SE）：把开关与重置按钮再收一点、标题字号降到 15px，
+   * 让「是否显示随机点人按钮」这类 10~11 字的标题回到一行，避免整页被撑长。
+   */
+  @media (max-width: 400px) {
+    .setting-item--switch {
+      column-gap: 6px;
+      padding: 9px 2px 9px 10px !important;
+    }
+
+    .setting-item--switch :deep(.v-list-item-title > div:first-child) {
+      font-size: 15px;
+      line-height: 1.35;
+    }
+
+    .setting-item--switch :deep(.v-switch),
+    .setting-item--switch :deep(.v-switch .v-input__control) {
+      width: 40px !important;
+    }
+
+    .setting-item--switch :deep(.v-list-item__append .v-btn.ml-1) {
+      width: 26px;
+      min-width: 26px;
+    }
+  }
+
+  /* 开关本身在窄屏上收窄，把省下的宽度还给标题 */
+  .setting-item--switch :deep(.v-switch) {
+    flex: 0 0 auto;
+    width: 44px;
+    min-width: 0;
+    margin-inline: 0;
+  }
+
+  .setting-item--switch :deep(.v-switch .v-input__control) {
+    min-width: 0 !important;
+    width: 44px !important;
+  }
+
+  .setting-item--switch :deep(.v-list-item__append .v-btn) {
+    width: 32px;
+    min-width: 32px;
   }
 }
 </style>

@@ -8,8 +8,8 @@
       <v-divider />
       <v-card-text class="pa-6">
         <p class="domain-lead">
-          星焰作业板已迁移到新的 <b>starflameleap.com</b> 域名，旧域名 <b>yanhuoyiyou.cn</b>
-          会自动跳转到新地址。建议更新收藏夹、快捷方式和教室电脑上的主页。
+          星焰作业板启用了新的 <b>starflameleap.com</b> 域名，旧域名 <b>yanhuoyiyou.cn</b>
+          仍可继续访问，两个地址并存、内容完全一致。建议以后优先使用新地址，收藏夹与快捷方式可按需改过来。
         </p>
 
         <div v-for="item in rows" :key="item.key" class="domain-row">
@@ -34,7 +34,7 @@
         </div>
 
         <div class="domain-foot">
-          旧的接口域名暂时保留可用，桌面端会在下次自动更新后切换到新域名。
+          新旧域名与接口地址都能继续使用；两套接口任一个连不上时，客户端会自动切到另一个。
         </div>
       </v-card-text>
       <v-divider />
@@ -186,7 +186,6 @@ function close(): void {
 .domain-legacy {
   color: var(--text-3);
   font-size: 11px;
-  text-decoration: line-through;
 }
 
 .domain-copy {

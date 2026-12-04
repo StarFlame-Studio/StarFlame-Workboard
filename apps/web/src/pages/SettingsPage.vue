@@ -249,6 +249,7 @@
 
         <!-- 备份迁移 -->
         <template v-else-if="activeTab === 'transfer'">
+          <full-backup-card />
           <transfer-card />
         </template>
 
@@ -298,6 +299,7 @@ import AboutCard from '@/components/settings/AboutCard.vue'
 import HelpFeedbackCard from '@/components/settings/HelpFeedbackCard.vue'
 import FeatureVoteCard from '@/components/settings/FeatureVoteCard.vue'
 import StatusFooter from '@/components/settings/StatusFooter.vue'
+import FullBackupCard from '@/components/settings/FullBackupCard.vue'
 import TransferCard from '@/components/settings/TransferCard.vue'
 import OpenSourceCard from '@/components/settings/OpenSourceCard.vue'
 import AttributionCard from '@/components/settings/AttributionCard.vue'
@@ -803,9 +805,24 @@ onMounted(async () => {
 .settings-content :deep(.v-card-actions) { flex-wrap: wrap; gap: 6px; }
 .settings-content :deep(.v-card-actions > .v-btn) { margin-inline-start: 0 !important; }
 @media (max-width: 450px) {
-  .settings-heading { gap: 10px; }
-  .settings-heading-icon { width: 39px; height: 39px; }
-  .settings-category { padding-inline: 10px; }
+  /*
+   * 窄屏标题区改成两行网格：第一行「图标 / 标题 / 分类按钮」，
+   * 第二行让副标题横跨整行 —— 否则副标题会被分类按钮挤成两行窄条。
+   */
+  .settings-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 10px;
+    row-gap: 4px;
+    align-items: center;
+  }
+  .settings-heading-icon { grid-column: 1; grid-row: 1; width: 39px; height: 39px; }
+  .settings-heading-text { display: contents; }
+  .settings-heading h1 { grid-column: 2; grid-row: 1; min-width: 0; font-size: 1.32rem; overflow-wrap: anywhere; }
+  .settings-heading p { grid-column: 1 / -1; grid-row: 2; margin: 2px 0 0; font-size: .82rem; }
+  .settings-category { grid-column: 3; grid-row: 1; padding-inline: 10px; }
+  .settings-scope { margin-top: 2px; }
 }
 
 /* 滚动到底时给左下角常驻版本号留位置，避免最后一行被徽标压住 */

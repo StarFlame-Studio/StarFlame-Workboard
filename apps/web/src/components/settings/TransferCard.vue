@@ -1,7 +1,8 @@
 <template>
-  <settings-card icon="mdi-cloud-sync-outline" subtitle="导出当前班级的全部云端设置，或从备份文件快速恢复" title="备份与迁移">
+  <settings-card icon="mdi-cloud-sync-outline" subtitle="只备份设置项；要连科目、名单、作业一起带走请用上方「全量备份」" title="备份与迁移">
     <div class="text-body-2 text-medium-emphasis mb-3">
-      导出的文件包含本班所有「会同步到云端」的设置项（显示、编辑、科目模板、作息、通知铃声、一言、随机点名、背景等）。科目本身、花名册、作业与通知属于独立数据，不在备份范围内。
+      导出的文件只包含本班所有「会同步到云端」的设置项（显示、编辑、科目模板、作息、通知铃声、一言、随机点名、背景等）。
+      科目本身、花名册、作业与通知属于独立数据，请用上方「全量备份」导出。
     </div>
 
     <v-row dense>

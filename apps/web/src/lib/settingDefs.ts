@@ -114,7 +114,7 @@ export const SETTING_DEFS: SettingDef[] = [
   num('randomPicker.minNumber', '学号模式最小值', 1, 1, 99, 1, 'mdi-numeric-1-box', '抽取学号的起始值'),
   num('randomPicker.maxNumber', '学号模式最大值', 60, 1, 200, 1, 'mdi-numeric', '抽取学号的结束值'),
   num('randomPicker.defaultCount', '默认抽取人数', 1, 1, 20, 1, 'mdi-account-multiple', '打开弹窗时的初始人数'),
-  bool('randomPicker.animation', '是否启用随机点名动画效果', true, 'mdi-animation-play-outline', '抽选时的滚动动画'),
+  bool('randomPicker.animation', '随机点名动画', true, 'mdi-animation-play-outline', '抽选时滚动候选姓名'),
   bool('randomPicker.excludeAbsent', '排除请假学生', true, 'mdi-account-off-outline', '不抽取请假学生'),
   bool('randomPicker.excludeLate', '排除迟到学生', false, 'mdi-clock-alert-outline', '不抽取迟到学生'),
   bool('randomPicker.excludeExcluded', '排除不参与学生', true, 'mdi-account-cancel-outline', '不抽取不参与学生'),

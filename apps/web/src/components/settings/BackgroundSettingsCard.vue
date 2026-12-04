@@ -41,7 +41,7 @@
           <span class="text-subtitle-1 font-weight-bold">图片来源</span>
         </div>
 
-        <v-btn-toggle v-model="imageSource" class="mb-4" color="primary" density="comfortable" mandatory rounded="xl">
+        <v-btn-toggle v-model="imageSource" class="source-toggle mb-4" color="primary" density="comfortable" mandatory rounded="xl">
           <v-btn prepend-icon="mdi-link-variant" value="url">网络地址</v-btn>
           <v-btn prepend-icon="mdi-upload" value="upload">本地上传</v-btn>
           <v-btn prepend-icon="mdi-image" value="gallery">壁纸图库</v-btn>
@@ -398,6 +398,41 @@ function handleDrop(event: DragEvent): void {
 </script>
 
 <style scoped>
+.source-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.source-toggle :deep(.v-btn) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 窄屏：四个来源按钮改成 2×2 网格，避免最后一个被裁出屏幕 */
+@media (max-width: 600px) {
+  .source-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .source-toggle :deep(.v-btn) {
+    width: 100%;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+
+  .source-toggle :deep(.v-btn__prepend) {
+    margin-inline-end: 4px;
+  }
+
+  .source-toggle :deep(.v-btn__prepend .v-icon) {
+    font-size: 18px;
+  }
+}
+
 .preview-area {
   height: 140px;
   border-radius: 12px;
