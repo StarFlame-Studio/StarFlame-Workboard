@@ -249,6 +249,7 @@
 
         <!-- 备份迁移 -->
         <template v-else-if="activeTab === 'transfer'">
+          <full-backup-card />
           <transfer-card />
         </template>
 
@@ -298,6 +299,7 @@ import AboutCard from '@/components/settings/AboutCard.vue'
 import HelpFeedbackCard from '@/components/settings/HelpFeedbackCard.vue'
 import FeatureVoteCard from '@/components/settings/FeatureVoteCard.vue'
 import StatusFooter from '@/components/settings/StatusFooter.vue'
+import FullBackupCard from '@/components/settings/FullBackupCard.vue'
 import TransferCard from '@/components/settings/TransferCard.vue'
 import OpenSourceCard from '@/components/settings/OpenSourceCard.vue'
 import AttributionCard from '@/components/settings/AttributionCard.vue'

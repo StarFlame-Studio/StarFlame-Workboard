@@ -16,8 +16,11 @@ import {
   studentCreateSchema,
   studentImportSchema,
   studentUpdateSchema,
+  boardTransferImportSchema,
   uploadTokenSchema,
   HEADER_DEVICE_TOKEN,
+  APP_VERSION,
+  SCHEDULE_SETTING_KEYS,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
 import {
@@ -42,6 +45,13 @@ import { env } from '../env.js'
 import { badRequest, conflict, forbidden, notFound, ok, param } from '../lib/http.js'
 import { newAccessCode, newId } from '../lib/ids.js'
 import { writeAudit } from '../lib/audit.js'
+import {
+  TRANSFER_VERSION,
+  exportClassData,
+  importClassData,
+  isTransferPayload,
+  pickDeviceSettings,
+} from '../services/boardTransfer.js'
 import { broadcastChange } from '../realtime/socket.js'
 import {
   getClassSchedule,
@@ -1393,6 +1403,80 @@ router.delete('/custom-cards/:id', writeLimiter, requireWritable, async (req, re
     if (!rows[0]) throw notFound('卡片不存在')
     await db.delete(customCards).where(eq(customCards.id, cardId))
     ok(res, { id: cardId, deleted: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * 全量备份导出：班级设置（含作息）+ 科目/教师/名单/学生/作业/考试/考勤/通知/自定义卡片。
+ *
+ * 与 PATCH /settings 不同，这里允许教师账号调用（不再要求必须是 terminal 设备），
+ * 因为备份是把整个班级带走，老师换设备、换一体机时都需要。
+ */
+router.get('/transfer/export', readLimiter, async (req, res, next) => {
+  try {
+    const classId = await resolveClassId(req)
+    let deviceSettings: Record<string, unknown> = {}
+    if (req.device) {
+      const rows = await db
+        .select({ settings: devices.settings })
+        .from(devices)
+        .where(eq(devices.id, req.device.id))
+        .limit(1)
+      deviceSettings = (rows[0]?.settings as Record<string, unknown> | null) ?? {}
+    }
+    const payload = await exportClassData(classId, deviceSettings, APP_VERSION)
+    ok(res, payload)
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * 全量备份导入。merge 按业务键合并（科目按 code/name、学生按名单+姓名、作业按科目+日期…），
+ * replace 先清空本班这些数据再写入。设备级设置只在设备调用时写回本设备。
+ */
+router.post('/transfer/import', writeLimiter, requireWritable, validateBody(boardTransferImportSchema), async (req, res, next) => {
+  try {
+    const classId = await resolveClassId(req)
+    const input = req.validated as { mode: 'merge' | 'replace'; payload: Record<string, unknown> }
+    if (!isTransferPayload(input.payload)) {
+      throw badRequest('备份文件格式不匹配，请选择「全量备份」导出的 JSON')
+    }
+    if ((input.payload.version ?? 1) > TRANSFER_VERSION) {
+      throw badRequest('备份文件版本过新，请先升级客户端')
+    }
+    if (input.mode === 'replace') {
+      if (!req.device) throw badRequest('覆盖导入会清空本班现有数据，只能在设备端执行')
+      if (req.device.role !== 'terminal') throw forbidden('仅一体机设备可以覆盖导入')
+    }
+    const actorId = req.device?.id ?? req.user?.id ?? 'transfer'
+    const result = await importClassData(classId, input.payload, input.mode, actorId)
+    if (req.device && result.settings) {
+      const scheduleKeys = new Set(SCHEDULE_SETTING_KEYS)
+      const devicePatch = pickDeviceSettings(input.payload.settings as Record<string, unknown> | undefined)
+      const cleaned = Object.fromEntries(Object.entries(devicePatch).filter(([key]) => !scheduleKeys.has(key)))
+      if (Object.keys(cleaned).length) {
+        const rows = await db.select({ settings: devices.settings }).from(devices).where(eq(devices.id, req.device.id)).limit(1)
+        const current = (rows[0]?.settings as Record<string, unknown> | null) ?? {}
+        await db.update(devices).set({ settings: { ...current, ...cleaned } as never }).where(eq(devices.id, req.device.id))
+      }
+    }
+    // 一次导入会动到多类数据，按 scope 全量通知各端刷新
+    for (const scope of ['students', 'homework', 'exam', 'notice', 'settings', 'attendance'] as const) {
+      broadcastChange({ classId, scope, action: 'update' })
+    }
+    await writeAudit({
+      actorId,
+      actorType: req.device ? 'device' : 'user',
+      classId,
+      action: 'board.transfer.import',
+      target: classId,
+      detail: result,
+      ip: clientIp(req),
+    })
+    ok(res, result)
   } catch (error) {
     next(error)
   }

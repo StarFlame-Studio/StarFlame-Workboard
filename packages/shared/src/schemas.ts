@@ -259,6 +259,19 @@ export const featureIdeaSuggestSchema = z.object({
 
 export type FeatureIdeaSuggestInput = z.infer<typeof featureIdeaSuggestSchema>
 
+/** 全量备份导入：data 结构由服务端 boardTransfer 校验，这里只约束外层与体积 */
+export const boardTransferImportSchema = z.object({
+  mode: z.enum(['merge', 'replace']).default('merge'),
+  payload: z
+    .object({
+      format: z.string().min(1),
+      version: z.number().int().positive().max(99),
+      settings: z.record(z.unknown()).optional(),
+      data: z.record(z.unknown()).optional(),
+    })
+    .passthrough(),
+})
+
 export const uploadTokenSchema = z.object({
   fileName: z.string().min(1).max(128),
   mime: z.enum(['image/png', 'image/jpeg', 'image/webp']),

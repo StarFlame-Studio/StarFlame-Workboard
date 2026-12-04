@@ -363,6 +363,9 @@
 .mdi-database::before {
   content: "\F01BC";
 }
+.mdi-database-arrow-down-outline::before {
+  content: "\F1625";
+}
 .mdi-database-eye::before {
   content: "\F191F";
 }
@@ -617,6 +620,9 @@
 }
 .mdi-open-source-initiative::before {
   content: "\F0BAE";
+}
+.mdi-package-variant::before {
+  content: "\F03D6";
 }
 .mdi-package-variant-closed::before {
   content: "\F03D7";
