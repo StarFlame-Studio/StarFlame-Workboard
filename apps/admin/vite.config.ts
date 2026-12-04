@@ -2,12 +2,23 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vuetify from 'vite-plugin-vuetify'
+import legacy from '@vitejs/plugin-legacy'
 
 const html = (name: string) => fileURLToPath(new URL('./' + name + '.html', import.meta.url))
 
 export default defineConfig({
   base: '/',
-  plugins: [vue(), vuetify({ autoImport: true })],
+  plugins: [
+    vue(),
+    vuetify({ autoImport: true }),
+    // 老内核（IE11 / 老 WebView / 旧版 QQ、微信内置浏览器）也能打开后台登录
+    legacy({
+      targets: ['defaults', 'ie >= 11'],
+      modernTargets: ['chrome >= 64', 'edge >= 79', 'firefox >= 60', 'safari >= 12', 'ios_saf >= 12'],
+      modernPolyfills: true,
+      renderLegacyChunks: true,
+    }),
+  ],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

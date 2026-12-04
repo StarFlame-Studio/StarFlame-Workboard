@@ -4,6 +4,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vuetify from 'vite-plugin-vuetify'
 import { VitePWA } from 'vite-plugin-pwa'
+import legacy from '@vitejs/plugin-legacy'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 // DESKTOP_BUILD=1：产物给 Electron 桌面端（app:// 自定义协议加载，无需 Service Worker）
@@ -14,6 +15,19 @@ export default defineConfig({
   plugins: [
     vue(),
     vuetify({ autoImport: true }),
+    // 老内核兼容：额外产出 ES5 + core-js 的 legacy 包，旧浏览器/旧 WebView 走 nomodule 分支
+    ...(forDesktop
+      ? []
+      : [
+          legacy({
+            // legacy 包：低到 IE11 / 老 WebView 也能解析（ES5 + core-js）
+            targets: ['defaults', 'ie >= 11'],
+            // 现代包：Chrome 64 / Safari 12 一档起，避免旧内核拿到 es2020 语法
+            modernTargets: ['chrome >= 64', 'edge >= 79', 'firefox >= 60', 'safari >= 12', 'ios_saf >= 12'],
+            modernPolyfills: true,
+            renderLegacyChunks: true,
+          }),
+        ]),
     ...(forDesktop
       ? []
       : [
@@ -45,6 +59,8 @@ export default defineConfig({
               // /desktop/ 是独立的静态下载页，不能被 SPA 的 navigateFallback 抢走（否则老用户带 SW 打开会白屏）
               navigateFallbackDenylist: [/^\/desktop\//, /^\/desktop$/],
               cleanupOutdatedCaches: true,
+              // 老内核兼容包不进预缓存：能在低版本内核上跑的服务 Worker 本来就极少，预缓存它会多下载 ~1.4MB
+              globIgnores: ['**/*-legacy-*.js', '**/polyfills-legacy-*.js'],
               // 新版本立即接管，避免旧 Service Worker 继续提供老页面（旧构建里仍显示 1.2.0）
               skipWaiting: true,
               clientsClaim: true,
