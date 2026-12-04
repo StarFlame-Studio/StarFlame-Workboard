@@ -71,6 +71,7 @@ import { navigate } from '@/lib/nav'
 import { applyProvisionSettings } from '@/lib/provisionApply'
 import { parseProvisionLink, type ProvisionLink } from '@/lib/provisionLink'
 import { useSessionStore } from '@/stores/session'
+import { randomUuid } from '@/lib/uuid'
 
 const session = useSessionStore()
 
@@ -111,7 +112,7 @@ function accessCodeRule(value: string): true | string {
 function ensureUuid(): string {
   let uuid = localStorage.getItem(UUID_KEY)
   if (!uuid) {
-    uuid = crypto.randomUUID()
+    uuid = randomUuid()
     localStorage.setItem(UUID_KEY, uuid)
   }
   return uuid
