@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" style="background:#16130f">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -8,6 +8,36 @@
     <link rel="icon" href="./pwa-192.png" type="image/png" sizes="192x192" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#16130F" />
+    <!-- 首屏底色：浏览器默认是白色，Vue 挂载前那一秒会整片发白（透明卡片尤其明显）。
+         这里在内联样式里先铺上主题底色，再按已保存的主题纠正，避免闪白。 -->
+    <style>
+      html {
+        background: #16130f;
+      }
+      /* 供 WebGL 采样用的隐藏背景图：壁纸地址未就绪时它会渲染成「破图标」，
+         这里彻底隐藏内容，只保留元素本身给画布取像素 */
+      img.bg-image--source {
+        opacity: 0 !important;
+        color: transparent !important;
+        font-size: 0 !important;
+      }
+    </style>
+    <script>
+      try {
+        if (localStorage.getItem('sf.themeMode') === 'light') {
+          document.documentElement.style.background = '#f7f6f4'
+        }
+      } catch (e) {}
+      // 卡片材质类也要在首帧前挂上：液态玻璃靠 html.ct-liquid 让卡片透明，
+      // 等 JS 挂载才加的话，挂载前用的是默认卡片底色（浅色），首秒会出现一片白卡片。
+      try {
+        var rawTheme = localStorage.getItem('sf.setting.theme.card') || ''
+        // 存储可能是 JSON 字符串（"liquid"），也可能是裸值，两种都认
+        var cardTheme = rawTheme.replace(/^"|"$/g, '')
+        if (cardTheme === 'liquid') document.documentElement.classList.add('ct-liquid')
+        else if (cardTheme === 'glass') document.documentElement.classList.add('ct-glass')
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://zyapi.starflameleap.com" crossorigin />
     <link rel="dns-prefetch" href="https://zyapi.starflameleap.com" />
     <meta name="author" content="焰火工作室" />
