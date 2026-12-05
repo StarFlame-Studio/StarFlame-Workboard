@@ -15,6 +15,7 @@ import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
 import DomainChangeDialog from '@/components/DomainChangeDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
+import { initSilentUpdatePreference } from '@/lib/updatePreference'
 import { initScrollPerf } from '@/lib/scrollPerf'
 import { installDiagnostics } from '@/lib/diagnostics'
 import { initOffline } from '@/lib/offline'
@@ -155,6 +156,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     } catch (err) {
       console.error('[boot] 接口域名探测启动失败：', err)
     }
+  }
+
+  // 桌面端：把「静默自动更新」的选择同步给主进程（网页端为空操作）
+  try {
+    initSilentUpdatePreference()
+  } catch (err) {
+    console.error('[boot] 同步静默更新开关失败：', err)
   }
 
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色

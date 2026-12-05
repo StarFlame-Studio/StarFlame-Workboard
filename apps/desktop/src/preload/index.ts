@@ -45,6 +45,8 @@ const api = {
     check: () => ipcRenderer.invoke('sf:update:check'),
     download: () => ipcRenderer.invoke('sf:update:download'),
     install: () => ipcRenderer.invoke('sf:update:install'),
+    silentAuto: () => ipcRenderer.invoke('sf:update:silent:get') as Promise<{ silentAutoDownload: boolean }>,
+    setSilentAuto: (enabled: boolean) => ipcRenderer.invoke('sf:update:silent:set', enabled) as Promise<{ silentAutoDownload: boolean }>,
     setSchedule: (config: unknown) => ipcRenderer.invoke('sf:update:schedule', config) as Promise<boolean>,
     onStatus: (cb: (status: unknown) => void) => {
       const handler = (_e: unknown, status: unknown): void => cb(status)

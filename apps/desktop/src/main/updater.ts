@@ -5,6 +5,7 @@ import { app, powerMonitor } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import { APP_VERSION_CODE } from './env'
 import { getMainWindow } from './window'
+import { readJson, writeJson } from './store'
 import { setQuitting } from './appState'
 import {
   evaluateUpdateWindow,
@@ -28,6 +29,49 @@ export interface UpdateStatus {
   version?: string
   percent?: number
   message?: string
+}
+
+/** 更新偏好：静默自动下载是否开启（关闭后只提示、不自动下载/安装） */
+const PREFS_FILE = 'update-prefs.json'
+
+interface UpdatePrefs {
+  silentAutoDownload: boolean
+}
+
+const DEFAULT_PREFS: UpdatePrefs = { silentAutoDownload: true }
+
+let prefs: UpdatePrefs = { ...DEFAULT_PREFS }
+
+export function readUpdatePrefs(): UpdatePrefs {
+  const raw = readJson<Partial<UpdatePrefs>>(PREFS_FILE, {})
+  return {
+    silentAutoDownload: raw.silentAutoDownload !== false,
+  }
+}
+
+export function isSilentAutoDownload(): boolean {
+  return prefs.silentAutoDownload
+}
+
+/**
+ * 设置静默自动下载。关闭时立刻停止后续的自动下载 / 自动安装：
+ * 已经在下的一包不中断（半包没法用），只是不再自动开始新的下载。
+ */
+export function setSilentAutoDownload(enabled: boolean): UpdatePrefs {
+  const next = { ...prefs, silentAutoDownload: enabled !== false }
+  if (next.silentAutoDownload === prefs.silentAutoDownload) return prefs
+  prefs = next
+  writeJson(PREFS_FILE, prefs)
+  log('info', prefs.silentAutoDownload ? '已开启静默自动更新' : '已关闭静默自动更新：发现新版本只提示，不自动下载')
+  if (prefs.silentAutoDownload && status.state === 'available') {
+    // 关闭期间积攒的版本，重新打开后立刻开始下载
+    void checkForUpdatesThenDownload()
+  }
+  return prefs
+}
+
+async function checkForUpdatesThenDownload(): Promise<void> {
+  maybeDownload(status.version)
 }
 
 /** 启动后首次检查的延迟：避开首屏加载抢带宽 */
@@ -246,21 +290,35 @@ function onScheduleChanged(): void {
 }
 
 /** 下载闸门：上课时段不下载（不抢教室网络），下课 5 分钟后再来 */
-function maybeDownload(version?: string): void {
+function maybeDownload(version?: string, manual = false): void {
   if (!app.isPackaged || downloading || installStarted) return
-  const gate = evaluateUpdateWindow()
-  if (gate.paused) {
-    log('info', `已发现新版本，${gate.reason}`)
-    push({ state: 'available', version, message: '上课时段，已推迟更新' })
-    scheduleResume()
+  // 关闭静默更新时只发一条「有新版本」状态，把下载留给用户点：不占带宽、不打扰上课
+  if (!manual && !prefs.silentAutoDownload) {
+    log('info', `已发现新版本 ${version ?? ''}，静默更新已关闭，等待手动下载`)
+    push({ state: 'available', version, message: '已发现新版本，静默更新已关闭' })
     return
   }
-  void startDownload()
+  // 手动点「下载」是明确的用户意图：上课时段也立刻开始，不再推迟
+  if (!manual) {
+    const gate = evaluateUpdateWindow()
+    if (gate.paused) {
+      log('info', `已发现新版本，${gate.reason}`)
+      push({ state: 'available', version, message: '上课时段，已推迟更新' })
+      scheduleResume()
+      return
+    }
+  }
+  void startDownload(manual)
 }
 
 /** 主动下载（autoDownload 之外再兜一层，某些代理/镜像配置下不会自动触发） */
-async function startDownload(): Promise<void> {
+async function startDownload(manual = false): Promise<void> {
   if (!app.isPackaged || downloading || installStarted) return
+  // 静默更新关闭时只允许手动触发下载（托盘/设置页点「下载」）
+  if (!manual && !prefs.silentAutoDownload) {
+    push({ state: 'available', version: status.version, message: '已发现新版本，静默更新已关闭' })
+    return
+  }
   downloading = true
   currentPercent = -1
   armStallTimer()
@@ -280,8 +338,16 @@ async function startDownload(): Promise<void> {
  * quitAndInstall(true, true) 会用 `/S --force-run --updated` 启动 NSIS 安装包：
  * 全程无界面、覆盖原目录、装完自动把应用重新拉起来，所以用户不需要点任何东西。
  */
-function scheduleInstall(version?: string): void {
+function scheduleInstall(version?: string, force = false): void {
   if (installStarted) return
+  if (!force && !prefs.silentAutoDownload) {
+    // 已下载完成也不自动重启：教室里重启大屏必须在用户点「立即安装」时发生
+    disarmStallTimer()
+    downloading = false
+    log('info', '新版本已下载，静默安装已关闭，等待手动安装')
+    push({ state: 'downloaded', version, message: '新版本已下载，等待手动安装' })
+    return
+  }
   const gate = evaluateUpdateWindow()
   if (gate.paused) {
     // 已下载完成也先不装：静默安装会退出并重启应用，上课中途不能打断大屏
@@ -377,6 +443,8 @@ export function setupAutoUpdate(): void {
     return
   }
   disableSignatureCheck()
+  prefs = readUpdatePrefs()
+  log('info', prefs.silentAutoDownload ? '静默自动更新：开启' : '静默自动更新：关闭（只提示，不自动下载）')
   setUpdateScheduleLogger((level, message) => log(level, message))
   setUpdateScheduleChangeListener(() => onScheduleChanged())
   // 全静默链路：自动检查 → 自动下载 → 自动静默安装 → 自动重启
@@ -488,12 +556,13 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
 }
 
 export async function downloadUpdate(): Promise<UpdateStatus> {
-  maybeDownload(status.version)
+  // 手动点「下载更新」：不受静默开关限制
+  maybeDownload(status.version, true)
   return status
 }
 
 /** 界面上手动点「立即安装」也走静默安装，保持行为一致 */
 export function installUpdate(): void {
   if (!app.isPackaged) return
-  scheduleInstall(status.version)
+  scheduleInstall(status.version, true)
 }

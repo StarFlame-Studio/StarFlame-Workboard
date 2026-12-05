@@ -124,6 +124,9 @@ export interface SfDesktopBridge {
     /** 回退到指定历史版本：下载安装包并启动安装程序 */
     rollback(version: string): Promise<SfRollbackResult>
     onRollback(cb: (progress: SfRollbackProgress) => void): () => void
+    /** 静默自动更新开关（旧版主进程没有这两个方法，调用前先判断） */
+    silentAuto?(): Promise<{ silentAutoDownload: boolean }>
+    setSilentAuto?(enabled: boolean): Promise<{ silentAutoDownload: boolean }>
   }
   print: { page(): Promise<void> }
   /** 系统主音量（仅 Windows 桌面端提供；旧版主进程或网页端为 undefined） */
