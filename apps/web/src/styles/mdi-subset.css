@@ -126,6 +126,9 @@
 .mdi-auto-fix::before {
   content: "\F0068";
 }
+.mdi-autorenew::before {
+  content: "\F006A";
+}
 .mdi-backspace::before {
   content: "\F006E";
 }
