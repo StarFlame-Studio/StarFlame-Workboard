@@ -153,6 +153,9 @@
 .mdi-blur-off::before {
   content: "\F00B7";
 }
+.mdi-blur-radial::before {
+  content: "\F00B8";
+}
 .mdi-book::before {
   content: "\F00BA";
 }
@@ -180,8 +183,14 @@
 .mdi-border-outside::before {
   content: "\F00CE";
 }
+.mdi-box-shadow::before {
+  content: "\F0637";
+}
 .mdi-brightness-2::before {
   content: "\F00DB";
+}
+.mdi-brightness-6::before {
+  content: "\F00DF";
 }
 .mdi-brightness-7::before {
   content: "\F00E0";
@@ -624,6 +633,9 @@
 .mdi-numeric-1-box::before {
   content: "\F03A4";
 }
+.mdi-opacity::before {
+  content: "\F05CC";
+}
 .mdi-open-in-new::before {
   content: "\F03CC";
 }
@@ -683,6 +695,9 @@
 }
 .mdi-radiobox-marked::before {
   content: "\F043E";
+}
+.mdi-record-circle-outline::before {
+  content: "\F0EC3";
 }
 .mdi-refresh::before {
   content: "\F0450";
