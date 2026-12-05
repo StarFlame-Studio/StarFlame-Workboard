@@ -20,7 +20,7 @@
       height="100%"
       :red-offset="cfg.redOffset"
       :refraction="cfg.refraction"
-      :renderer="cfg.renderer"
+      :renderer="cardRenderer"
       :saturation="cfg.saturation"
       :x-channel="cfg.xChannel"
       :y-channel="cfg.yChannel"
@@ -34,7 +34,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import GlassSurface from './GlassSurface.vue'
 import { cardThemeMode } from '@/lib/cardTheme'
 import { glassBackdrop, glassBackdropTint, liquidGlassConfig } from '@/lib/liquidGlass'
-import { registerGlass, sceneFailed } from '@/lib/glassScene'
+import { registerGlass, requestRedraw, sceneFailed } from '@/lib/glassScene'
 
 const active = computed(() => cardThemeMode.value === 'liquid')
 /**
@@ -46,6 +46,8 @@ const useShared = computed(
   () => active.value && Boolean(glassBackdrop.value) && !sceneFailed.value,
 )
 const cfg = computed(() => liquidGlassConfig.value)
+/** 共享渲染失败后必须走 SVG：否则 renderer='auto' 会按 backdrop 重新给每张卡建 WebGL 上下文 */
+const cardRenderer = computed(() => (sceneFailed.value ? 'svg' : cfg.value.renderer))
 const backdropElement = computed(() => glassBackdrop.value)
 /** 背景遮罩暗度：WebGL 采样纯背景图后按它压暗，卡片才不会比周围背景亮 */
 const tint = computed(() => glassBackdropTint.value)
@@ -77,7 +79,10 @@ onMounted(() => {
   measure()
   const host = hostRef.value?.parentElement
   if (host && typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(() => measure())
+    observer = new ResizeObserver(() => {
+      measure()
+      requestRedraw()
+    })
     observer.observe(host)
   }
   syncRegistration()
