@@ -143,6 +143,8 @@ let statusListener: ((next: UpdateStatus) => void) | null = null
 let checking = false
 let downloading = false
 let installStarted = false
+/** 用户点了「立即更新」：忽略静默开关与上课时段，下载完直接装 */
+let immediateUpdate = false
 let retries = 0
 let currentPercent = -1
 
@@ -338,7 +340,7 @@ async function startDownload(manual = false): Promise<void> {
  * quitAndInstall(true, true) 会用 `/S --force-run --updated` 启动 NSIS 安装包：
  * 全程无界面、覆盖原目录、装完自动把应用重新拉起来，所以用户不需要点任何东西。
  */
-function scheduleInstall(version?: string, force = false): void {
+function scheduleInstall(version?: string, force = false, ignoreGate = false): void {
   if (installStarted) return
   if (!force && !prefs.silentAutoDownload) {
     // 已下载完成也不自动重启：教室里重启大屏必须在用户点「立即安装」时发生
@@ -348,7 +350,7 @@ function scheduleInstall(version?: string, force = false): void {
     push({ state: 'downloaded', version, message: '新版本已下载，等待手动安装' })
     return
   }
-  const gate = evaluateUpdateWindow()
+  const gate = ignoreGate ? { paused: false, reason: '', resumeAt: null } : evaluateUpdateWindow()
   if (gate.paused) {
     // 已下载完成也先不装：静默安装会退出并重启应用，上课中途不能打断大屏
     log('info', `安装已推迟：${gate.reason}`)
@@ -481,7 +483,7 @@ export function setupAutoUpdate(): void {
     checking = false
     retries = 0
     push({ state: 'available', version: info.version })
-    maybeDownload(info.version)
+    maybeDownload(info.version, immediateUpdate)
   })
   autoUpdater.on('update-not-available', (info) => {
     checking = false
@@ -495,7 +497,8 @@ export function setupAutoUpdate(): void {
   })
   autoUpdater.on('update-downloaded', (info) => {
     push({ state: 'downloaded', version: info.version })
-    scheduleInstall(info.version)
+    scheduleInstall(info.version, immediateUpdate, immediateUpdate)
+    immediateUpdate = false
   })
   autoUpdater.on('error', (err) => {
     const message = errorMessage(err)
@@ -564,5 +567,27 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
 /** 界面上手动点「立即安装」也走静默安装，保持行为一致 */
 export function installUpdate(): void {
   if (!app.isPackaged) return
-  scheduleInstall(status.version, true)
+  // 用户手动点「立即安装」：上课时段也直接装
+  scheduleInstall(status.version, true, true)
+}
+
+/**
+ * 用户点「立即更新」：立刻下载，下载完直接安装重启。
+ * 绕过静默开关与上课时段限制——手动操作就是要现在更新。
+ */
+export function startImmediateUpdate(): void {
+  if (!app.isPackaged) return
+  immediateUpdate = true
+  if (status.state === 'downloaded') {
+    scheduleInstall(status.version, true, true)
+    immediateUpdate = false
+    return
+  }
+  if (status.state === 'available') {
+    maybeDownload(status.version, true)
+    return
+  }
+  if (checking) return
+  log('info', '用户要求立即更新，开始检查')
+  void checkForUpdates().catch(() => undefined)
 }
