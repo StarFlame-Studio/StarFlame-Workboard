@@ -140,6 +140,13 @@ function ensureMapTexture(w: number, h: number, scale: number, bend: number): We
   const key = Math.round(w) + 'x' + Math.round(h) + '|' + scale + '|' + bend
   const cached = maps.get(key)
   if (cached) return cached
+  // 缓存上限：卡片尺寸/断点变化会不断产生新的键，不设上限会一直吃显存
+  if (maps.size >= 48) {
+    for (const texture of maps.values()) {
+      if (texture) gl.deleteTexture(texture)
+    }
+    maps.clear()
+  }
   const tex = gl.createTexture()
   maps.set(key, tex)
   gl.bindTexture(gl.TEXTURE_2D, tex)
@@ -149,7 +156,7 @@ function ensureMapTexture(w: number, h: number, scale: number, bend: number): We
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   const canvasMap = buildDisplacementCanvas(w, h, scale, bend)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvasMap)
-  mapStats.value = { loaded: mapStats.value.loaded + 1, total: maps.size, error: mapStats.value.error }
+  if (debugOn) mapStats.value = { loaded: mapStats.value.loaded + 1, total: maps.size, error: mapStats.value.error }
   return tex
 }
 
@@ -176,6 +183,9 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
 
 /** 视口尺寸的「拍平」背景纹理：按页面最终呈现（cover + 1.05 缩放）预先画好 */
 let flatCanvas: HTMLCanvasElement | null = null
+
+/** 调试角标是否开启（?glassdebug=1）：关着的时候不更新统计状态，避免每帧触发响应式通知 */
+const debugOn = typeof window !== 'undefined' && window.location.search.includes('glassdebug')
 
 /** 当前背景纹理用的像素倍率（先 1 后升级到 dpr） */
 let currentRatio = 0
@@ -280,10 +290,28 @@ function draw(): void {
   }
 }
 
+/** 画布上是否还有上一帧的内容（用于「没有背景图时只清一次」） */
+let canvasHasContent = false
+
+function clearCanvasOnce(): void {
+  if (!gl || !canvas || !canvasHasContent) return
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.disable(gl.SCISSOR_TEST)
+  gl.clearColor(0, 0, 0, 0)
+  gl.clear(gl.COLOR_BUFFER_BIT)
+  canvasHasContent = false
+}
+
 function drawInner(): void {
   if (!gl || !canvas || !program) return
   const img = glassBackdrop.value
-  if (!img) return
+  if (!img) {
+    // 没有可采样的背景（删壁纸、关背景、采样图加载失败）时必须清屏，
+    // 否则上一帧画上去的玻璃块会一直留在画布上变成残留色块
+    clearCanvasOnce()
+    return
+  }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
   if (!ensureBackdrop()) return
   const cfg = liquidGlassConfig.value
@@ -362,7 +390,8 @@ function drawInner(): void {
     drawn += 1
   }
   gl.disable(gl.SCISSOR_TEST)
-  drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
+  canvasHasContent = drawn > 0
+  if (debugOn) drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
 }
 
 function loop(): void {
@@ -447,20 +476,15 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 起步那一帧要额外补画一次：从静止转滚动时，第一个 scroll 事件里读到的位置
   // 可能还是移动前的（合成器先动、主线程后收到），按旧位置画就会滞后一帧；
   // 连续滚动时每个事件都跟得上，所以只在「静默后第一次滚动」补一帧。
-  let drawing = false
   let lastScrollAt = 0
   const onScroll = () => {
-    if (drawing) return
     const now = performance.now()
     const starting = now - lastScrollAt > 200
     lastScrollAt = now
-    drawing = true
-    try {
-      draw()
-    } finally {
-      drawing = false
-    }
-    if (starting) markDirty()
+    // 触屏/高刷屏一次滚动会派发多个事件，逐次同步绘制会在同一帧里重画好几遍；
+    // 平时只置脏交给 rAF 合并，只有「从静止刚开始滚」时才同步补一帧消除起步延迟。
+    if (starting) draw()
+    markDirty()
   }
   const onResize = () => markDirty()
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
