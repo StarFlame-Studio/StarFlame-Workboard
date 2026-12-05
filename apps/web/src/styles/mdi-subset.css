@@ -279,6 +279,9 @@
 .mdi-clock-alert-outline::before {
   content: "\F05CE";
 }
+.mdi-clock-check-outline::before {
+  content: "\F0FA9";
+}
 .mdi-clock-end::before {
   content: "\F0151";
 }
