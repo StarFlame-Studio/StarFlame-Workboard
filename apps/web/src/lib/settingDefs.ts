@@ -57,7 +57,7 @@ export const SETTING_DEFS: SettingDef[] = [
   num('liquid.redOffset', '红通道偏移', 0, -40, 40, 1, 'mdi-record-circle-outline', '与另两个通道的差值决定色散强弱'),
   num('liquid.greenOffset', '绿通道偏移', 2, -40, 40, 1, 'mdi-record-circle-outline', ''),
   num('liquid.blueOffset', '蓝通道偏移', 5, -40, 40, 1, 'mdi-record-circle-outline', '三个偏移越接近，彩边越弱'),
-  num('liquid.backdropBlur', '背景模糊（px）', 2.5, 0, 12, 0.5, 'mdi-blur-left', '折射层背后的模糊半径；越大越好读，但也越糊'),
+  num('liquid.backdropBlur', '背景模糊（px）', 2.5, 0, 12, 0.5, 'mdi-blur', '折射层背后的模糊半径；越大越好读，但也越糊'),
   num('liquid.frostLight', '霜层不透明度（亮色）', 0.2, 0, 1, 0.02, 'mdi-circle-opacity', '卡片底色不透明度；亮色下发白的主要来源，0.2 左右最通透'),
   num('liquid.frostDark', '霜层不透明度（暗色）', 0.18, 0, 1, 0.02, 'mdi-circle-opacity', '暗色下越薄越透亮，太厚会糊成灰板'),
   num('liquid.rimLight', '描边亮度（亮色）', 0.46, 0, 1, 0.02, 'mdi-border-color', '卡片 1px 描边的白色不透明度'),
