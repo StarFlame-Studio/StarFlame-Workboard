@@ -1121,10 +1121,18 @@ async function retryLoad(): Promise<void> {
 /** 看板布局：wall = 作业墙（新），classic = 经典网格 */
 type LayoutMode = 'wall' | 'classic'
 const LAYOUT_KEY = 'sf.boardLayout'
-// 默认经典布局；用户手动切换后记住选择
-const layoutMode = ref<LayoutMode>(
-  localStorage.getItem(LAYOUT_KEY) === 'wall' ? 'wall' : 'classic',
-)
+/** 窄屏判定与 Vuetify 的 md 断点对齐：手机/小屏平板进作业板默认用作业墙 */
+const NARROW_SCREEN_QUERY = '(max-width: 960px)'
+// 默认布局：用户手动切换过就按记忆；没切换过时，移动端用作业墙、宽屏用经典
+const layoutMode = ref<LayoutMode>((() => {
+  const stored = localStorage.getItem(LAYOUT_KEY)
+  if (stored === 'wall' || stored === 'classic') return stored
+  try {
+    return window.matchMedia(NARROW_SCREEN_QUERY).matches ? 'wall' : 'classic'
+  } catch {
+    return 'classic'
+  }
+})())
 
 function toggleLayout(): void {
   layoutMode.value = layoutMode.value === 'wall' ? 'classic' : 'wall'
@@ -1908,6 +1916,8 @@ function maybeAskTutorial(): void {
     return
   }
   if (isBasicTutorialSeen()) return
+  // 首次进入只在一体机、教师设备上询问：学生/家长/游客设备不弹教程，避免打扰
+  if (session.role !== 'terminal' && session.role !== 'teacher') return
   tutorialAskOpen.value = true
 }
 
