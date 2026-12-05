@@ -1445,6 +1445,9 @@ const wallpaperSettled = computed(
 
 function revealBoard(): void {
   if (!skeletonMounted.value) return
+  // 数据没就绪（超时兜底触发、或加载失败）时绝不能撤骨架屏：
+  // 看板主体是 v-if="dataReady"，撤掉后只剩壁纸，错误提示和重试按钮也一起消失
+  if (!board.loaded) return
   // 同一帧内撤掉骨架屏并显示看板：壁纸早已就绪，不会露出空白帧
   skeletonMounted.value = false
 }
