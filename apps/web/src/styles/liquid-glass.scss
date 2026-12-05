@@ -20,10 +20,14 @@ html.ct-liquid .has-glass {
   box-shadow: none !important;
 }
 
-/* 顶栏：v-toolbar 自己有不透明底色，液态玻璃下要让共享画布的折射透出来 */
+/* 顶栏：覆盖 v-toolbar 的不透明底色，用跟随主题的半透明色压一层，
+   让共享画布的折射透出来，但整体仍是「有颜色的玻璃条」 */
 html.ct-liquid .board-bar.has-glass {
-  background: transparent !important;
+  background: rgba(var(--v-theme-surface), 0.32) !important;
   box-shadow: none !important;
+  /* 折射由共享画布绘制，这里再叠一层背景模糊会把它糊掉 */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* 顶栏内容压在玻璃层之上 */

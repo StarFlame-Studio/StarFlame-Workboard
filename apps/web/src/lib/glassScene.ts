@@ -88,6 +88,12 @@ interface Item {
 export const sceneActive = ref(false)
 /** 共享渲染器是否已失效（WebGL 上下文丢失且没能恢复）。 */
 export const sceneFailed = ref(false)
+/**
+ * 共享画布是否真的画出了第一帧（背景纹理已上传 + 至少画成一张卡）。
+ * 卡片据此才切到 decorOnly、骨架屏据此才撤——只判断「有壁纸元素」是不够的：
+ * 壁纸已加载不代表纹理已上传，更不代表画布已画出内容。
+ */
+export const sceneReady = ref(false)
 /** 现场状态原因，调试角标用：ok / no-webgl / shader / lost / retry。 */
 export const sceneStatus = ref('init')
 /** 位移贴图加载状态，调试角标用：loaded 已就绪张数 / total 用到的总张数。 */
@@ -156,7 +162,10 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
   }
   img.onerror = () => {
     sceneStatus.value = 'wallpaper-cors'
-    console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败）')
+    // 拿不到纹理就必须真正回退（卡片改用逐卡路径），否则共享画布画不出东西、
+    // 而卡片又是 decorOnly，玻璃会整个消失
+    sceneFailed.value = true
+    console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败），回退逐卡折射')
   }
   img.src = url
   textureImages.set(url, img)
@@ -223,7 +232,8 @@ function buildBackdrop(ratio: number): boolean {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flatCanvas)
   } catch (error) {
     sceneStatus.value = 'wallpaper-tainted'
-    console.warn('[glass-scene] 背景纹理上传失败', error)
+    sceneFailed.value = true
+    console.warn('[glass-scene] 背景纹理上传失败，回退逐卡折射', error)
     return false
   }
   currentRatio = ratio
@@ -249,7 +259,11 @@ function ensureBackdrop(): boolean {
   if (!gl) return false
   const node = glassBackdrop.value
   if (!node || !node.complete || !node.naturalWidth) return false
-  if (backdropKey === backdropKeyFor(currentRatio)) return true
+  if (backdropKey === backdropKeyFor(currentRatio)) {
+    // 缓存命中也可能还没升到设备像素（首帧是先按 1 倍建的），这里补一次升级检查
+    scheduleUpgrade()
+    return true
+  }
   if (!buildBackdrop(1)) return false
   scheduleUpgrade()
   return true
@@ -284,13 +298,14 @@ function drawInner(): void {
   if (!gl || !canvas || !program) return
   const img = glassBackdrop.value
   if (!img) {
-    // 没有可采样的背景（删壁纸、关背景、采样图加载失败）时必须清屏， 否则上一帧画上去的玻璃块会一直留在画布上变成残留色块。
+    // 没有可采样的背景时必须清屏，否则上一帧的玻璃块会残留
     clearCanvasOnce()
+    sceneReady.value = false
     return
   }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
-  if (!ensureBackdrop()) return
-  const cfg = liquidGlassConfig.value
+  // 必须先确定 dpr 再建纹理：buildBackdrop 会按 dpr 决定是否排分辨率升级，
+  // 若此刻 dpr 还是初始值 1，升级会被判成「不需要」而永远停在 1 倍纹理
   const cssW = window.innerWidth
   const cssH = window.innerHeight
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
@@ -299,6 +314,12 @@ function drawInner(): void {
     canvas.width = Math.max(1, Math.round(cssW * dpr))
     canvas.height = Math.max(1, Math.round(cssH * dpr))
   }
+  if (!ensureBackdrop()) {
+    // 纹理尚未上传成功（首帧必然走这里）：此时不能算就绪，卡片也不该提前切 decorOnly
+    sceneReady.value = false
+    return
+  }
+  const cfg = liquidGlassConfig.value
   // viewport 覆盖整块画布，具体每张卡用 scissor 裁
   gl.viewport(0, 0, canvas.width, canvas.height)
   gl.clearColor(0, 0, 0, 0)
@@ -318,7 +339,7 @@ function drawInner(): void {
     const rect = item.el.getBoundingClientRect()
     if (!rect.width || !rect.height) continue
     if (rect.bottom <= 0 || rect.top >= cssH || rect.right <= 0 || rect.left >= cssW) continue
-    // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
+    // 先切到 1 号单元再建贴图，否则新纹理绑到 0 号会把背景纹理顶掉（灰卡片）
     gl.activeTexture(gl.TEXTURE1)
     const mapTex = ensureMapTexture(rect.width, rect.height, cfg.distortionScale, cfg.edgeBend)
     if (!mapTex) continue
@@ -363,6 +384,8 @@ function drawInner(): void {
   }
   gl.disable(gl.SCISSOR_TEST)
   canvasHasContent = drawn > 0
+  const readyNow = drawn > 0
+  if (sceneReady.value !== readyNow) sceneReady.value = readyNow
   if (debugOn) drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
 }
 
@@ -382,6 +405,11 @@ function schedule(): void {
 function markDirty(): void {
   dirty = true
   schedule()
+}
+
+/** 供组件在布局变化（卡片尺寸/内容更新）后请求重绘 */
+export function requestRedraw(): void {
+  markDirty()
 }
 
 function buildProgram(): boolean {
@@ -420,6 +448,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 新上下文里没有任何纹理：必须清掉上一轮上下文的缓存键， 否则 ensureBackdrop/ensureMapTexture 会以为「已经传过」而跳过上传， 采样空纹理的结果就是整块卡片变黑。
   backdropTexture = null
   backdropKey = ''
+  sceneReady.value = false
   maps.clear()
   if (!buildProgram()) {
     sceneFailed.value = true
@@ -436,6 +465,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     event.preventDefault()
     sceneStatus.value = 'lost'
     sceneFailed.value = true
+    sceneReady.value = false
     console.warn('[glass-scene] WebGL 上下文丢失，液态玻璃已回退到 SVG 折射')
   })
 

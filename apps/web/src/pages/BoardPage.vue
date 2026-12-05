@@ -626,6 +626,7 @@ import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
 import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
+import { requestRedraw, sceneFailed, sceneReady } from '@/lib/glassScene'
 import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
@@ -1130,10 +1131,18 @@ async function retryLoad(): Promise<void> {
 /** 看板布局：wall = 作业墙（新），classic = 经典网格 */
 type LayoutMode = 'wall' | 'classic'
 const LAYOUT_KEY = 'sf.boardLayout'
-// 默认经典布局；用户手动切换后记住选择
-const layoutMode = ref<LayoutMode>(
-  localStorage.getItem(LAYOUT_KEY) === 'wall' ? 'wall' : 'classic',
-)
+/** 窄屏判定与 Vuetify 的 md 断点对齐：手机/小屏平板进作业板默认用作业墙 */
+const NARROW_SCREEN_QUERY = '(max-width: 960px)'
+// 默认布局：用户手动切换过就按记忆；没切换过时，移动端用作业墙、宽屏用经典
+const layoutMode = ref<LayoutMode>((() => {
+  const stored = localStorage.getItem(LAYOUT_KEY)
+  if (stored === 'wall' || stored === 'classic') return stored
+  try {
+    return window.matchMedia(NARROW_SCREEN_QUERY).matches ? 'wall' : 'classic'
+  } catch {
+    return 'classic'
+  }
+})())
 
 function toggleLayout(): void {
   layoutMode.value = layoutMode.value === 'wall' ? 'classic' : 'wall'
@@ -1429,18 +1438,33 @@ function revealBoard(): void {
   skeletonMounted.value = false
 }
 
+/**
+ * 玻璃是否已经能出图：共享画布画出第一帧，或已确认回退到逐卡路径。
+ * 只等壁纸加载完是不够的——壁纸加载完成 ≠ 纹理已上传 ≠ 画布已画出内容，
+ * 这就是「骨架屏撤掉后卡片先白一下」的来源。
+ */
+const glassSettled = computed(
+  () =>
+    // 非液态玻璃、没开背景图时根本没有共享画布可等，必须立即放行，
+    // 否则骨架屏只能等 3 秒兜底（默认/磨砂玻璃主题都会被拖慢）
+    cardThemeMode.value !== 'liquid' ||
+    !bg.value.enabled ||
+    !wallpaperUrl.value ||
+    sceneReady.value ||
+    sceneFailed.value,
+)
+
 watch(
-  [() => board.loaded, wallpaperSettled],
-  ([loaded, settled]) => {
-    if (!loaded || !settled) return
-    // 看板此刻已经在骨架屏下面渲染好了，淡出骨架屏即可，不会露出空白帧
-    window.setTimeout(revealBoard, 350)
+  [() => board.loaded, wallpaperSettled, glassSettled],
+  ([loaded, wallpaper, glass]) => {
+    if (!loaded || !wallpaper || !glass) return
+    window.setTimeout(revealBoard, 200)
   },
   { immediate: true },
 )
 
-// 兜底：壁纸迟迟不落地也不能把看板永远挡在骨架屏后面
-const revealFallbackTimer = window.setTimeout(revealBoard, 1500)
+// 兜底：任何一环卡住都不能把看板永远挡在骨架屏后面
+const revealFallbackTimer = window.setTimeout(revealBoard, 3000)
 
 // 壁纸模糊同样要喂给玻璃：拍平纹理时要按同样的模糊画，否则卡片内外清晰度不一致
 watch(
@@ -1998,6 +2022,8 @@ function maybeAskTutorial(): void {
     return
   }
   if (isBasicTutorialSeen()) return
+  // 首次进入只在一体机、教师设备上询问：学生/家长/游客设备不弹教程，避免打扰
+  if (session.role !== 'terminal' && session.role !== 'teacher') return
   tutorialAskOpen.value = true
 }
 
@@ -2266,6 +2292,12 @@ onMounted(async () => {
   }, FALLBACK_INTERVAL)
 })
 
+// 数据/日期变化后卡片会被重排，但单卡尺寸可能没变（ResizeObserver 收不到），
+// 这里主动请求一次重绘，避免玻璃折射停在旧位置
+watch([() => board.data, () => board.date], () => {
+  requestRedraw()
+})
+
 onBeforeUnmount(() => {
   window.clearTimeout(revealFallbackTimer)
   if (refreshTimer) window.clearInterval(refreshTimer)
@@ -2478,6 +2510,11 @@ onBeforeUnmount(() => {
 
 .board-bar {
   border-bottom: 1px solid var(--border);
+  /* 跟随主题的半透明底色：亮色取亮 surface、暗色取暗 surface，
+     内容从下面滚过时用背景模糊柔化，避免半透明层里出现锐利文字 */
+  background: rgba(var(--v-theme-surface), 0.45) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
 }
 
 .board-bar :deep(.v-toolbar__append) { gap: 2px; margin-inline-end: 10px; }
