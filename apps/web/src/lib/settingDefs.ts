@@ -1,5 +1,4 @@
 import { TONE_PRESETS } from './soundPresets'
-import { LIQUID_DEFAULTS } from './liquidGlass'
 import { TTS_VOICE_OPTIONS, DEFAULT_SPEAK_VOICE } from './ttsVoices'
 
 export type SettingType = 'boolean' | 'number' | 'string' | 'select' | 'json'
@@ -38,23 +37,43 @@ export const SETTING_DEFS: SettingDef[] = [
     options: [{ title: '默认', value: 'default' }, { title: '磨砂玻璃', value: 'glass' }, { title: '液态玻璃', value: 'liquid' }] },
 
   // ---- 液态玻璃 liquid.* ----
-  // 选中「液态玻璃」后才会在设置页展开。所有参数都直接喂给 components/ui/GlassSurface.vue，
-  // 默认值唯一来源是 lib/liquidGlass.ts 的 LIQUID_DEFAULTS。
-  num('liquid.distortionScale', '折射强度', LIQUID_DEFAULTS.distortionScale, -400, -40, 10, 'mdi-magnify-scan', '绝对值越大，玻璃把背景推开的幅度越大；位移按卡片短边比例计算，上限 22% 短边'),
-  num('liquid.edgeBend', '贴边折射', LIQUID_DEFAULTS.edgeBend, 0, 1, 0.05, 'mdi-border-outside', '只有靠近边框一圈的弯曲强度；0 = 整块均匀放大、不做贴边透镜'),
-  num('liquid.displace', '边缘柔化（px）', LIQUID_DEFAULTS.displace, 0, 4, 0.1, 'mdi-blur', '折射结果的模糊量，0 为锐利折射'),
-  num('liquid.backgroundOpacity', '霜层不透明度', LIQUID_DEFAULTS.backgroundOpacity, 0, 0.5, 0.02, 'mdi-circle-opacity', '卡片自身的底色，越大越不透'),
-  num('liquid.saturation', '折射饱和度', LIQUID_DEFAULTS.saturation, 0.5, 2.5, 0.05, 'mdi-palette-swatch-outline', '透过玻璃的背景颜色浓度'),
-  num('liquid.redOffset', '红通道偏移', LIQUID_DEFAULTS.redOffset, -100, 100, 5, 'mdi-border-color', '三色通道各偏移一点会形成色散；默认 0 = 无色散'),
-  num('liquid.greenOffset', '绿通道偏移', LIQUID_DEFAULTS.greenOffset, -100, 100, 5, 'mdi-border-color', ''),
-  num('liquid.blueOffset', '蓝通道偏移', LIQUID_DEFAULTS.blueOffset, -100, 100, 5, 'mdi-border-color', ''),
-  bool('liquid.refraction', '启用边缘折射', LIQUID_DEFAULTS.refraction, 'mdi-pill', '关闭后只剩普通毛玻璃（更省性能）'),
-  { key: 'liquid.renderer', title: '渲染方式', desc: '自动：配置了背景图时走 GPU（WebGL）折射、性能最好；没有背景图时退回 SVG 或毛玻璃', icon: 'mdi-tune-variant', type: 'select', default: LIQUID_DEFAULTS.renderer,
-    options: [{ title: '自动', value: 'auto' }, { title: 'SVG 折射', value: 'svg' }, { title: 'WebGL', value: 'webgl' }] },
-  { key: 'liquid.xChannel', title: '水平采样通道', desc: '位移贴图取哪个颜色通道当水平位移（默认 R，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.xChannel,
-    options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },
-  { key: 'liquid.yChannel', title: '垂直采样通道', desc: '位移贴图取哪个颜色通道当垂直位移（默认 G，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.yChannel,
-    options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },
+  // 选中「液态玻璃」后才会在设置页展开。数值全部由 lib/liquidGlassSettings.ts
+  // 翻译成 CSS 变量（皮肤层）或组件 props（折射层），作用于全局所有玻璃卡片/胶囊。
+  // 这里的 default 就是唯一来源：liquidGlassSettings 的 LIQUID_GLASS_DEFAULTS 直接 getDefault 读取。
+  // 这一组默认值是按「去泛白 + 暗色不发闷」调过的一版：
+  //   · 亮色：霜层/高光/描边压到原来的一半左右 → 不再整片发白
+  //   · 暗色：霜层更薄、描边与边缘高光更亮 → 玻璃接住光，不会糊成一块灰板
+  //   · 折射强度/折射带按「细窄、克制」的取向调过（-70 / 0.05），通道偏移 0/2/5 → 彩边很淡
+  //   · 饱和度略提，把透过来的背景颜色补回来
+  // 之后又单独把暗色卡片提亮了一档：霜层底色（在 liquidGlassSettings 里）从近黑抬到暖灰，
+  // 高光/描边/厚度/内晕各加一点 —— 见后面几个「（暗色）」项的数值。
+  num('liquid.distortionScale', '折射强度', -70, -400, -40, 10, 'mdi-magnify-scan', '位移贴图缩放；绝对值越大弯折越强，默认 -70'),
+  num('liquid.borderWidth', '折射带宽度', 0.05, 0.02, 0.3, 0.01, 'mdi-border-outside', '贴边折射带占短边的比例（再 ×0.5），默认 0.05'),
+  num('liquid.refractBlur', '贴图柔化', 2.8, 0, 12, 0.5, 'mdi-blur', '位移贴图的高斯 σ；过大边缘会发雾，默认 2.8'),
+  num('liquid.saturation', '折射饱和度', 1.6, 0.5, 2.5, 0.05, 'mdi-palette-swatch-outline', '折射后背景的饱和度，默认 1.6'),
+  num('liquid.brightness', '中性亮度', 50, 30, 70, 1, 'mdi-brightness-6', '贴图中性区灰度；保持 50，偏离会造成整体位移'),
+  num('liquid.neutralOpacity', '中性层不透明度', 1, 0.5, 1, 0.01, 'mdi-opacity', '必须 1；小于 1 会让位移渐变漏出，导致背景整体偏移'),
+  num('liquid.displace', '散景', 0, 0, 4, 0.1, 'mdi-blur-radial', '额外 5×5 采样柔化，0 关闭；越大越糊也越慢'),
+  num('liquid.redOffset', '红通道偏移', 0, -40, 40, 1, 'mdi-record-circle-outline', '与另两个通道的差值决定色散强弱'),
+  num('liquid.greenOffset', '绿通道偏移', 2, -40, 40, 1, 'mdi-record-circle-outline', ''),
+  num('liquid.blueOffset', '蓝通道偏移', 5, -40, 40, 1, 'mdi-record-circle-outline', '三个偏移越接近，彩边越弱'),
+  num('liquid.backdropBlur', '背景模糊（px）', 2.5, 0, 12, 0.5, 'mdi-blur-left', '折射层背后的模糊半径；越大越好读，但也越糊'),
+  num('liquid.frostLight', '霜层不透明度（亮色）', 0.2, 0, 1, 0.02, 'mdi-circle-opacity', '卡片底色不透明度；亮色下发白的主要来源，0.2 左右最通透'),
+  num('liquid.frostDark', '霜层不透明度（暗色）', 0.18, 0, 1, 0.02, 'mdi-circle-opacity', '暗色下越薄越透亮，太厚会糊成灰板'),
+  num('liquid.rimLight', '描边亮度（亮色）', 0.46, 0, 1, 0.02, 'mdi-border-color', '卡片 1px 描边的白色不透明度'),
+  num('liquid.rimDark', '描边亮度（暗色）', 0.3, 0, 1, 0.02, 'mdi-border-color', '暗色下这是玻璃唯一的高光线，别压太低'),
+  num('liquid.sheenLight', '高光强度（亮色）', 0.55, 0, 2, 0.05, 'mdi-weather-sunny', '135° 斜向反光的倍率；过高会整片泛白，0 关闭'),
+  num('liquid.sheenDark', '高光强度（暗色）', 0.85, 0, 2, 0.05, 'mdi-weather-sunny', ''),
+  num('liquid.thicknessLight', '玻璃厚度（亮色）', 0.08, 0, 0.5, 0.01, 'mdi-layers-outline', 'inset 2px 那圈厚度描边的浓度（亮色下是暗线）'),
+  num('liquid.thicknessDark', '玻璃厚度（暗色）', 0.28, 0, 0.5, 0.01, 'mdi-layers-outline', 'inset 2px 那圈厚度描边的浓度（暗色下是玻璃边缘的高光）'),
+  num('liquid.glowLight', '内晕（亮色）', 0.04, 0, 0.3, 0.01, 'mdi-radiobox-blank', '厚度向内晕开的范围浓度'),
+  num('liquid.glowDark', '内晕（暗色）', 0.13, 0, 0.3, 0.01, 'mdi-radiobox-blank', ''),
+  num('liquid.outerLight', '外投影强度（亮色）', 1, 0, 3, 0.1, 'mdi-box-shadow', '三层外投影的倍率，0 为无投影'),
+  num('liquid.outerDark', '外投影强度（暗色）', 1, 0, 3, 0.1, 'mdi-box-shadow', ''),
+  num('liquid.pillFrostLight', '胶囊霜层（亮色）', 0.3, 0, 1, 0.02, 'mdi-pill', '底栏按钮 / 学科按钮的底色不透明度'),
+  num('liquid.pillFrostDark', '胶囊霜层（暗色）', 0.3, 0, 1, 0.02, 'mdi-pill', ''),
+  num('liquid.pillSheenLight', '胶囊高光（亮色）', 0.85, 0, 2, 0.05, 'mdi-pill', '胶囊反光的倍率'),
+  num('liquid.pillSheenDark', '胶囊高光（暗色）', 0.9, 0, 2, 0.05, 'mdi-pill', ''),
 
   bool('timeCard.enabled', '启用时间卡片', true, 'mdi-clock-outline', '大号时钟与日期'),
   { key: 'display.emptySubjectDisplay', title: '空科目的显示方式', desc: '当日无作业的科目如何展示', icon: 'mdi-card-plus-outline', type: 'select', default: 'button',

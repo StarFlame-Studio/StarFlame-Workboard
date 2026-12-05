@@ -1,6 +1,6 @@
 <template>
-  <v-card v-if="visible" border class="tutorial-card mt-4 has-glass" variant="flat">
-    <GlassLayer />
+  <v-card v-if="visible" border class="tutorial-card mt-4" variant="flat">
+    <LiquidGlass />
     <v-card-title class="d-flex align-center text-subtitle-1">
       使用教程
       <v-spacer />
@@ -28,7 +28,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import GlassLayer from '@/components/ui/GlassLayer.vue'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { ds } from '@/lib/dataSource'
 import { useSessionStore } from '@/stores/session'
 

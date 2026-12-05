@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS `feature_ideas` (
   PRIMARY KEY (`id`),
   KEY `idx_feature_ideas_visible` (`visible`,`sort_index`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
+--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `feature_votes` (
   `id` char(26) NOT NULL,
   `idea_id` char(26) NOT NULL,
