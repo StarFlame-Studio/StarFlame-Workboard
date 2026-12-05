@@ -1,16 +1,7 @@
 /**
- * 液态玻璃的**单上下文**渲染器。
- *
- * 为什么不用 GlassSurface 自带的 WebGL 路径：那是「每张卡一个 canvas = 一个 WebGL 上下文」，
- * 一屏二十多张玻璃直接超过浏览器上限（Chromium 每页约 16 个活动上下文），
- * 后建的上下文创建失败、静默退回 SVG，于是又掉回个位数帧率。
- *
- * 这里的做法：整块看板只用一个 canvas、一个 WebGL2 上下文，
- * 每帧把可见卡片各自的一块矩形（带圆角裁剪）画进去。上下文数恒为 1。
- *
- * 视觉上必须和 SVG 折射一致，所以位移贴图复用 lib/glassMap 的同一套剖面参数；
- * 仅补一处差异：WebGL 采到的是纯背景图，不含背景上那层黑色遮罩，
- * 由 uTint 按 1-alpha 压暗（数值来自看板的「遮罩暗色程度」）。
+ * 液态玻璃的单上下文渲染器：整块看板只用 1 个 canvas。
+ * 每卡一个 canvas 会撞浏览器上下文上限（约 16 个），超限后静默退回 SVG 的 CPU 光栅化，
+ * 那才是滚动只有个位数帧率的根因。
  */
 import { ref } from 'vue'
 import { buildDisplacementCanvas } from './glassMap'
@@ -40,7 +31,7 @@ uniform float uDpr;
 uniform float uSaturation;
 out vec4 outColor;
 
-/** 圆角矩形有向距离：外部 discard，保证折射只画在卡片圆角内 */
+/** 圆角矩形有向距离：外部 discard，保证折射只画在卡片圆角内。 */
 float roundedBox(vec2 p, vec2 halfSize, float r) {
   vec2 q = abs(p) - halfSize + r;
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -60,15 +51,13 @@ void main() {
   // 统一到 CSS 像素：x 直接除 dpr，y 由底部原点翻成顶部原点
   vec2 css = vec2(gl_FragCoord.x / uDpr, uCanvas.y - gl_FragCoord.y / uDpr);
   vec2 p = css - uRect;
-  // 圆角必须夹到短边的一半：胶囊按钮的 border-radius 是 999px，
-  // 超过半个高度时 SDF 会恒为正，整块被 discard —— 胶囊上就完全看不到玻璃了。
+  // 圆角必须夹到短边的一半：胶囊按钮的 border-radius 是 999px， 超过半个高度时 SDF 会恒为正，整块被 discard —— 胶囊上就完全看不到玻璃了。
   float r = clamp(uRadius, 0.0, min(uSize.x, uSize.y) * 0.5);
   float d = roundedBox(p - uSize * 0.5, uSize * 0.5, r);
   if (d > 0.0) discard;
 
   vec4 color = vec4(0.0);
-  // 每像素 3 次纹理采样已经够贵了；5x5 高斯（75 次采样）在手机 GPU 上能把
-  // 绘制时间推到看门狗阈值，直接导致 WebGL 上下文被重置。只有明显的大模糊才走这条路。
+  // 每像素 3 次纹理采样已经够贵了；5x5 高斯（75 次采样）在手机 GPU 上能把 绘制时间推到看门狗阈值，直接导致 WebGL 上下文被重置。
   if (uSpread < 0.35) {
     color = bend(p);
   } else {
@@ -95,18 +84,15 @@ interface Item {
   radius: number
 }
 
-/** 共享渲染器是否已挂载（GlassLayer 据此决定要不要自己画） */
+/** 共享渲染器是否已挂载（GlassLayer 据此决定要不要自己画）。 */
 export const sceneActive = ref(false)
-/**
- * 共享渲染器是否已失效（WebGL 上下文丢失且没能恢复）。
- * 一旦失效，卡片会自动退回原来的逐卡 SVG 折射——宁可慢，也不能白屏。
- */
+/** 共享渲染器是否已失效（WebGL 上下文丢失且没能恢复）。 */
 export const sceneFailed = ref(false)
-/** 现场状态原因，调试角标用：ok / no-webgl / shader / lost / retry */
+/** 现场状态原因，调试角标用：ok / no-webgl / shader / lost / retry。 */
 export const sceneStatus = ref('init')
-/** 位移贴图加载状态，调试角标用：loaded 已就绪张数 / total 用到的总张数 */
+/** 位移贴图加载状态，调试角标用：loaded 已就绪张数 / total 用到的总张数。 */
 export const mapStats = ref({ loaded: 0, total: 0, error: false })
-/** 绘制统计：frames 实际完成的绘制帧数、items 最近一帧画了几张卡、errors 抛错次数 */
+/** 绘制统计：frames 实际完成的绘制帧数、items 最近一帧画了几张卡、errors 抛错次数。 */
 export const drawStats = ref({ frames: 0, items: 0, errors: 0 })
 
 let canvas: HTMLCanvasElement | null = null
@@ -130,11 +116,7 @@ function compile(g: WebGL2RenderingContext, type: number, source: string): WebGL
   return null
 }
 
-/**
- * 位移贴图画成一个 canvas 后直接上传（同步）。
- * 旧的 data URL + Image 方案要等解码，而且依赖 SVG 内的 mix-blend-mode；
- * 一旦混合没生效整图就是纯色，位移恒为 0，表现为「有玻璃、没折射」。 
- */
+/** 位移贴图画成一个 canvas 后直接上传（同步）。 */
 function ensureMapTexture(w: number, h: number, scale: number, bend: number): WebGLTexture | null {
   if (!gl) return null
   const key = Math.round(w) + 'x' + Math.round(h) + '|' + scale + '|' + bend
@@ -160,7 +142,7 @@ function ensureMapTexture(w: number, h: number, scale: number, bend: number): We
   return tex
 }
 
-/** CORS 安全的纹理图副本：直接上传页面里的 <img> 时，跨域图会被标记 tainted 并抛 SecurityError */
+/** CORS 安全的纹理图副本：直接上传页面里的 <img> 时，跨域图会被标记 tainted 并抛 SecurityError。 */
 const textureImages = new Map<string, HTMLImageElement>()
 
 function ensureTextureImage(url: string): HTMLImageElement | null {
@@ -181,17 +163,17 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
   return null
 }
 
-/** 视口尺寸的「拍平」背景纹理：按页面最终呈现（cover + 1.05 缩放）预先画好 */
+/** 视口尺寸的「拍平」背景纹理：按页面最终呈现（cover + 1.05 缩放）预先画好。 */
 let flatCanvas: HTMLCanvasElement | null = null
 
-/** 调试角标是否开启（?glassdebug=1）：关着的时候不更新统计状态，避免每帧触发响应式通知 */
+/** 调试角标是否开启（?glassdebug=1）：关着的时候不更新统计状态，避免每帧触发响应式通知。 */
 const debugOn = typeof window !== 'undefined' && window.location.search.includes('glassdebug')
 
-/** 当前背景纹理用的像素倍率（先 1 后升级到 dpr） */
+/** 当前背景纹理用的像素倍率（先 1 后升级到 dpr）。 */
 let currentRatio = 0
 let upgradeScheduled = false
 
-/** 背景/视口/模糊/倍率对应的缓存键 */
+/** 背景/视口/模糊/倍率对应的缓存键。 */
 function backdropKeyFor(ratio: number): string {
   const node = glassBackdrop.value
   if (!node) return ''
@@ -202,7 +184,7 @@ function backdropKeyFor(ratio: number): string {
   return url + '|' + cssW + 'x' + cssH + '@' + ratio + 'b' + blurPx
 }
 
-/** 真正把背景画成纹理并上传；ratio 为像素倍率 */
+/** 真正把背景画成纹理并上传；ratio 为像素倍率。 */
 function buildBackdrop(ratio: number): boolean {
   if (!gl) return false
   const node = glassBackdrop.value
@@ -249,7 +231,7 @@ function buildBackdrop(ratio: number): boolean {
   return true
 }
 
-/** 空闲时把纹理升级到设备像素（首帧不等它，模糊一点也先能看） */
+/** 空闲时把纹理升级到设备像素（首帧不等它，模糊一点也先能看）。 */
 function scheduleUpgrade(): void {
   if (upgradeScheduled || currentRatio >= dpr || dpr <= 1) return
   upgradeScheduled = true
@@ -262,12 +244,7 @@ function scheduleUpgrade(): void {
   else window.setTimeout(run, 240)
 }
 
-/**
- * 背景纹理是否就绪。
- * 首次或尺寸变化时**同步**用 1 倍构建（很便宜），保证这一帧就能画出来；
- * 高清版交给空闲回调升级——上一版整个塞进空闲回调，主线程忙时迟迟不执行，
- * 表现为 draw 0/0、玻璃层根本不工作。
- */
+/** 背景纹理是否就绪。 */
 function ensureBackdrop(): boolean {
   if (!gl) return false
   const node = glassBackdrop.value
@@ -290,7 +267,7 @@ function draw(): void {
   }
 }
 
-/** 画布上是否还有上一帧的内容（用于「没有背景图时只清一次」） */
+/** 画布上是否还有上一帧的内容（用于「没有背景图时只清一次」）。 */
 let canvasHasContent = false
 
 function clearCanvasOnce(): void {
@@ -307,8 +284,7 @@ function drawInner(): void {
   if (!gl || !canvas || !program) return
   const img = glassBackdrop.value
   if (!img) {
-    // 没有可采样的背景（删壁纸、关背景、采样图加载失败）时必须清屏，
-    // 否则上一帧画上去的玻璃块会一直留在画布上变成残留色块
+    // 没有可采样的背景（删壁纸、关背景、采样图加载失败）时必须清屏， 否则上一帧画上去的玻璃块会一直留在画布上变成残留色块。
     clearCanvasOnce()
     return
   }
@@ -342,9 +318,7 @@ function drawInner(): void {
     const rect = item.el.getBoundingClientRect()
     if (!rect.width || !rect.height) continue
     if (rect.bottom <= 0 || rect.top >= cssH || rect.right <= 0 || rect.left >= cssW) continue
-    // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」，
-    // 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片，
-    // 滚动一次重绘才恢复）。
+    // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
     gl.activeTexture(gl.TEXTURE1)
     const mapTex = ensureMapTexture(rect.width, rect.height, cfg.distortionScale, cfg.edgeBend)
     if (!mapTex) continue
@@ -352,14 +326,12 @@ function drawInner(): void {
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, backdropTexture)
     gl.uniform1i(uniforms.uBackdrop, 0)
-    // 视口必须落在画布内：卡片部分滚出屏幕时 vy 会变负，
-    // 负的 viewport 是非法值，整块不会再画（也是「满了帧但没画面」的成因之一）
+    // 视口必须落在画布内：卡片部分滚出屏幕时 vy 会变负， 负的 viewport 是非法值，整块不会再画（也是「满了帧但没画面」的成因之一）。
     const vx = Math.max(0, Math.round(rect.left * dpr))
     const vy = Math.max(0, Math.round((cssH - rect.bottom) * dpr))
     const vw = Math.max(1, Math.min(Math.round(rect.width * dpr), Math.round(cssW * dpr) - vx))
     const vh = Math.max(1, Math.min(Math.round(rect.height * dpr), Math.round(cssH * dpr) - vy))
-    // 只用 scissor 限定范围：viewport 每张卡切一次会做无谓的状态切换，
-    // 而 gl_FragCoord 与 viewport 无关，裁剪交给 scissor 就够。
+    // 只用 scissor 限定范围：viewport 每张卡切一次会做无谓的状态切换， 而 gl_FragCoord 与 viewport 无关，裁剪交给 scissor 就够。
     gl.scissor(vx, vy, vw, vh)
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, mapTex)
@@ -436,7 +408,7 @@ function buildProgram(): boolean {
   return true
 }
 
-/** 把共享 canvas 挂到宿主元素上（由 GlassSceneLayer 调用） */
+/** 把共享 canvas 挂到宿主元素上（由 GlassSceneLayer 调用）。 */
 export function mountScene(el: HTMLCanvasElement): () => void {
   canvas = el
   gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
@@ -445,9 +417,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     sceneFailed.value = true
     return () => {}
   }
-  // 新上下文里没有任何纹理：必须清掉上一轮上下文的缓存键，
-  // 否则 ensureBackdrop/ensureMapTexture 会以为「已经传过」而跳过上传，
-  // 采样空纹理的结果就是整块卡片变黑。
+  // 新上下文里没有任何纹理：必须清掉上一轮上下文的缓存键， 否则 ensureBackdrop/ensureMapTexture 会以为「已经传过」而跳过上传， 采样空纹理的结果就是整块卡片变黑。
   backdropTexture = null
   backdropKey = ''
   maps.clear()
@@ -461,8 +431,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   gl.enableVertexAttribArray(0)
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
 
-  // 上下文丢失（驱动重置、GPU 进程崩溃、上下文数量超限）时不要整块看板变空：
-  // 标记失效，卡片退回原来的 SVG 折射，至少画面是对的。
+  // 上下文丢失（驱动重置、GPU 进程崩溃、上下文数量超限）时不要整块看板变空： 标记失效，卡片退回原来的 SVG 折射，至少画面是对的。
   el.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
     sceneStatus.value = 'lost'
@@ -471,18 +440,12 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   })
 
   // 滚动时立即绘制：等到下一次 rAF 常常已经错过这一帧的合成，看起来就「跟不上」。
-  // 用 drawing 标志防止重入。
-  //
-  // 起步那一帧要额外补画一次：从静止转滚动时，第一个 scroll 事件里读到的位置
-  // 可能还是移动前的（合成器先动、主线程后收到），按旧位置画就会滞后一帧；
-  // 连续滚动时每个事件都跟得上，所以只在「静默后第一次滚动」补一帧。
   let lastScrollAt = 0
   const onScroll = () => {
     const now = performance.now()
     const starting = now - lastScrollAt > 200
     lastScrollAt = now
-    // 触屏/高刷屏一次滚动会派发多个事件，逐次同步绘制会在同一帧里重画好几遍；
-    // 平时只置脏交给 rAF 合并，只有「从静止刚开始滚」时才同步补一帧消除起步延迟。
+    // 触屏/高刷屏一次滚动会派发多个事件，逐次同步绘制会在同一帧里重画好几遍； 平时只置脏交给 rAF 合并，只有「从静止刚开始滚」时才同步补一帧消除起步延迟。
     if (starting) draw()
     markDirty()
   }
@@ -498,8 +461,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     window.removeEventListener('resize', onResize)
     cancelAnimationFrame(frame)
     frame = 0
-    // 注意：不要在这里清空 items。上下文丢失后会自动重建，
-    // 重建时卡片仍然是那批 DOM，清空后它们不会重新登记，结果就是「帧数满、一张都没画」。
+    // 注意：不要在这里清空 items。
     program = null
     gl = null
     canvas = null
@@ -507,7 +469,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   }
 }
 
-/** 注册一张卡片：返回注销函数 */
+/** 注册一张卡片：返回注销函数。 */
 export function registerGlass(el: HTMLElement, radius: number): () => void {
   const item: Item = { el, radius }
   items.push(item)
