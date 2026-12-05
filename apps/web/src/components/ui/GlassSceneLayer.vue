@@ -1,6 +1,5 @@
 <template>
-  <!-- 液态玻璃的共享折射画布：整块看板只有这一个 WebGL 上下文。
-       卡片自己透明，内容靠 z-index 压在它上面，所以看起来就是「玻璃在卡片背后」。 -->
+  <!-- 共享折射画布：整块看板只有这一个 WebGL 上下文 -->
   <canvas ref="canvasRef" :key="gen" aria-hidden="true" class="glass-scene" />
   <!-- ?glassdebug=1 时显示的现场状态：走的是共享 GPU 还是回退到 SVG、当前帧率 -->
   <div v-if="debug" class="glass-debug">{{ label }}</div>
@@ -84,8 +83,7 @@ const tick = (now: number): void => {
 }
 
 onMounted(() => {
-  // 首屏关键路径上不做重活：拍平一张 dpr 倍大小的背景纹理 + 编译着色器
-  // 会明显拖慢加载。等首帧画完（再让出一帧）之后才初始化。
+  // 首屏关键路径上不做重活：拍平一张 dpr 倍大小的背景纹理 + 编译着色器 会明显拖慢加载。
   raf = requestAnimationFrame(() => {
     raf = 0
     mount()

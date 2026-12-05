@@ -1,12 +1,6 @@
 <!--
-  卡片玻璃层：把 GlassSurface 铺在宿主卡片里当背景层。
-
-  用法：宿主（v-card / article / div）加 class="has-glass"，并在内部放一个 <GlassLayer />。
-  宿主在液态玻璃主题下必须保持透明（见 styles/liquid-glass.scss），
-  否则会挡住折射层采样到的背后画面，什么效果都看不到。
-
-  圆角不写死：挂载时量一次宿主计算后的 border-radius，尺寸变化时再量，
-  这样各种 rounded 令牌与胶囊都能对齐，SVG 位移贴图的圆角也一致。
+  卡片玻璃层：宿主加 class="has-glass"，内部放一个 <GlassLayer />。
+  圆角在挂载时量宿主实际 border-radius，尺寸变化重新量。
 -->
 <template>
   <span v-if="active" ref="hostRef" aria-hidden="true" class="glass-layer">

@@ -14,9 +14,7 @@
     />
   </template>
 
-  <!-- 液态玻璃的共享折射画布：整块看板一个 WebGL 上下文。
-       必须常驻且放在背景条件块之外：块内 v-if 变化会卸载重建组件，
-       旧 WebGL 上下文随之丢失（0x9242 context lost），之后再也画不出东西。 -->
+  <!-- 必须常驻且放在背景条件块之外：重建组件会丢失 WebGL 上下文 -->
   <GlassSceneLayer />
 
   <v-app-bar class="board-bar no-select has-glass" elevation="0" :height="isMobile ? 56 : 64">
@@ -965,8 +963,7 @@ function handleFreshNotices(): void {
 
   for (const item of fresh) knownNoticeIds.add(item.id)
 
-  // 只有授权码为「一体机」（terminal）的设备才弹窗 / 全屏 / 朗读；
-  // 其他设备（老师、学生、家长、游客）只在首页看置顶通知，或在右上角通知页看历史
+  // 只有授权码为「一体机」（terminal）的设备才弹窗 / 全屏 / 朗读； 其他设备（老师、学生、家长、游客）只在首页看置顶通知，或在右上角通知页看历史。
   if (!isTerminalDevice.value) return
 
   enqueueUnreadNotices(fresh)
@@ -1161,17 +1158,14 @@ const randomPickerEnabled = computed(
 )
 const studentNames = computed(() => board.students.map((item) => item.name))
 
-// 云端设置 + 本机设置合并：一体机直接以云端为准（本机只覆盖主题/背景等 local 项）；
-// 手机 / 平板 / 老师电脑不参与云端同步，本机改过的项优先，云端值只作初始底稿。
+// 云端设置 + 本机设置合并：一体机直接以云端为准（本机只覆盖主题/背景等 local 项）； 手机 / 平板 / 老师电脑不参与云端同步，本机改过的项优先，云端值只作初始底稿。
 const settings = computed(() => {
   const base = (board.data?.settings ?? {}) as Record<string, unknown>
   if (settingsCloudSyncEnabled.value) return base
   return { ...base, ...localSettings.value }
 })
 
-// ---------- 自动日期切换（状态） ----------
-// 规则见 lib/boardAutoDate.ts：第一节课开始前 / 当天不上课时显示最近有作业的一天，
-// 第一节课开始后切回当天。手动翻日期后暂停，等自动目标本身变化（如第一节课开始）再接管。
+// ---------- 自动日期切换（状态） ---------- 规则见 lib/boardAutoDate.ts：第一节课开始前 / 当天不上课时显示最近有作业的一天， 第一节课开始后切回当天。
 const homeworkDates = ref<string[]>([])
 const autoDateSuspended = ref(false)
 let autoDateTarget = ''
@@ -1181,8 +1175,6 @@ const AUTO_DATE_INTERVAL = 30 * 1000
 const HOMEWORK_DATES_TTL = 10 * 60 * 1000
 
 // 卡片主题（默认 / 玻璃 / 液态玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
-// 液态玻璃的每个参数都直接喂给 <GlassSurface>（见 lib/liquidGlass.ts），改完立刻生效。
-// 设置页改完返回看板时，bootstrap 会带回新的 settings，这里随之切换。
 watchEffect(() => {
   // 卡片主题是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
@@ -1191,9 +1183,6 @@ watchEffect(() => {
 })
 
 // WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。
-// auto 现在也会优先走 WebGL（见 GlassSurface 的 webgl 判定），所以这里必须一并渲染，
-// 否则 auto 永远拿不到纹理源，退回 SVG 的 CPU 光栅化——一屏二十多层就只有 20 多帧。
-// 只有显式选了 svg 才不渲染这张图。
 const glassBackdropEl = ref<HTMLImageElement | null>(null)
 /**
  * 采样图加载失败（远程壁纸挂了、地址失效）。
@@ -1361,8 +1350,7 @@ const contentStyle = computed(() => ({
   fontSize: (isMobile.value ? Math.round(fontSize.value * mobileFontScale) : fontSize.value) + 'px',
 }))
 
-// 每周作息（用于时间卡的放学倒计时）
-// ---------- 亮暗主题 ----------
+// 每周作息（用于时间卡的放学倒计时） ---------- 亮暗主题 ----------。
 const themeMode = ref<ThemeMode>(currentTheme())
 const isDark = computed(() => themeMode.value === 'dark')
 
@@ -1385,8 +1373,7 @@ const weeklySchedule = computed<
     : {}
 })
 
-// 背景设置（图片 + 模糊 + 遮罩）
-// background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）
+// 背景设置（图片 + 模糊 + 遮罩） background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）。
 const bg = computed(() => backgroundSetting({ ...settings.value, ...localSettings.value }))
 
 const wallpaperDay = useWallpaperDay()
@@ -1405,8 +1392,7 @@ const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
 
-// WebGL 折射只采到纯背景图，采不到上面这层遮罩；把暗度同步给玻璃着色器，
-// 否则卡片会比背景亮一截（设置里的「遮罩暗色程度」改动即时生效）。
+// WebGL 折射只采到纯背景图，采不到上面这层遮罩；把暗度同步给玻璃着色器， 否则卡片会比背景亮一截（设置里的「遮罩暗色程度」改动即时生效）。
 watch(
   () => (bg.value.enabled ? bg.value.opacity / 100 : 0),
   (alpha) => {
@@ -1437,8 +1423,7 @@ const wallpaperSettled = computed(
 
 function revealBoard(): void {
   if (!skeletonMounted.value) return
-  // 数据没就绪（超时兜底触发、或加载失败）时绝不能撤骨架屏：
-  // 看板主体是 v-if="dataReady"，撤掉后只剩壁纸，错误提示和重试按钮也一起消失
+  // 数据没就绪（超时兜底触发、或加载失败）时绝不能撤骨架屏： 看板主体是 v-if="dataReady"，撤掉后只剩壁纸，错误提示和重试按钮也一起消失。
   if (!board.loaded) return
   // 同一帧内撤掉骨架屏并显示看板：壁纸早已就绪，不会露出空白帧
   skeletonMounted.value = false
@@ -1776,8 +1761,7 @@ async function openEditorById(key: string): Promise<void> {
   signalTutorial('open-homework-editor')
 }
 
-// 首页已不再提供「新建自定义卡片」入口（改由设置/后台的自定义卡片管理）
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// 首页已不再提供「新建自定义卡片」入口（改由设置/后台的自定义卡片管理） eslint-disable-next-line @typescript-eslint/no-unused-vars。
 async function addCustomCard(): Promise<void> {
   if (isReadOnly.value) {
     notify('当前设备为只读模式', 'warning')
@@ -2249,8 +2233,7 @@ onMounted(async () => {
   void ensureNoticePermission()
   window.addEventListener('pointerdown', () => { void ensureNoticePermission() }, { once: true })
 
-  // ---------- 实时同步 ----------
-  // 实时连接由 bootstrap 统一建立（后台远程指令也要靠它下发），这里只挂监听
+  // ---------- 实时同步 ---------- 实时连接由 bootstrap 统一建立（后台远程指令也要靠它下发），这里只挂监听。
   stopLatency = onLatency((ms) => {
     latency.value = ms
   })
