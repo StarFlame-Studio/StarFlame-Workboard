@@ -5,6 +5,7 @@ import { app, powerMonitor } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import { APP_VERSION_CODE } from './env'
 import { getMainWindow } from './window'
+import { showUpdatePopup } from './updatePopup'
 import { readJson, writeJson } from './store'
 import { setQuitting } from './appState'
 import {
@@ -199,6 +200,8 @@ function push(next: UpdateStatus): void {
   const win = getMainWindow()
   if (win && !win.isDestroyed()) win.webContents.send('sf:update:status', next)
   if (statusListener) statusListener(next)
+  // 桌面端用悬浮窗（与通知悬浮窗同样式）提示更新，网页端的内置弹窗会自动让位
+  showUpdatePopup(next, prefs.silentAutoDownload)
 }
 
 /** 托盘菜单需要跟着更新状态刷新文案 */
