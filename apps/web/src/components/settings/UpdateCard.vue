@@ -24,6 +24,22 @@
           检查更新
         </v-btn>
         <v-btn v-else prepend-icon="mdi-refresh" size="small" variant="tonal" @click="reloadPage">刷新页面</v-btn>
+        <template v-if="isDesktop">
+          <v-btn
+            v-if="showDownload"
+            color="primary"
+            :loading="update.state === 'downloading'"
+            prepend-icon="mdi-cloud-download-outline"
+            size="small"
+            variant="flat"
+            @click="runDownload"
+          >
+            下载更新
+          </v-btn>
+          <v-btn v-if="showInstall" color="primary" prepend-icon="mdi-restart" size="small" variant="flat" @click="runInstall">
+            立即安装
+          </v-btn>
+        </template>
       </div>
     </div>
 
@@ -44,13 +60,30 @@
   <settings-card icon="mdi-autorenew" title="更新方式">
     <div class="how-body">
       <template v-if="isDesktop">
-        <div class="how-row">
-          <v-icon icon="mdi-check-circle-outline" size="16" />
-          <span>启动时与每 30 分钟自动检查一次，发现新版本后台静默下载，下载完成自动安装并重启。</span>
+        <div class="how-toggle">
+          <div class="how-toggle-text">
+            <span class="how-toggle-title">静默自动更新</span>
+            <span class="how-toggle-desc">
+              开启后后台自动下载并静默安装；关闭后只提示有新版本，由你决定什么时候下载和安装。
+            </span>
+          </div>
+          <v-switch
+            class="how-switch"
+            color="primary"
+            density="compact"
+            hide-details
+            inset
+            :model-value="silentEnabled"
+            @update:model-value="toggleSilent"
+          />
         </div>
         <div class="how-row">
           <v-icon icon="mdi-check-circle-outline" size="16" />
-          <span>不想自动更新可在「服务器」页关掉自动更新检查，之后只在你点「检查更新」时才会下载。</span>
+          <span>{{ silentEnabled ? '启动时与每 5 分钟自动检查一次，发现新版本后台静默下载，下载完成自动安装并重启。' : '仍会每 5 分钟检查一次，但只在这里和托盘菜单里提示，不会自动下载或重启。' }}</span>
+        </div>
+        <div class="how-row">
+          <v-icon icon="mdi-check-circle-outline" size="16" />
+          <span>上课时段（下课后 5 分钟内也不动）会推迟下载与安装，不抢教室网络、不打断大屏。</span>
         </div>
       </template>
       <template v-else>
@@ -114,7 +147,8 @@ import SettingsCard from '@/components/settings/SettingsCard.vue'
 import ChangelogBody from '@/components/ChangelogBody.vue'
 import { appVersion, appVersionCode, loadAppVersion } from '@/lib/appVersion'
 import { CHANGELOG, changelogItemCount, compareVersion, findChangelog, type ChangelogEntry } from '@/lib/changelog'
-import { appInfo, checkForUpdates, isDesktop, onUpdateStatus, type SfAppInfo, type SfUpdateStatus } from '@/lib/platform'
+import { appInfo, checkForUpdates, downloadUpdate, installUpdate, isDesktop, onUpdateStatus, type SfAppInfo, type SfUpdateStatus } from '@/lib/platform'
+import { setSilentUpdateEnabled, silentUpdateEnabled } from '@/lib/updatePreference'
 
 const CHANNEL_LABEL: Record<string, string> = {
   'win7-ia32': 'Win7/8 通用版',
@@ -126,6 +160,10 @@ const CHANNEL_LABEL: Record<string, string> = {
 const info = ref<SfAppInfo | null>(null)
 const update = ref<SfUpdateStatus>({ state: 'idle' })
 const rolling = ref('')
+const silentEnabled = ref(silentUpdateEnabled())
+/** 只有「有更新但没开始下载」时才给下载按钮，避免和自动下载打架 */
+const showDownload = computed(() => update.value.state === 'available' && !silentEnabled.value)
+const showInstall = computed(() => update.value.state === 'downloaded' && !silentEnabled.value)
 const rollbackText = ref('')
 /** 默认展开当前版本，其余收起 */
 const openVersion = ref<string | null>(null)
@@ -142,13 +180,17 @@ const updateHint = computed(() => {
     case 'checking':
       return '正在检查最新版本…'
     case 'available':
-      return '发现新版本 ' + (status.version ?? '') + '，正在后台下载…'
+      return silentEnabled.value
+        ? '发现新版本 ' + (status.version ?? '') + '，正在后台下载…'
+        : '发现新版本 ' + (status.version ?? '') + '，静默更新已关闭，点「下载更新」开始下载。'
     case 'not-available':
       return '已是最新版本' + (status.version ? '（远端 ' + status.version + '）' : '') + '。'
     case 'downloading':
       return '正在下载新版本 ' + (status.percent ?? 0) + '%…'
     case 'downloaded':
-      return '新版本已下载完成，即将自动安装并重启。'
+      return silentEnabled.value
+        ? '新版本已下载完成，即将自动安装并重启。'
+        : '新版本已下载完成，点「立即安装」重启完成更新。'
     case 'installing':
       return '正在静默安装并重启，无需任何操作…'
     case 'error':
@@ -193,6 +235,24 @@ async function runCheck(): Promise<void> {
   } catch (error) {
     update.value = { state: 'error', message: error instanceof Error ? error.message : '未知错误' }
   }
+}
+
+function toggleSilent(value: boolean | null): void {
+  silentEnabled.value = value !== false
+  setSilentUpdateEnabled(silentEnabled.value)
+}
+
+async function runDownload(): Promise<void> {
+  try {
+    const status = await downloadUpdate()
+    if (status) update.value = status
+  } catch (error) {
+    update.value = { state: 'error', message: error instanceof Error ? error.message : '下载失败' }
+  }
+}
+
+async function runInstall(): Promise<void> {
+  await installUpdate()
 }
 
 function reloadPage(): void {
@@ -277,6 +337,36 @@ async function doRollback(version: string): Promise<void> {
   font-size: 14px;
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.78);
+}
+
+.how-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 12px;
+  border-bottom: 1px dashed var(--border-strong, rgba(255, 255, 255, .12));
+  margin-bottom: 10px;
+}
+
+.how-toggle-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.how-toggle-title {
+  font-size: .95rem;
+  font-weight: 650;
+}
+
+.how-toggle-desc {
+  color: var(--text-2);
+  font-size: .82rem;
+  line-height: 1.5;
+}
+
+.how-switch {
+  flex: 0 0 auto;
 }
 
 .how-row {

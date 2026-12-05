@@ -5,7 +5,7 @@ import { CACHE_DIR } from './paths'
 import { APP_VERSION_CODE, CHANNEL } from './env'
 import { getMainWindow } from './window'
 import { takeStartupNotice } from './startupNotice'
-import { checkForUpdates, downloadUpdate, getUpdateStatus, installUpdate } from './updater'
+import { checkForUpdates, downloadUpdate, getUpdateStatus, installUpdate, readUpdatePrefs, setSilentAutoDownload } from './updater'
 import { rollbackToVersion } from './rollback'
 import { registerUpdateScheduleIpc } from './updateSchedule'
 import { destroyTray, hasTray, showMainWindow } from './tray'
@@ -203,6 +203,9 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('sf:update:check', () => checkForUpdates())
   ipcMain.handle('sf:update:download', () => downloadUpdate())
   ipcMain.handle('sf:update:install', () => { installUpdate(); return true })
+  // 静默更新开关：渲染进程（设置页）读写，主进程落盘并立刻生效
+  ipcMain.handle('sf:update:silent:get', () => readUpdatePrefs())
+  ipcMain.handle('sf:update:silent:set', (_e, enabled: unknown) => setSilentAutoDownload(enabled !== false))
   // 历史版本回退：下载对应通道的旧安装包并启动它（仅打包后的正式版本可用）
   ipcMain.handle('sf:update:rollback', (_e, version: unknown) =>
     typeof version === 'string' ? rollbackToVersion(version) : { ok: false, message: '版本号无效' },
