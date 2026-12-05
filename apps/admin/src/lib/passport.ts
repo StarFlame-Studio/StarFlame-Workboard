@@ -7,7 +7,34 @@ import axios from 'axios'
 const PASSPORT_API_BASE =
   (import.meta.env.VITE_PASSPORT_API_BASE as string | undefined)?.trim() || 'https://user.starflameleap.com/api'
 
-const client = axios.create({ baseURL: PASSPORT_API_BASE, timeout: 20000 })
+/** 备用地址：新域名刚上线时，个别运营商/旧设备的 DNS 还没同步，主地址会直接连不上 */
+const PASSPORT_API_FALLBACK =
+  (import.meta.env.VITE_PASSPORT_API_FALLBACK as string | undefined)?.trim() || 'https://user.yanhuoyiyou.cn/api'
+
+const client = axios.create({ baseURL: PASSPORT_API_BASE, timeout: 15000 })
+const fallbackClient = axios.create({ baseURL: PASSPORT_API_FALLBACK, timeout: 15000 })
+
+/** 只有「完全没有响应」（DNS 失败、连接被拒、CORS 被拦）才值得换备用地址重试一次 */
+function isNetworkFailure(error: unknown): boolean {
+  return axios.isAxiosError(error) && !error.response
+}
+
+/**
+ * 先打主地址；连不上就换备用地址再试一次。
+ * 两次都连不上时抛出第一次的错误，交给 messageOf 显示「无法连接…」。
+ */
+async function withFallback<T>(call: (c: ReturnType<typeof axios.create>) => Promise<T>): Promise<T> {
+  try {
+    return await call(client)
+  } catch (error) {
+    if (!isNetworkFailure(error) || PASSPORT_API_FALLBACK === PASSPORT_API_BASE) throw error
+    try {
+      return await call(fallbackClient)
+    } catch {
+      throw error
+    }
+  }
+}
 
 export const PASSPORT_HOME_URL = 'https://user.starflameleap.com'
 
@@ -62,7 +89,7 @@ export async function sendPassportCode(email: string, captchaVerifyParam?: strin
   try {
     const body: { email: string; captchaVerifyParam?: string } = { email }
     if (captchaVerifyParam) body.captchaVerifyParam = captchaVerifyParam
-    await client.post<PassportEnvelope<unknown>>('/passport/send-code', body)
+    await withFallback((c) => c.post<PassportEnvelope<unknown>>('/passport/send-code', body))
   } catch (error) {
     throw new Error(messageOf(error, '验证码发送失败，请稍后重试'))
   }
@@ -71,7 +98,9 @@ export async function sendPassportCode(email: string, captchaVerifyParam?: strin
 /** 用邮箱 + 验证码换取通行证 JWT */
 export async function verifyPassportCode(email: string, code: string): Promise<PassportVerifyResult> {
   try {
-    const response = await client.post<PassportEnvelope<PassportVerifyResult>>('/passport/verify-code', { email, code })
+    const response = await withFallback((c) =>
+      c.post<PassportEnvelope<PassportVerifyResult>>('/passport/verify-code', { email, code }),
+    )
     const data = response.data?.data
     if (!data?.token) throw new Error('星焰通行证未返回有效令牌')
     return { token: data.token, userInfo: normalizeUserInfo(data.userInfo as unknown as Record<string, unknown>) }
@@ -86,10 +115,9 @@ export async function verifyPassportCode(email: string, code: string): Promise<P
  */
 export async function loginPassportPassword(email: string, password: string): Promise<PassportVerifyResult> {
   try {
-    const response = await client.post<PassportEnvelope<PassportVerifyResult>>('/passport/login-password', {
-      email,
-      password,
-    })
+    const response = await withFallback((c) =>
+      c.post<PassportEnvelope<PassportVerifyResult>>('/passport/login-password', { email, password }),
+    )
     const data = response.data?.data
     if (!data?.token) throw new Error('星焰通行证未返回有效令牌')
     return { token: data.token, userInfo: normalizeUserInfo(data.userInfo as unknown as Record<string, unknown>) }

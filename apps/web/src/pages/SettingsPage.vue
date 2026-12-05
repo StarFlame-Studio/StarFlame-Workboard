@@ -270,6 +270,11 @@
           <about-card />
           <status-footer />
         </template>
+
+        <!-- 更新：当前版本、检查更新 / 回退、更新方式与完整更新日志 -->
+        <template v-else-if="activeTab === 'update'">
+          <update-card />
+        </template>
         </template>
       </v-container>
     </v-main>
@@ -303,6 +308,7 @@ import FullBackupCard from '@/components/settings/FullBackupCard.vue'
 import TransferCard from '@/components/settings/TransferCard.vue'
 import OpenSourceCard from '@/components/settings/OpenSourceCard.vue'
 import AttributionCard from '@/components/settings/AttributionCard.vue'
+import UpdateCard from '@/components/settings/UpdateCard.vue'
 import DesktopAppCard from '@/components/settings/DesktopAppCard.vue'
 import DataSourceCard from '@/components/settings/DataSourceCard.vue'
 import DeviceBindingReset from '@/components/settings/DeviceBindingReset.vue'
@@ -395,6 +401,7 @@ const tabGroups = [
     { title: '预配链接', icon: 'mdi-share', value: 'share', hint: '生成可复用的配置链接' },
     { title: '备份迁移', icon: 'mdi-cloud-sync-outline', value: 'transfer', hint: '导入导出与备份' },
     { title: '功能投票', icon: 'mdi-vote', value: 'votes', hint: '给想用的新功能投票，票多优先开发' },
+    { title: '更新', icon: 'mdi-update', value: 'update', hint: '版本信息、检查更新与更新日志' },
     { title: '帮助与反馈', icon: 'mdi-lifebuoy', value: 'help', hint: '常见问题、用法答疑与问题反馈' },
     { title: '关于', icon: 'mdi-information', value: 'about', hint: '版本、授权与服务状态' },
   ] },
