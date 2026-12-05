@@ -20,6 +20,30 @@ html.ct-liquid .has-glass {
   box-shadow: none !important;
 }
 
+/* 顶栏：v-toolbar 自己有不透明底色，液态玻璃下要让共享画布的折射透出来 */
+html.ct-liquid .board-bar.has-glass {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 顶栏内容压在玻璃层之上 */
+html.ct-liquid .board-bar.has-glass > :not(.glass-layer) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 顶栏不要太「亮」：高光/描边/柔光这些装饰层在顶栏上去掉，只保留折射 */
+html.ct-liquid .board-bar .glass-surface__sheen,
+html.ct-liquid .board-bar .glass-surface__rim,
+html.ct-liquid .board-bar .glass-surface__glow,
+html.ct-liquid .board-bar .glass-surface__line {
+  display: none !important;
+}
+
+html.ct-liquid .board-bar .glass-surface--decor {
+  box-shadow: none !important;
+}
+
 /* 给绝对定位的玻璃层提供定位上下文。
    注意必须排除「自己已经定位」的宿主：浮动工具栏是 position: absolute + bottom: 24px
    贴底居中的，如果这里再把它改成 relative，它就会掉回 0 高度的容器里、被顶出视口，

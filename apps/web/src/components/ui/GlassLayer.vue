@@ -10,8 +10,11 @@
 -->
 <template>
   <span v-if="active" ref="hostRef" aria-hidden="true" class="glass-layer">
+    <!-- 共享渲染器模式下只画高光装饰层；折射由背后的共享画布统一绘制 -->
     <GlassSurface
+      :decor-only="useShared"
       :backdrop="backdropElement"
+      :backdrop-tint="tint"
       :background-opacity="cfg.backgroundOpacity"
       :border-radius="radius"
       :blue-offset="cfg.blueOffset"
@@ -33,14 +36,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import GlassSurface from './GlassSurface.vue'
 import { cardThemeMode } from '@/lib/cardTheme'
-import { glassBackdrop, liquidGlassConfig } from '@/lib/liquidGlass'
+import { glassBackdrop, glassBackdropTint, liquidGlassConfig } from '@/lib/liquidGlass'
+import { registerGlass, sceneFailed } from '@/lib/glassScene'
 
 const active = computed(() => cardThemeMode.value === 'liquid')
+/**
+ * 走共享渲染器：整块看板一个 WebGL 上下文。
+ * 之前是每张卡一个 canvas，一屏二十多张会超过浏览器上限（约 16 个），
+ * 后建的全部失败并退回 SVG —— 那才是卡顿的真正原因。
+ */
+const useShared = computed(
+  () => active.value && Boolean(glassBackdrop.value) && !sceneFailed.value,
+)
 const cfg = computed(() => liquidGlassConfig.value)
 const backdropElement = computed(() => glassBackdrop.value)
+/** 背景遮罩暗度：WebGL 采样纯背景图后按它压暗，卡片才不会比周围背景亮 */
+const tint = computed(() => glassBackdropTint.value)
 
 const hostRef = ref<HTMLElement | null>(null)
 /** 宿主卡片的圆角（px）：量出来再传给 GlassSurface，折射带的圆弧才对得上 */
@@ -55,6 +69,16 @@ function measure(): void {
   if (Number.isFinite(px)) radius.value = Math.max(0, Math.round(px))
 }
 
+/** 共享渲染器下，把宿主卡片登记进去；圆角变化时重新登记（很便宜） */
+let unregister: (() => void) | null = null
+function syncRegistration(): void {
+  unregister?.()
+  unregister = null
+  if (!useShared.value) return
+  const host = hostRef.value?.parentElement
+  if (host) unregister = registerGlass(host, radius.value)
+}
+
 onMounted(() => {
   measure()
   const host = hostRef.value?.parentElement
@@ -62,9 +86,14 @@ onMounted(() => {
     observer = new ResizeObserver(() => measure())
     observer.observe(host)
   }
+  syncRegistration()
 })
 
+watch([useShared, radius], () => syncRegistration(), { flush: 'post' })
+
 onBeforeUnmount(() => {
+  unregister?.()
+  unregister = null
   observer?.disconnect()
   observer = null
 })
