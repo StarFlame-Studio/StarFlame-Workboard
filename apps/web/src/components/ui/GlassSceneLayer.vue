@@ -7,7 +7,7 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { drawStats, mapStats, mountScene, sceneActive, sceneFailed, sceneStatus } from '@/lib/glassScene'
+import { drawStats, mapStats, mountScene, sceneActive, sceneFailed, sceneReady, sceneStatus } from '@/lib/glassScene'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let dispose: (() => void) | null = null
@@ -77,7 +77,8 @@ const tick = (now: number): void => {
       mode + ' · ' + fps + 'fps · ' + layers + ' 层 · ' + mapText +
       ' · draw ' + d.frames + '/' + d.items + (d.errors ? ' · err ' + d.errors : '') +
       ' · 类:' + theme + (stored && stored !== theme ? ' (存:' + stored + ')' : '') +
-      ' · 坏图 ' + broken + (firstBroken ? ':' + String(firstBroken.className).split(' ')[0] : '')
+      ' · 坏图 ' + broken + (firstBroken ? ':' + String(firstBroken.className).split(' ')[0] : '') +
+      ' · 首帧 ' + (sceneReady.value ? 'ok' : 'no')
   }
   raf = requestAnimationFrame(tick)
 }

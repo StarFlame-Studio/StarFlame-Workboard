@@ -626,6 +626,7 @@ import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
 import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
+import { requestRedraw, sceneFailed, sceneReady } from '@/lib/glassScene'
 import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
@@ -1429,18 +1430,33 @@ function revealBoard(): void {
   skeletonMounted.value = false
 }
 
+/**
+ * 玻璃是否已经能出图：共享画布画出第一帧，或已确认回退到逐卡路径。
+ * 只等壁纸加载完是不够的——壁纸加载完成 ≠ 纹理已上传 ≠ 画布已画出内容，
+ * 这就是「骨架屏撤掉后卡片先白一下」的来源。
+ */
+const glassSettled = computed(
+  () =>
+    // 非液态玻璃、没开背景图时根本没有共享画布可等，必须立即放行，
+    // 否则骨架屏只能等 3 秒兜底（默认/磨砂玻璃主题都会被拖慢）
+    cardThemeMode.value !== 'liquid' ||
+    !bg.value.enabled ||
+    !wallpaperUrl.value ||
+    sceneReady.value ||
+    sceneFailed.value,
+)
+
 watch(
-  [() => board.loaded, wallpaperSettled],
-  ([loaded, settled]) => {
-    if (!loaded || !settled) return
-    // 看板此刻已经在骨架屏下面渲染好了，淡出骨架屏即可，不会露出空白帧
-    window.setTimeout(revealBoard, 350)
+  [() => board.loaded, wallpaperSettled, glassSettled],
+  ([loaded, wallpaper, glass]) => {
+    if (!loaded || !wallpaper || !glass) return
+    window.setTimeout(revealBoard, 200)
   },
   { immediate: true },
 )
 
-// 兜底：壁纸迟迟不落地也不能把看板永远挡在骨架屏后面
-const revealFallbackTimer = window.setTimeout(revealBoard, 1500)
+// 兜底：任何一环卡住都不能把看板永远挡在骨架屏后面
+const revealFallbackTimer = window.setTimeout(revealBoard, 3000)
 
 // 壁纸模糊同样要喂给玻璃：拍平纹理时要按同样的模糊画，否则卡片内外清晰度不一致
 watch(
@@ -2264,6 +2280,12 @@ onMounted(async () => {
     handleFreshNotices()
     void refreshAttendance()
   }, FALLBACK_INTERVAL)
+})
+
+// 数据/日期变化后卡片会被重排，但单卡尺寸可能没变（ResizeObserver 收不到），
+// 这里主动请求一次重绘，避免玻璃折射停在旧位置
+watch([() => board.data, () => board.date], () => {
+  requestRedraw()
 })
 
 onBeforeUnmount(() => {
