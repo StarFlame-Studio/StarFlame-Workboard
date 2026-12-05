@@ -1,6 +1,6 @@
 <template>
-  <v-card border class="theme-intro-card mt-4 has-glass" variant="flat">
-    <GlassLayer />
+  <v-card border class="theme-intro-card mt-4" variant="flat">
+    <LiquidGlass />
     <v-card-title class="d-flex align-center text-subtitle-1">
       卡片主题
       <v-spacer />
@@ -47,16 +47,13 @@
       <div class="text-caption text-medium-emphasis mt-3">
         当前材质：{{ currentTitle }}。切换后立即生效，每台设备各自保留自己的选择。
       </div>
-      <div v-if="current === 'liquid'" class="theme-warn text-caption mt-1">
-        当前液态玻璃模式可能存在卡顿问题，仍在持续优化中。
-      </div>
     </v-card-text>
   </v-card>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import GlassLayer from '@/components/ui/GlassLayer.vue'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { cardThemeMode, type CardThemeMode } from '@/lib/cardTheme'
 
 const emit = defineEmits<{ 'open-settings': []; close: [] }>()
@@ -139,8 +136,5 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 .theme-goto {
   text-transform: none;
   font-weight: 600;
-}
-.theme-warn {
-  color: #c8873c;
 }
 </style>

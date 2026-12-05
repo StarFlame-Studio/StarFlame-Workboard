@@ -1,6 +1,6 @@
 <template>
-  <v-card border class="concise-exam-card fill-height d-flex flex-column cursor-pointer hover-elevation has-glass" data-tutorial-anchor="exam-card" elevation="0" rounded="xl" @click="$emit('open', exam.id)">
-    <GlassLayer />
+  <v-card border class="concise-exam-card fill-height d-flex flex-column cursor-pointer hover-elevation" data-tutorial-anchor="exam-card" elevation="0" rounded="xl" @click="$emit('open', exam.id)">
+    <LiquidGlass />
     <v-card-title class="d-flex align-center py-2 px-3 text-subtitle-1 font-weight-bold">
       <v-icon class="mr-2" color="primary" size="small">mdi-calendar-check</v-icon>
       <span class="text-truncate">{{ exam.title || '考试安排' }}</span>
@@ -33,7 +33,7 @@
 import { computed } from 'vue'
 import type { ExamItem, SubjectInfo } from '@starflame/shared'
 import RelativeTimeDisplay from '@/components/RelativeTimeDisplay.vue'
-import GlassLayer from '@/components/ui/GlassLayer.vue'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 
 const props = defineProps<{ exam: ExamItem; subjects: SubjectInfo[]; contentStyle?: Record<string, string> }>()
 defineEmits<{ open: [id: string] }>()

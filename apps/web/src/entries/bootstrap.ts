@@ -63,12 +63,18 @@ function installBootErrorGuard(): void {
 /**
  * 液态玻璃参数改版迁移。
  *
- * 折射贴图的算法和默认值都换过（-180 → -90、霜层 0.16 → 0.1 等），
- * 老设备本机存着按旧算法调出来的 liquid.* 值，套到新算法上观感是错的。
- * 这里做一次性清理：清掉残留的 liquid.* 设置，让新的默认值生效。
+ * 折射贴图的算法和默认值又换回 vue-bits 原版 GlassSurface 那一套
+ * （-90 / edgeBend 那组参数 → -180 / refractBlur 那组）。
+ * 随后默认值按「亮色去泛白、暗色不发灰」重调过两版：
+ *   · 亮色：霜层/高光/描边压到一半左右；
+ *   · 暗色：霜层更薄、描边更亮，边缘厚度与内晕改用白色高光；
+ * 之后又把暗色卡片的底色从近黑抬到暖灰、高光/描边/厚度各提一档（「稍微亮一点」）。
+ * 最近一次把折射调细：折射强度 -220 → -70、折射带宽度 0.09 → 0.05、绿/蓝通道偏移 10/20 → 2/5。
+ * 老设备本机存着按上一套数值调出来的 liquid.* 值，套到新数值上观感是错的，
+ * 所以这里做一次性清理：清掉残留的 liquid.* 设置，让新的默认值生效。
  * 用版本号标记，只清一次。
  */
-const LIQUID_DEFAULTS_VERSION = '2'
+const LIQUID_DEFAULTS_VERSION = '7'
 function migrateLiquidGlassDefaults(): void {
   const key = 'sf.liquidDefaults.v'
   try {
@@ -86,18 +92,20 @@ function migrateLiquidGlassDefaults(): void {
 }
 
 /**
- * 下一版本强制切回磨砂玻璃。
+ * 历史迁移：1.2.2 把默认材质改回「磨砂玻璃」。
  *
- * 液态玻璃仍有卡顿（尤其低配一体机），1.2.2 起默认材质改回「玻璃」：
- * 升级到该版本后首次启动时一次性把本机 theme.card 写回 glass，
- * 用户之后仍可在设置里自行切回液态玻璃。
+ * 当时液态玻璃是「每卡一个 WebGL 画布」的实现，低配一体机上卡顿明显，
+ * 所以该版本首次启动时一次性把本机 theme.card 写回 glass。
+ * 现在折射层已经换回 vue-bits 的 GlassSurface（逐卡 SVG 位移滤镜），
+ * 这条迁移保留下来只为兼容还停在 1014 及更早版本、之后才升级的设备：
+ * 已经跑过的设备有标记，不会再动用户的选择。
  */
 const CARD_THEME_GLASS_VERSION = 1015
 const CARD_THEME_GLASS_MARK = 'sf.cardThemeGlass.v'
 function migrateCardThemeToGlass(): void {
   try {
     if (Number(localStorage.getItem(CARD_THEME_GLASS_MARK) || 0) >= CARD_THEME_GLASS_VERSION) return
-    // 版本号尚未到下一版（当前 1014）时先不动，等发版后首次启动再执行
+    // 版本号尚未到该版本时先不动，等发版后首次启动再执行
     if (APP_VERSION_CODE < CARD_THEME_GLASS_VERSION) return
     writeLocalSetting(CARD_THEME_KEY, 'glass')
     localStorage.setItem(CARD_THEME_GLASS_MARK, String(CARD_THEME_GLASS_VERSION))

@@ -2,24 +2,9 @@
   <template v-if="bg.enabled && wallpaperUrl">
     <div class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
-    <!-- WebGL 液态玻璃需要一张真实的 <img> 当纹理源；它只参与采样，肉眼不可见 -->
-    <img
-      v-if="glassBackdropVisible && backdropReady"
-      ref="glassBackdropEl"
-      alt=""
-      aria-hidden="true"
-      class="bg-image bg-image--source"
-      :src="wallpaperUrl"
-      @error="onBackdropImageError"
-    />
   </template>
 
-  <!-- 必须常驻且放在背景条件块之外：重建组件会丢失 WebGL 上下文 -->
-  <GlassSceneLayer />
-
-  <v-app-bar class="board-bar no-select has-glass" elevation="0" :height="isMobile ? 56 : 64">
-    <!-- 顶栏也吃同一套液态玻璃：折射由共享画布统一绘制，这里只放装饰层 -->
-    <GlassLayer />
+  <v-app-bar class="board-bar no-select" elevation="0" :height="isMobile ? 56 : 64">
     <v-app-bar-title class="board-title">
       <span class="board-brand">
         <img class="board-logo" :src="logoUrl" alt="星焰作业板" />
@@ -186,10 +171,10 @@
 
           <div
             v-if="!isMobile && showAttendance && board.students.length > 0"
-            class="wall-att has-glass"
+            class="wall-att"
             @click="attDialogOpen = true"
           >
-            <GlassLayer />
+            <LiquidGlass />
             <div class="wall-att-head">
               <v-icon color="primary" size="small">mdi-account-group</v-icon>
               <span>出勤统计</span>
@@ -225,13 +210,13 @@
             <v-card
               v-for="notification in wallNotices"
               :key="notification.id"
-              class="wall-notice has-glass"
+              class="wall-notice"
               :class="{ 'notice-urgent': notification.level === 'urgent' }"
               :color="notification.level === 'urgent' ? 'error' : 'primary'"
               variant="tonal"
               @click="openNotice(notification)"
             >
-              <GlassLayer />
+              <LiquidGlass />
               <v-card-text class="d-flex align-center py-1">
                 <v-icon class="mr-2" size="small">
                   {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -249,11 +234,11 @@
             <article
               v-for="card in wallCards"
               :key="card.key"
-              class="wall-card has-glass"
+              class="wall-card"
               :class="{ 'is-empty': !card.content }"
               @click="openEditorById(card.key)"
             >
-              <GlassLayer />
+              <LiquidGlass />
               <header class="wall-card-head">
                 <span class="wall-dot" :style="{ background: card.color }" />
                 <span class="wall-name">{{ card.name }}</span>
@@ -271,11 +256,11 @@
 
           <div v-if="emptyCustomCards.length > 0 && !isReadOnly" class="wall-foot">
             <span class="wall-foot-label">自定义卡片</span>
-            <GlassPill v-for="card in emptyCustomCards" :key="card.id">
+            <LiquidGlassPill v-for="card in emptyCustomCards" :key="card.id">
               <v-chip color="primary" size="small" variant="tonal" @click="openEditorById('custom-' + card.id)">
                 <v-icon start size="small">mdi-plus</v-icon>{{ card.title }}
               </v-chip>
-            </GlassPill>
+            </LiquidGlassPill>
           </div>
         </section>
       </div>
@@ -322,11 +307,11 @@
           :key="notification.id"
           :class="{ 'notice-urgent': notification.level === 'urgent' }"
           :color="notification.level === 'urgent' ? 'error' : 'primary'"
-          class="notice-card cursor-pointer has-glass"
+          class="notice-card cursor-pointer"
           variant="tonal"
           @click="openNotice(notification)"
         >
-          <GlassLayer />
+          <LiquidGlass />
           <v-card-text class="d-flex align-center py-3 notice-card-body">
             <v-icon class="mr-2" size="small">
               {{ notification.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
@@ -581,13 +566,12 @@
 
   <v-snackbar v-model="snack.show" :color="snack.color" :timeout="2400">{{ snack.text }}</v-snackbar>
   <a
-    class="icp-beian board-corner-badge has-glass"
+    class="icp-beian board-corner-badge"
     href="https://beian.miit.gov.cn/"
     rel="noopener noreferrer"
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
   >
-    <GlassLayer />
     <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
   </a>
 
@@ -618,16 +602,14 @@ import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/the
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { applyLiquidGlassConfig, glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
+import { applyLiquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlassSettings'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
-import GlassLayer from '@/components/ui/GlassLayer.vue'
-import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
-import { requestRedraw, sceneFailed, sceneReady } from '@/lib/glassScene'
-import GlassPill from '@/components/ui/GlassPill.vue'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -1184,6 +1166,7 @@ const AUTO_DATE_INTERVAL = 30 * 1000
 const HOMEWORK_DATES_TTL = 10 * 60 * 1000
 
 // 卡片主题（默认 / 玻璃 / 液态玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
+// 液态玻璃还额外把 liquid.* 那组参数翻译成 CSS 变量（皮肤）+ 折射层 props。
 watchEffect(() => {
   // 卡片主题是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
@@ -1191,22 +1174,12 @@ watchEffect(() => {
   applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
 })
 
-// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。
-const glassBackdropEl = ref<HTMLImageElement | null>(null)
 /**
- * 采样图加载失败（远程壁纸挂了、地址失效）。
- * 用图片自己的 error 事件实时判断，比定时轮询早——失败就立刻撤掉这个元素，
- * 否则浏览器会在页面左上角留一个「破图标」。
+ * 壁纸是否已经预加载完成 / 已经确认失败。
+ * 骨架屏要等它：只差壁纸就切内容，会先露出没有壁纸的浅色底（视觉上就是一次白闪）。
  */
 const backdropBroken = ref(false)
-/** 壁纸预加载成功后才渲染采样图：失败就根本不存在这个元素，不会闪破图标 */
 const backdropReady = ref(false)
-
-function onBackdropImageError(): void {
-  backdropBroken.value = true
-  backdropReady.value = false
-  glassBackdrop.value = null
-}
 
 function preloadWallpaper(url: string): void {
   backdropBroken.value = false
@@ -1218,26 +1191,9 @@ function preloadWallpaper(url: string): void {
   }
   probe.onerror = () => {
     backdropBroken.value = true
-    glassBackdrop.value = null
   }
   probe.src = url
 }
-
-const glassBackdropVisible = computed(
-  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer !== 'svg',
-)
-
-watch(
-  [glassBackdropEl, glassBackdropVisible],
-  () => {
-    glassBackdrop.value = glassBackdropVisible.value ? glassBackdropEl.value : null
-  },
-  { immediate: true, flush: 'post' },
-)
-
-onBeforeUnmount(() => {
-  glassBackdrop.value = null
-})
 
 // 作息时间表 -> 桌面主进程：上课时段暂停静默更新（网页端为空操作）
 watch(
@@ -1401,15 +1357,6 @@ const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
 
-// WebGL 折射只采到纯背景图，采不到上面这层遮罩；把暗度同步给玻璃着色器， 否则卡片会比背景亮一截（设置里的「遮罩暗色程度」改动即时生效）。
-watch(
-  () => (bg.value.enabled ? bg.value.opacity / 100 : 0),
-  (alpha) => {
-    glassBackdropTint.value = Math.min(1, Math.max(0, alpha))
-  },
-  { immediate: true },
-)
-
 // 换壁纸/换日期时重新预加载，避免一次失败就永久不再尝试
 watch(
   wallpaperUrl,
@@ -1420,10 +1367,23 @@ watch(
 )
 
 /**
+ * 性能：没有背景图时给 <html> 挂 .sf-glass-flat。
+ *
+ * 液态玻璃的位移滤镜采样的是卡片背后的画面；背后只有纯色/渐变时，把画面推开看到的
+ * 还是同一个颜色 —— 位移在视觉上等于不存在，但每张卡仍要付一次 CPU 光栅化的钱。
+ * 挂上这个类之后，liquid-glass.scss 会把 `url(#位移滤镜)` 换成同参数的 saturate+blur，
+ * 观感几乎一致（皮肤、模糊、饱和度全部保留），一屏十几张卡却不用再跑位移。
+ */
+watchEffect(() => {
+  if (typeof document === 'undefined') return
+  const flat = cardThemeMode.value === 'liquid' && !(bg.value.enabled && wallpaperUrl.value)
+  document.documentElement.classList.toggle('sf-glass-flat', flat)
+})
+
+/**
  * 骨架屏撤掉的条件：数据就绪 **且** 壁纸已经加载完成（或确认失败）。
  *
  * 只差壁纸就切内容，会先露出没有壁纸的浅色底——就是那 0.1 秒白闪。
- * 这里不依赖玻璃首帧（那条会拖到兜底超时，之前的 5 秒骨架屏就是这么来的），
  * 壁纸失败或超时也照常出内容，不会把看板挡死。
  */
 const wallpaperSettled = computed(
@@ -1438,26 +1398,10 @@ function revealBoard(): void {
   skeletonMounted.value = false
 }
 
-/**
- * 玻璃是否已经能出图：共享画布画出第一帧，或已确认回退到逐卡路径。
- * 只等壁纸加载完是不够的——壁纸加载完成 ≠ 纹理已上传 ≠ 画布已画出内容，
- * 这就是「骨架屏撤掉后卡片先白一下」的来源。
- */
-const glassSettled = computed(
-  () =>
-    // 非液态玻璃、没开背景图时根本没有共享画布可等，必须立即放行，
-    // 否则骨架屏只能等 3 秒兜底（默认/磨砂玻璃主题都会被拖慢）
-    cardThemeMode.value !== 'liquid' ||
-    !bg.value.enabled ||
-    !wallpaperUrl.value ||
-    sceneReady.value ||
-    sceneFailed.value,
-)
-
 watch(
-  [() => board.loaded, wallpaperSettled, glassSettled],
-  ([loaded, wallpaper, glass]) => {
-    if (!loaded || !wallpaper || !glass) return
+  [() => board.loaded, wallpaperSettled],
+  ([loaded, wallpaper]) => {
+    if (!loaded || !wallpaper) return
     window.setTimeout(revealBoard, 200)
   },
   { immediate: true },
@@ -1465,15 +1409,6 @@ watch(
 
 // 兜底：任何一环卡住都不能把看板永远挡在骨架屏后面
 const revealFallbackTimer = window.setTimeout(revealBoard, 3000)
-
-// 壁纸模糊同样要喂给玻璃：拍平纹理时要按同样的模糊画，否则卡片内外清晰度不一致
-watch(
-  () => (bg.value.enabled ? Math.max(0, bg.value.blur) : 0),
-  (blur) => {
-    glassBackdropBlur.value = blur
-  },
-  { immediate: true },
-)
 
 // 作业模板（课本 / 页码 / 快捷操作），存在班级 settings 里
 const homeworkTemplate = computed(() => {
@@ -2292,12 +2227,6 @@ onMounted(async () => {
   }, FALLBACK_INTERVAL)
 })
 
-// 数据/日期变化后卡片会被重排，但单卡尺寸可能没变（ResizeObserver 收不到），
-// 这里主动请求一次重绘，避免玻璃折射停在旧位置
-watch([() => board.data, () => board.date], () => {
-  requestRedraw()
-})
-
 onBeforeUnmount(() => {
   window.clearTimeout(revealFallbackTimer)
   if (refreshTimer) window.clearInterval(refreshTimer)
@@ -2313,6 +2242,8 @@ onBeforeUnmount(() => {
   setOfflineReloadHandler(null)
   clearNoticeFullscreenGesture()
   void exitNoticeFullscreen()
+  // 离开看板时把「无背景图」的快路径类摘掉，避免影响其它页面上的玻璃
+  document.documentElement.classList.remove('sf-glass-flat')
 })
 </script>
 
@@ -2495,13 +2426,6 @@ onBeforeUnmount(() => {
   background-size: cover;
   background-position: center;
   transform: scale(1.05);
-}
-
-/* WebGL 液态玻璃的纹理源：与 .bg-image 完全重合，只是自己不可见 */
-.bg-image--source {
-  object-fit: cover;
-  object-position: center;
-  opacity: 0;
 }
 
 .bg-overlay {

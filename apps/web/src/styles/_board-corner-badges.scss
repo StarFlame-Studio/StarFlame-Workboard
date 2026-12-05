@@ -9,9 +9,8 @@
      半透明底 + backdrop 模糊 + 内描边。用内描边而不是外描边，
      是为了不改变角标原有尺寸，避免贴边时被裁掉 1px。
    · 液态玻璃（html.ct-liquid）
-     宿主本身转透明，折射交给组件里的 <GlassLayer>（GlassSurface 用
-     backdrop-filter 采样背后画面）。宿主一旦有不透明底色，折射层就只
-     剩一层白雾，所以这里不能给背景。
+     角标不在液态玻璃的卡片清单里（面积太小，贴边折射看不出来，还要多挂一层
+     位移滤镜），沿用组件自身的半透明底色，外观与默认主题一致。
    · 默认主题
      不写任何规则，沿用 VersionBadge.vue / BoardPage.vue 里原有的样式。
 
@@ -52,25 +51,7 @@ html.ct-glass:not(.v-theme--dark) .board-corner-badge {
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
-/* ---------------- 液态玻璃 ---------------- */
-
-html.ct-liquid .board-corner-badge {
-  /* 宿主透明由 liquid-glass.scss 的 .has-glass 规则统一处理，
-     这里只保证定位与文字可读性 */
-  position: fixed;
-  opacity: 1;
-  color: var(--text-2, rgba(28, 25, 23, 0.62));
-}
-
-html.ct-liquid:is(.v-theme--dark, :has(.v-theme--dark)) .board-corner-badge {
-  color: var(--text-2, rgba(255, 255, 255, 0.72));
-}
-
-html.ct-liquid .board-corner-badge:hover {
-  color: var(--brand-2, #f4511e);
-}
-
-/* ---------------- 公共：文字压在玻璃层之上 ---------------- */
+/* ---------------- 公共：标签内容保持在最上层 ---------------- */
 
 .board-corner-badge > .board-corner-badge__label {
   position: relative;

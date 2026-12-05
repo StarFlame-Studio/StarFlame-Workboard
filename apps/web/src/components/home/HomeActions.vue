@@ -1,15 +1,15 @@
 <template>
   <div class="home-actions d-flex flex-wrap align-center mt-4">
-    <GlassPill v-if="!synced">
+    <LiquidGlassPill v-if="!synced">
       <v-btn :loading="loadingUpload" class="act act-upload" @click="$emit('upload')"> 上传 </v-btn>
-    </GlassPill>
-    <GlassPill>
+    </LiquidGlassPill>
+    <LiquidGlassPill>
       <v-btn class="act act-sync" prepend-icon="mdi-check-circle-outline" @click="$emit('show-sync-message')">
         同步完成
       </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
 
-    <GlassPill v-if="showFullscreenButton">
+    <LiquidGlassPill v-if="showFullscreenButton">
       <v-btn
         :prepend-icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
         class="act act-full"
@@ -17,9 +17,9 @@
       >
         {{ isFullscreen ? '退出全屏' : '全屏' }}
       </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
 
-    <GlassPill v-if="showRandomPickerButton">
+    <LiquidGlassPill v-if="showRandomPickerButton">
       <v-btn
         append-icon="mdi-dice-multiple"
         class="act act-random"
@@ -29,35 +29,35 @@
       >
         随机点名
       </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
 
-    <GlassPill v-if="showExamScheduleButton">
+    <LiquidGlassPill v-if="showExamScheduleButton">
       <v-btn class="act act-exam" data-tutorial-anchor="exam-btn" prepend-icon="mdi-calendar-check" @click="$emit('open-exam-picker')">
         考试看板
       </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
 
-    <GlassPill v-if="showListCardButton">
+    <LiquidGlassPill v-if="showListCardButton">
       <v-btn class="act act-list" prepend-icon="mdi-list-box" @click="$emit('open-list')"> 列表 </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
 
-    <GlassPill v-if="showTransferButton">
+    <LiquidGlassPill v-if="showTransferButton">
       <v-btn class="act act-transfer" prepend-icon="mdi-swap-vertical-bold" @click="$emit('open-transfer')">
         导入导出
       </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
 
-    <GlassPill v-if="showTestCardButton">
+    <LiquidGlassPill v-if="showTestCardButton">
       <v-btn class="act act-test" prepend-icon="mdi-test-tube" @click="$emit('add-test-card')">
         添加测试卡片
       </v-btn>
-    </GlassPill>
+    </LiquidGlassPill>
   </div>
 
 </template>
 
 <script setup lang="ts">
-import GlassPill from '@/components/ui/GlassPill.vue'
+import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 
 withDefaults(
   defineProps<{
