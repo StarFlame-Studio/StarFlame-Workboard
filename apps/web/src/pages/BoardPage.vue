@@ -2510,6 +2510,11 @@ onBeforeUnmount(() => {
 
 .board-bar {
   border-bottom: 1px solid var(--border);
+  /* 跟随主题的半透明底色：亮色取亮 surface、暗色取暗 surface，
+     内容从下面滚过时用背景模糊柔化，避免半透明层里出现锐利文字 */
+  background: rgba(var(--v-theme-surface), 0.45) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
 }
 
 .board-bar :deep(.v-toolbar__append) { gap: 2px; margin-inline-end: 10px; }
