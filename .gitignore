@@ -23,6 +23,7 @@ apps/desktop/build/certs/
 .release-logs/
 .ops/
 .ref/
+UTDIR
 UTDIR/
 *.zip
 
