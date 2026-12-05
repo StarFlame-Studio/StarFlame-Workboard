@@ -43,6 +43,12 @@ import { installUpdate, isDesktop, onUpdateStatus, updateNow } from '@/lib/platf
 import { desktopBridge, type SfUpdateStatus } from '@/lib/platform/desktop'
 import { setSilentUpdateEnabled, silentUpdateEnabled } from '@/lib/updatePreference'
 
+/**
+ * 新桌面端把更新提示放在主进程的悬浮窗里（与通知悬浮窗同样式、可点按钮），
+ * 这里就不再弹内置对话框，避免一大一小两个提示同时出现。
+ */
+const nativePopup = isDesktop && desktopBridge?.update?.popup === true
+
 const open = ref(false)
 const state = ref<SfUpdateStatus['state']>('idle')
 const version = ref('')
@@ -108,6 +114,11 @@ const bodyText = computed(() => {
 
 function apply(status: SfUpdateStatus | null): void {
   if (!status) return
+  if (nativePopup) {
+    // 悬浮窗已经推送了同样的状态，内置弹窗保持关闭
+    open.value = false
+    return
+  }
   silentOff.value = !silentUpdateEnabled()
   state.value = status.state
   if (status.version) version.value = status.version

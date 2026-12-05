@@ -41,6 +41,8 @@ const api = {
     list: () => ipcRenderer.invoke('sf:cache:list'),
   },
   update: {
+    /** 更新提醒由主进程的悬浮窗呈现，网页端不再弹内置对话框 */
+    popup: true,
     status: () => ipcRenderer.invoke('sf:update:status'),
     check: () => ipcRenderer.invoke('sf:update:check'),
     download: () => ipcRenderer.invoke('sf:update:download'),

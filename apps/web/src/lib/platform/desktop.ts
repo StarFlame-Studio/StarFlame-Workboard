@@ -114,6 +114,8 @@ export interface SfDesktopBridge {
     list(): Promise<string[]>
   }
   update: {
+    /** 新桌面端为 true：更新提醒由主进程悬浮窗呈现，网页端不再弹内置对话框 */
+    popup?: boolean
     status(): Promise<SfUpdateStatus>
     check(): Promise<SfUpdateStatus>
     download(): Promise<SfUpdateStatus>
