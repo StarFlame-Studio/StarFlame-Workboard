@@ -40,7 +40,9 @@ export default defineConfig({
               description: '把今天交给大屏',
               lang: 'zh-CN',
               theme_color: '#16130F',
-              background_color: '#F7F6F4',
+              // 启动屏底色跟看板一致：安卓 PWA 启动时会先铺这个颜色，
+              // 用浅色的话每次冷启动都是「白一下再进深色看板」
+              background_color: '#16130F',
               display: 'fullscreen',
               start_url: './',
               // 部分平台（Chrome 商店列表、桌面安装器信息）会读取开发者/发布者信息

@@ -49,7 +49,7 @@ export const SETTING_DEFS: SettingDef[] = [
   num('liquid.greenOffset', '绿通道偏移', LIQUID_DEFAULTS.greenOffset, -100, 100, 5, 'mdi-border-color', ''),
   num('liquid.blueOffset', '蓝通道偏移', LIQUID_DEFAULTS.blueOffset, -100, 100, 5, 'mdi-border-color', ''),
   bool('liquid.refraction', '启用边缘折射', LIQUID_DEFAULTS.refraction, 'mdi-pill', '关闭后只剩普通毛玻璃（更省性能）'),
-  { key: 'liquid.renderer', title: '渲染方式', desc: '自动：Chromium 走 SVG 折射、其它浏览器退回毛玻璃；WebGL 需要背景图', icon: 'mdi-tune-variant', type: 'select', default: LIQUID_DEFAULTS.renderer,
+  { key: 'liquid.renderer', title: '渲染方式', desc: '自动：配置了背景图时走 GPU（WebGL）折射、性能最好；没有背景图时退回 SVG 或毛玻璃', icon: 'mdi-tune-variant', type: 'select', default: LIQUID_DEFAULTS.renderer,
     options: [{ title: '自动', value: 'auto' }, { title: 'SVG 折射', value: 'svg' }, { title: 'WebGL', value: 'webgl' }] },
   { key: 'liquid.xChannel', title: '水平采样通道', desc: '位移贴图取哪个颜色通道当水平位移（默认 R，与贴图构造对应）', icon: 'mdi-layers-outline', type: 'select', default: LIQUID_DEFAULTS.xChannel,
     options: [{ title: 'R', value: 'R' }, { title: 'G', value: 'G' }, { title: 'B', value: 'B' }] },

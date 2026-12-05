@@ -4,16 +4,22 @@
     <div class="bg-overlay" :style="bgOverlayStyle" />
     <!-- WebGL 液态玻璃需要一张真实的 <img> 当纹理源；它只参与采样，肉眼不可见 -->
     <img
-      v-if="glassBackdropVisible"
+      v-if="glassBackdropVisible && backdropReady"
       ref="glassBackdropEl"
       alt=""
       aria-hidden="true"
       class="bg-image bg-image--source"
       :src="wallpaperUrl"
+      @error="onBackdropImageError"
     />
   </template>
 
-  <v-app-bar class="board-bar no-select" elevation="0" :height="isMobile ? 56 : 64">
+  <!-- 必须常驻且放在背景条件块之外：重建组件会丢失 WebGL 上下文 -->
+  <GlassSceneLayer />
+
+  <v-app-bar class="board-bar no-select has-glass" elevation="0" :height="isMobile ? 56 : 64">
+    <!-- 顶栏也吃同一套液态玻璃：折射由共享画布统一绘制，这里只放装饰层 -->
+    <GlassLayer />
     <v-app-bar-title class="board-title">
       <span class="board-brand">
         <img class="board-logo" :src="logoUrl" alt="星焰作业板" />
@@ -144,7 +150,7 @@
     </template>
   </v-app-bar>
 
-  <v-main v-if="!dataReady">
+  <v-main v-if="skeletonMounted" class="board-skeleton">
     <v-card v-if="board.error" class="mx-auto load-fail mt-6" max-width="460" variant="tonal">
       <v-card-title class="text-subtitle-1">看板加载失败</v-card-title>
       <v-card-text class="sf-body">
@@ -158,7 +164,7 @@
     <board-skeleton v-else />
   </v-main>
 
-  <v-main v-if="dataReady" class="board-content">
+  <v-main v-if="dataReady" class="board-content" :class="{ 'board-hidden': skeletonMounted }">
     <div v-if="!isToday" class="board-date-context">
       <div class="board-date-label">
         <v-icon icon="mdi-calendar-today" size="20" />
@@ -612,13 +618,14 @@ import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/the
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { applyLiquidGlassConfig, glassBackdrop, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
+import { applyLiquidGlassConfig, glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
+import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
 import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
@@ -956,8 +963,7 @@ function handleFreshNotices(): void {
 
   for (const item of fresh) knownNoticeIds.add(item.id)
 
-  // 只有授权码为「一体机」（terminal）的设备才弹窗 / 全屏 / 朗读；
-  // 其他设备（老师、学生、家长、游客）只在首页看置顶通知，或在右上角通知页看历史
+  // 只有授权码为「一体机」（terminal）的设备才弹窗 / 全屏 / 朗读； 其他设备（老师、学生、家长、游客）只在首页看置顶通知，或在右上角通知页看历史。
   if (!isTerminalDevice.value) return
 
   enqueueUnreadNotices(fresh)
@@ -1112,6 +1118,9 @@ const FALLBACK_INTERVAL = 5 * 60 * 1000
 
 const dataReady = computed(() => board.loaded)
 
+/** 骨架屏是否还挂在 DOM 上（淡出结束后才移除） */
+const skeletonMounted = ref(true)
+
 /** 首屏加载失败时的手动重试（自动重试已在 dataSource 内做了两轮） */
 async function retryLoad(): Promise<void> {
   await board.refresh()
@@ -1149,17 +1158,14 @@ const randomPickerEnabled = computed(
 )
 const studentNames = computed(() => board.students.map((item) => item.name))
 
-// 云端设置 + 本机设置合并：一体机直接以云端为准（本机只覆盖主题/背景等 local 项）；
-// 手机 / 平板 / 老师电脑不参与云端同步，本机改过的项优先，云端值只作初始底稿。
+// 云端设置 + 本机设置合并：一体机直接以云端为准（本机只覆盖主题/背景等 local 项）； 手机 / 平板 / 老师电脑不参与云端同步，本机改过的项优先，云端值只作初始底稿。
 const settings = computed(() => {
   const base = (board.data?.settings ?? {}) as Record<string, unknown>
   if (settingsCloudSyncEnabled.value) return base
   return { ...base, ...localSettings.value }
 })
 
-// ---------- 自动日期切换（状态） ----------
-// 规则见 lib/boardAutoDate.ts：第一节课开始前 / 当天不上课时显示最近有作业的一天，
-// 第一节课开始后切回当天。手动翻日期后暂停，等自动目标本身变化（如第一节课开始）再接管。
+// ---------- 自动日期切换（状态） ---------- 规则见 lib/boardAutoDate.ts：第一节课开始前 / 当天不上课时显示最近有作业的一天， 第一节课开始后切回当天。
 const homeworkDates = ref<string[]>([])
 const autoDateSuspended = ref(false)
 let autoDateTarget = ''
@@ -1169,8 +1175,6 @@ const AUTO_DATE_INTERVAL = 30 * 1000
 const HOMEWORK_DATES_TTL = 10 * 60 * 1000
 
 // 卡片主题（默认 / 玻璃 / 液态玻璃）：只往 <html> 挂类名，材质全部由 styles/*.scss 承担。
-// 液态玻璃的每个参数都直接喂给 <GlassSurface>（见 lib/liquidGlass.ts），改完立刻生效。
-// 设置页改完返回看板时，bootstrap 会带回新的 settings，这里随之切换。
 watchEffect(() => {
   // 卡片主题是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
@@ -1178,10 +1182,40 @@ watchEffect(() => {
   applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
 })
 
-// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。选 svg/auto 时不渲染它。
+// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。
 const glassBackdropEl = ref<HTMLImageElement | null>(null)
+/**
+ * 采样图加载失败（远程壁纸挂了、地址失效）。
+ * 用图片自己的 error 事件实时判断，比定时轮询早——失败就立刻撤掉这个元素，
+ * 否则浏览器会在页面左上角留一个「破图标」。
+ */
+const backdropBroken = ref(false)
+/** 壁纸预加载成功后才渲染采样图：失败就根本不存在这个元素，不会闪破图标 */
+const backdropReady = ref(false)
+
+function onBackdropImageError(): void {
+  backdropBroken.value = true
+  backdropReady.value = false
+  glassBackdrop.value = null
+}
+
+function preloadWallpaper(url: string): void {
+  backdropBroken.value = false
+  backdropReady.value = false
+  if (!url) return
+  const probe = new Image()
+  probe.onload = () => {
+    backdropReady.value = true
+  }
+  probe.onerror = () => {
+    backdropBroken.value = true
+    glassBackdrop.value = null
+  }
+  probe.src = url
+}
+
 const glassBackdropVisible = computed(
-  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer === 'webgl',
+  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer !== 'svg',
 )
 
 watch(
@@ -1316,8 +1350,7 @@ const contentStyle = computed(() => ({
   fontSize: (isMobile.value ? Math.round(fontSize.value * mobileFontScale) : fontSize.value) + 'px',
 }))
 
-// 每周作息（用于时间卡的放学倒计时）
-// ---------- 亮暗主题 ----------
+// 每周作息（用于时间卡的放学倒计时） ---------- 亮暗主题 ----------。
 const themeMode = ref<ThemeMode>(currentTheme())
 const isDark = computed(() => themeMode.value === 'dark')
 
@@ -1340,8 +1373,7 @@ const weeklySchedule = computed<
     : {}
 })
 
-// 背景设置（图片 + 模糊 + 遮罩）
-// background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）
+// 背景设置（图片 + 模糊 + 遮罩） background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）。
 const bg = computed(() => backgroundSetting({ ...settings.value, ...localSettings.value }))
 
 const wallpaperDay = useWallpaperDay()
@@ -1359,6 +1391,65 @@ const bgImageStyle = computed(() => ({
 const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
+
+// WebGL 折射只采到纯背景图，采不到上面这层遮罩；把暗度同步给玻璃着色器， 否则卡片会比背景亮一截（设置里的「遮罩暗色程度」改动即时生效）。
+watch(
+  () => (bg.value.enabled ? bg.value.opacity / 100 : 0),
+  (alpha) => {
+    glassBackdropTint.value = Math.min(1, Math.max(0, alpha))
+  },
+  { immediate: true },
+)
+
+// 换壁纸/换日期时重新预加载，避免一次失败就永久不再尝试
+watch(
+  wallpaperUrl,
+  (url) => {
+    preloadWallpaper(url)
+  },
+  { immediate: true },
+)
+
+/**
+ * 骨架屏撤掉的条件：数据就绪 **且** 壁纸已经加载完成（或确认失败）。
+ *
+ * 只差壁纸就切内容，会先露出没有壁纸的浅色底——就是那 0.1 秒白闪。
+ * 这里不依赖玻璃首帧（那条会拖到兜底超时，之前的 5 秒骨架屏就是这么来的），
+ * 壁纸失败或超时也照常出内容，不会把看板挡死。
+ */
+const wallpaperSettled = computed(
+  () => !bg.value.enabled || !wallpaperUrl.value || backdropReady.value || backdropBroken.value,
+)
+
+function revealBoard(): void {
+  if (!skeletonMounted.value) return
+  // 数据没就绪（超时兜底触发、或加载失败）时绝不能撤骨架屏： 看板主体是 v-if="dataReady"，撤掉后只剩壁纸，错误提示和重试按钮也一起消失。
+  if (!board.loaded) return
+  // 同一帧内撤掉骨架屏并显示看板：壁纸早已就绪，不会露出空白帧
+  skeletonMounted.value = false
+}
+
+watch(
+  [() => board.loaded, wallpaperSettled],
+  ([loaded, settled]) => {
+    if (!loaded || !settled) return
+    // 看板此刻已经在骨架屏下面渲染好了，淡出骨架屏即可，不会露出空白帧
+    window.setTimeout(revealBoard, 350)
+  },
+  { immediate: true },
+)
+
+// 兜底：壁纸迟迟不落地也不能把看板永远挡在骨架屏后面
+const revealFallbackTimer = window.setTimeout(revealBoard, 1500)
+
+// 壁纸模糊同样要喂给玻璃：拍平纹理时要按同样的模糊画，否则卡片内外清晰度不一致
+watch(
+  () => (bg.value.enabled ? Math.max(0, bg.value.blur) : 0),
+  (blur) => {
+    glassBackdropBlur.value = blur
+  },
+  { immediate: true },
+)
 
 // 作业模板（课本 / 页码 / 快捷操作），存在班级 settings 里
 const homeworkTemplate = computed(() => {
@@ -1670,8 +1761,7 @@ async function openEditorById(key: string): Promise<void> {
   signalTutorial('open-homework-editor')
 }
 
-// 首页已不再提供「新建自定义卡片」入口（改由设置/后台的自定义卡片管理）
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+// 首页已不再提供「新建自定义卡片」入口（改由设置/后台的自定义卡片管理） eslint-disable-next-line @typescript-eslint/no-unused-vars。
 async function addCustomCard(): Promise<void> {
   if (isReadOnly.value) {
     notify('当前设备为只读模式', 'warning')
@@ -2143,8 +2233,7 @@ onMounted(async () => {
   void ensureNoticePermission()
   window.addEventListener('pointerdown', () => { void ensureNoticePermission() }, { once: true })
 
-  // ---------- 实时同步 ----------
-  // 实时连接由 bootstrap 统一建立（后台远程指令也要靠它下发），这里只挂监听
+  // ---------- 实时同步 ---------- 实时连接由 bootstrap 统一建立（后台远程指令也要靠它下发），这里只挂监听。
   stopLatency = onLatency((ms) => {
     latency.value = ms
   })
@@ -2178,12 +2267,14 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.clearTimeout(revealFallbackTimer)
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (autoDateTimer) window.clearInterval(autoDateTimer)
   stopRealtime?.()
   stopStatus?.()
   stopLatency?.()
   // 不断开实时连接：连接由全局持有，供其它页面与后台指令使用
+  window.removeEventListener('resize', syncIsMobile)
   window.removeEventListener('beforeinstallprompt', onBeforeInstall)
   window.removeEventListener('pageshow', onPageShow)
   setOfflineNotify(null)
@@ -2194,6 +2285,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 骨架屏：透明覆盖层，加载期间只显示壁纸 + 骨架条，不显示看板内容 */
+.board-skeleton {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* 骨架屏阶段隐藏看板内容（仍参与布局，但不绘制），保证背后是干净的壁纸 */
+.board-hidden {
+  visibility: hidden;
+}
+
 .icp-beian {
   position: fixed;
   right: 10px;

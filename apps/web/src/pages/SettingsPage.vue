@@ -720,16 +720,21 @@ function flushOnLeave(): void {
   if (dirty.value) void flushSettings()
 }
 
+/** 页面隐藏时提交未同步改动；具名以便卸载时移除监听 */
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'hidden') flushOnLeave()
+}
+
 onBeforeUnmount(() => {
   if (syncTimer) window.clearTimeout(syncTimer)
+  window.removeEventListener('pagehide', flushOnLeave)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   flushOnLeave()
 })
 
 onMounted(async () => {
   window.addEventListener('pagehide', flushOnLeave)
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushOnLeave()
-  })
+  document.addEventListener('visibilitychange', onVisibilityChange)
   // 本地模式（未登录）没有 /device/me 可读，直接跳过，避免 401
   if (!session.classInfo && session.token) {
     try {
