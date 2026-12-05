@@ -4,16 +4,24 @@
     <div class="bg-overlay" :style="bgOverlayStyle" />
     <!-- WebGL 液态玻璃需要一张真实的 <img> 当纹理源；它只参与采样，肉眼不可见 -->
     <img
-      v-if="glassBackdropVisible"
+      v-if="glassBackdropVisible && backdropReady"
       ref="glassBackdropEl"
       alt=""
       aria-hidden="true"
       class="bg-image bg-image--source"
       :src="wallpaperUrl"
+      @error="onBackdropImageError"
     />
   </template>
 
-  <v-app-bar class="board-bar no-select" elevation="0" :height="isMobile ? 56 : 64">
+  <!-- 液态玻璃的共享折射画布：整块看板一个 WebGL 上下文。
+       必须常驻且放在背景条件块之外：块内 v-if 变化会卸载重建组件，
+       旧 WebGL 上下文随之丢失（0x9242 context lost），之后再也画不出东西。 -->
+  <GlassSceneLayer />
+
+  <v-app-bar class="board-bar no-select has-glass" elevation="0" :height="isMobile ? 56 : 64">
+    <!-- 顶栏也吃同一套液态玻璃：折射由共享画布统一绘制，这里只放装饰层 -->
+    <GlassLayer />
     <v-app-bar-title class="board-title">
       <span class="board-brand">
         <img class="board-logo" :src="logoUrl" alt="星焰作业板" />
@@ -144,7 +152,7 @@
     </template>
   </v-app-bar>
 
-  <v-main v-if="!dataReady">
+  <v-main v-if="skeletonMounted" class="board-skeleton" :class="{ 'is-fading': skeletonFading }">
     <v-card v-if="board.error" class="mx-auto load-fail mt-6" max-width="460" variant="tonal">
       <v-card-title class="text-subtitle-1">看板加载失败</v-card-title>
       <v-card-text class="sf-body">
@@ -612,13 +620,14 @@ import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/the
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { applyLiquidGlassConfig, glassBackdrop, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
+import { applyLiquidGlassConfig, glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlass'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import GlassLayer from '@/components/ui/GlassLayer.vue'
+import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
 import GlassPill from '@/components/ui/GlassPill.vue'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
@@ -1112,6 +1121,10 @@ const FALLBACK_INTERVAL = 5 * 60 * 1000
 
 const dataReady = computed(() => board.loaded)
 
+/** 骨架屏是否还挂在 DOM 上（淡出结束后才移除） */
+const skeletonMounted = ref(true)
+const skeletonFading = ref(false)
+
 /** 首屏加载失败时的手动重试（自动重试已在 dataSource 内做了两轮） */
 async function retryLoad(): Promise<void> {
   await board.refresh()
@@ -1186,10 +1199,43 @@ watchEffect(() => {
   applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
 })
 
-// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。选 svg/auto 时不渲染它。
+// WebGL 液态玻璃需要一张真实的 <img> 当纹理源（背景图）。
+// auto 现在也会优先走 WebGL（见 GlassSurface 的 webgl 判定），所以这里必须一并渲染，
+// 否则 auto 永远拿不到纹理源，退回 SVG 的 CPU 光栅化——一屏二十多层就只有 20 多帧。
+// 只有显式选了 svg 才不渲染这张图。
 const glassBackdropEl = ref<HTMLImageElement | null>(null)
+/**
+ * 采样图加载失败（远程壁纸挂了、地址失效）。
+ * 用图片自己的 error 事件实时判断，比定时轮询早——失败就立刻撤掉这个元素，
+ * 否则浏览器会在页面左上角留一个「破图标」。
+ */
+const backdropBroken = ref(false)
+/** 壁纸预加载成功后才渲染采样图：失败就根本不存在这个元素，不会闪破图标 */
+const backdropReady = ref(false)
+
+function onBackdropImageError(): void {
+  backdropBroken.value = true
+  backdropReady.value = false
+  glassBackdrop.value = null
+}
+
+function preloadWallpaper(url: string): void {
+  backdropBroken.value = false
+  backdropReady.value = false
+  if (!url) return
+  const probe = new Image()
+  probe.onload = () => {
+    backdropReady.value = true
+  }
+  probe.onerror = () => {
+    backdropBroken.value = true
+    glassBackdrop.value = null
+  }
+  probe.src = url
+}
+
 const glassBackdropVisible = computed(
-  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer === 'webgl',
+  () => cardThemeMode.value === 'liquid' && liquidGlassConfig.value.renderer !== 'svg',
 )
 
 watch(
@@ -1367,6 +1413,67 @@ const bgImageStyle = computed(() => ({
 const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
+
+// WebGL 折射只采到纯背景图，采不到上面这层遮罩；把暗度同步给玻璃着色器，
+// 否则卡片会比背景亮一截（设置里的「遮罩暗色程度」改动即时生效）。
+watch(
+  () => (bg.value.enabled ? bg.value.opacity / 100 : 0),
+  (alpha) => {
+    glassBackdropTint.value = Math.min(1, Math.max(0, alpha))
+  },
+  { immediate: true },
+)
+
+// 换壁纸/换日期时重新预加载，避免一次失败就永久不再尝试
+watch(
+  wallpaperUrl,
+  (url) => {
+    preloadWallpaper(url)
+  },
+  { immediate: true },
+)
+
+/**
+ * 骨架屏撤掉的条件：数据就绪 **且** 壁纸已经加载完成（或确认失败）。
+ *
+ * 只差壁纸就切内容，会先露出没有壁纸的浅色底——就是那 0.1 秒白闪。
+ * 这里不依赖玻璃首帧（那条会拖到兜底超时，之前的 5 秒骨架屏就是这么来的），
+ * 壁纸失败或超时也照常出内容，不会把看板挡死。
+ */
+const wallpaperSettled = computed(
+  () => !bg.value.enabled || !wallpaperUrl.value || backdropReady.value || backdropBroken.value,
+)
+
+function revealBoard(): void {
+  if (!skeletonMounted.value || skeletonFading.value) return
+  skeletonFading.value = true
+  window.setTimeout(() => {
+    skeletonMounted.value = false
+    skeletonFading.value = false
+  }, 240)
+}
+
+watch(
+  [() => board.loaded, wallpaperSettled],
+  ([loaded, settled]) => {
+    if (!loaded || !settled) return
+    // 看板此刻已经在骨架屏下面渲染好了，淡出骨架屏即可，不会露出空白帧
+    window.setTimeout(revealBoard, 350)
+  },
+  { immediate: true },
+)
+
+// 兜底：壁纸迟迟不落地也不能把看板永远挡在骨架屏后面
+const revealFallbackTimer = window.setTimeout(revealBoard, 1500)
+
+// 壁纸模糊同样要喂给玻璃：拍平纹理时要按同样的模糊画，否则卡片内外清晰度不一致
+watch(
+  () => (bg.value.enabled ? Math.max(0, bg.value.blur) : 0),
+  (blur) => {
+    glassBackdropBlur.value = blur
+  },
+  { immediate: true },
+)
 
 // 作业模板（课本 / 页码 / 快捷操作），存在班级 settings 里
 const homeworkTemplate = computed(() => {
@@ -2188,12 +2295,14 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  window.clearTimeout(revealFallbackTimer)
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (autoDateTimer) window.clearInterval(autoDateTimer)
   stopRealtime?.()
   stopStatus?.()
   stopLatency?.()
   // 不断开实时连接：连接由全局持有，供其它页面与后台指令使用
+  window.removeEventListener('resize', syncIsMobile)
   window.removeEventListener('beforeinstallprompt', onBeforeInstall)
   window.removeEventListener('pageshow', onPageShow)
   setOfflineNotify(null)
@@ -2204,6 +2313,22 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* 骨架屏盖在看板之上：看板先在下面渲染完成，骨架屏再淡出，
+   避免「先拆骨架屏、后画看板」中间露出的空白帧 */
+.board-skeleton {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  background: rgb(var(--v-theme-background, 22, 19, 15));
+  transition: opacity 220ms ease;
+}
+
+.board-skeleton.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .icp-beian {
   position: fixed;
   right: 10px;

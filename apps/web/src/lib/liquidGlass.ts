@@ -82,6 +82,23 @@ export const liquidGlassConfig = ref<LiquidGlassConfig>({ ...LIQUID_DEFAULTS })
 /** WebGL 渲染用的背景元素（背景图 <img>，由 BoardPage 注入；没有时自动退回 SVG） */
 export const glassBackdrop = shallowRef<HTMLImageElement | null>(null)
 
+/**
+ * 背景遮罩的暗色不透明度（0..1），对应设置里的「遮罩暗色程度」。
+ *
+ * WebGL 折射采样的是纯背景图，不像 backdrop-filter 那样能采到叠在背景上的遮罩层，
+ * 不补这一下，液态玻璃卡片会比周围背景亮一截。着色器里按 1-alpha 压暗即可对齐。
+ */
+export const glassBackdropTint = ref(0)
+
+/**
+ * 背景壁纸的模糊程度（px，对应设置里的「模糊程度」）。
+ *
+ * 页面用 CSS filter: blur() 模糊壁纸；共享渲染器是把背景「拍平」成一张纹理再采样，
+ * 拍平的时候必须把同样的模糊画进去，否则卡片里透出的背景会比周围清楚，
+ * 用户一眼就能看出不是同一张图。
+ */
+export const glassBackdropBlur = ref(0)
+
 function num(value: unknown, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(parsed)) return fallback

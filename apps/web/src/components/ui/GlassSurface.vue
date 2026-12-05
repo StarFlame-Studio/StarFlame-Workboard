@@ -49,6 +49,14 @@ export interface GlassSurfaceProps {
   refraction?: boolean
   renderer?: GlassSurfaceRenderer
   backdrop?: GlassSurfaceBackdropSource
+  /** 背景遮罩的暗色不透明度（0..1）：WebGL 采样纯背景图后按此压暗，和页面背景对齐 */
+  backdropTint?: number
+  /**
+   * 只画玻璃的「高光装饰层」（描边、内高光、柔光、反光），不做任何背景采样。
+   * 折射由共享渲染器（lib/glassScene）统一画在卡片背后，这里只补质感，
+   * 否则换成共享渲染后卡片会变成一块没有高光的透明板。
+   */
+  decorOnly?: boolean
   shape?: string
   className?: string
   style?: CSSProperties
@@ -102,6 +110,7 @@ uniform ivec2 uChannel;
 uniform float uSpread;
 uniform float uLod;
 uniform float uSaturation;
+uniform float uTint;
 out vec4 outColor;
 
 vec4 bend(vec2 p) {
@@ -139,6 +148,8 @@ void main() {
     0.072 - 0.072 * s, 0.072 - 0.072 * s, 0.072 + 0.928 * s
   );
   rgb = clamp(tone * rgb, 0.0, 1.0);
+  // 背景上那层黑色遮罩（设置里的「遮罩暗色程度」）不在这张图里，按同等比例压暗
+  rgb *= (1.0 - uTint);
   outColor = vec4(rgb * color.a, color.a);
 }`
 
@@ -383,6 +394,8 @@ const props = withDefaults(defineProps<GlassSurfaceProps>(), {
   refraction: true,
   renderer: 'auto',
   backdrop: undefined,
+  backdropTint: 0,
+  decorOnly: false,
   shape: undefined,
   className: '',
   style: () => ({})
@@ -610,14 +623,20 @@ watch(
 
 const webgl = computed(
   () =>
+    // decorOnly 只画装饰层，绝不能建 canvas：共享渲染模式下 24 张卡各建一个
+    // 会再次撞上浏览器上下文上限（这正是本次要根治的问题）
+    !props.decorOnly &&
     checked.value &&
     props.refraction &&
     Boolean(props.backdrop) &&
     !webglFailed.value &&
-    (props.renderer === 'webgl' || (props.renderer === 'auto' && !svgSupported.value))
+    // 有 background 图可采样时优先走 WebGL：SVG backdrop-filter 是 CPU 光栅化，
+    // 一屏二十多层实测只有 20 多帧；GPU 着色器同场景满帧，观感由着色器参数保证一致。
+    (props.renderer === 'webgl' ||
+      (props.renderer === 'auto' && (!svgSupported.value || Boolean(props.backdrop))))
 )
-const refractive = computed(() => !webgl.value && svgSupported.value && props.refraction)
-const frosted = computed(() => !webgl.value && !refractive.value)
+const refractive = computed(() => !props.decorOnly && !webgl.value && svgSupported.value && props.refraction)
+const frosted = computed(() => props.decorOnly || (!webgl.value && !refractive.value))
 
 const startWebgl = () => {
   const canvas = canvasRef.value
@@ -647,7 +666,8 @@ const startWebgl = () => {
     'uChannel',
     'uSpread',
     'uLod',
-    'uSaturation'
+    'uSaturation',
+    'uTint'
   ].forEach((name) => {
     uniforms[name] = gl.getUniformLocation(program, name)
   })
@@ -770,7 +790,8 @@ const startWebgl = () => {
       s.greenOffset,
       s.blueOffset,
       s.xChannel,
-      s.yChannel
+      s.yChannel,
+      props.backdropTint
     ].join('|')
     if (signature === drawn) return
     drawn = signature
@@ -807,6 +828,7 @@ const startWebgl = () => {
     gl.uniform1f(uniforms.uSpread, Math.max(0, s.displace))
     gl.uniform1f(uniforms.uLod, lod)
     gl.uniform1f(uniforms.uSaturation, s.saturation)
+    gl.uniform1f(uniforms.uTint, Math.min(1, Math.max(0, props.backdropTint)))
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
@@ -897,7 +919,13 @@ const containerStyle = computed(() => {
 })
 
 const modeClass = computed(() =>
-  webgl.value ? 'glass-surface--webgl' : refractive.value ? 'glass-surface--svg' : 'glass-surface--fallback'
+  props.decorOnly
+    ? 'glass-surface--decor'
+    : webgl.value
+      ? 'glass-surface--webgl'
+      : refractive.value
+        ? 'glass-surface--svg'
+        : 'glass-surface--fallback'
 )
 </script>
 
@@ -1009,7 +1037,10 @@ const modeClass = computed(() =>
 }
 
 /* ---------- SVG 折射（Chromium 桌面端） ---------- */
-.glass-surface--svg {
+/* --decor 是共享渲染器（lib/glassScene）的装饰层：折射由共享画布画在卡片背后，
+   这里只保留高光描边，所以和 --svg 共用同一组阴影，但下面会把采样关掉。 */
+.glass-surface--svg,
+.glass-surface--decor {
   background: hsl(0 0% 100% / var(--glass-frost, 0));
   -webkit-backdrop-filter: var(--filter-id, none) saturate(var(--glass-saturation, 1));
   backdrop-filter: var(--filter-id, none) saturate(var(--glass-saturation, 1));
@@ -1029,7 +1060,13 @@ const modeClass = computed(() =>
     inset 0 16px 56px rgba(17, 17, 26, 0.028);
 }
 
-.v-theme--dark .glass-surface--svg {
+.glass-surface--decor {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.v-theme--dark .glass-surface--svg,
+.v-theme--dark .glass-surface--decor {
   background: hsl(0 0% 0% / var(--glass-frost, 0));
   /* 暗色主题：外投影比亮色重，太深会显得卡片"压"在背景上，这里压低一档 */
   box-shadow:
