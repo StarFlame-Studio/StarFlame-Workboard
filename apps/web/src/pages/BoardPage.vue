@@ -152,7 +152,7 @@
     </template>
   </v-app-bar>
 
-  <v-main v-if="skeletonMounted" class="board-skeleton" :class="{ 'is-fading': skeletonFading }">
+  <v-main v-if="skeletonMounted" class="board-skeleton">
     <v-card v-if="board.error" class="mx-auto load-fail mt-6" max-width="460" variant="tonal">
       <v-card-title class="text-subtitle-1">看板加载失败</v-card-title>
       <v-card-text class="sf-body">
@@ -166,7 +166,7 @@
     <board-skeleton v-else />
   </v-main>
 
-  <v-main v-if="dataReady" class="board-content">
+  <v-main v-if="dataReady" class="board-content" :class="{ 'board-hidden': skeletonMounted }">
     <div v-if="!isToday" class="board-date-context">
       <div class="board-date-label">
         <v-icon icon="mdi-calendar-today" size="20" />
@@ -1123,7 +1123,6 @@ const dataReady = computed(() => board.loaded)
 
 /** 骨架屏是否还挂在 DOM 上（淡出结束后才移除） */
 const skeletonMounted = ref(true)
-const skeletonFading = ref(false)
 
 /** 首屏加载失败时的手动重试（自动重试已在 dataSource 内做了两轮） */
 async function retryLoad(): Promise<void> {
@@ -1445,12 +1444,9 @@ const wallpaperSettled = computed(
 )
 
 function revealBoard(): void {
-  if (!skeletonMounted.value || skeletonFading.value) return
-  skeletonFading.value = true
-  window.setTimeout(() => {
-    skeletonMounted.value = false
-    skeletonFading.value = false
-  }, 240)
+  if (!skeletonMounted.value) return
+  // 同一帧内撤掉骨架屏并显示看板：壁纸早已就绪，不会露出空白帧
+  skeletonMounted.value = false
 }
 
 watch(
@@ -2313,20 +2309,18 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* 骨架屏盖在看板之上：看板先在下面渲染完成，骨架屏再淡出，
-   避免「先拆骨架屏、后画看板」中间露出的空白帧 */
+/* 骨架屏：透明覆盖层，加载期间只显示壁纸 + 骨架条，不显示看板内容 */
 .board-skeleton {
   position: fixed;
   inset: 0;
   z-index: 2;
   overflow: hidden;
-  background: rgb(var(--v-theme-background, 22, 19, 15));
-  transition: opacity 220ms ease;
+  background: transparent;
 }
 
-.board-skeleton.is-fading {
-  opacity: 0;
-  pointer-events: none;
+/* 骨架屏阶段隐藏看板内容（仍参与布局，但不绘制），保证背后是干净的壁纸 */
+.board-hidden {
+  visibility: hidden;
 }
 
 .icp-beian {
