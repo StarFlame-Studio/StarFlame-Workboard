@@ -17,11 +17,20 @@
           rounded
         />
         <div v-if="state === 'downloading'" class="progress-hint">已下载 {{ percent }}%</div>
-        <div class="progress-foot">更新在后台进行，不会打断当前操作；下载完成后应用会自动重启，无需任何点击。</div>
+        <div class="progress-foot">{{ footText }}</div>
       </v-card-text>
-      <v-card-actions v-if="canDismiss" class="pa-4">
-        <v-spacer />
-        <v-btn color="primary" variant="tonal" prepend-icon="mdi-arrow-right" @click="dismiss">后台继续</v-btn>
+      <v-card-actions v-if="canDismiss" class="pa-4 update-actions">
+        <template v-if="silentOff">
+          <v-btn class="update-later" variant="text" @click="dismiss">稍后</v-btn>
+          <v-btn v-if="showAutoOutsideClass" color="primary" prepend-icon="mdi-clock-check-outline" variant="flat" @click="enableAutoOutsideClass">
+            在非上课时段自动更新
+          </v-btn>
+          <v-btn v-else-if="state === 'downloaded'" color="primary" prepend-icon="mdi-restart" variant="flat" @click="installNow">立即安装</v-btn>
+        </template>
+        <template v-else>
+          <v-spacer />
+          <v-btn color="primary" variant="tonal" prepend-icon="mdi-arrow-right" @click="dismiss">后台继续</v-btn>
+        </template>
       </v-card-actions>
     </v-card>
   </v-dialog>
@@ -33,18 +42,34 @@
  * 弹窗只用于告知，全程不需要点击；「后台继续」只是把窗口收起，下载不中断。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { isDesktop, onUpdateStatus } from '@/lib/platform'
+import { installUpdate, isDesktop, onUpdateStatus } from '@/lib/platform'
 import { desktopBridge, type SfUpdateStatus } from '@/lib/platform/desktop'
+import { setSilentUpdateEnabled, silentUpdateEnabled } from '@/lib/updatePreference'
 
 const open = ref(false)
 const state = ref<SfUpdateStatus['state']>('idle')
 const version = ref('')
+/** 主进程附带的补充说明（如「上课时段，已推迟更新」） */
+const hint = ref('')
 const percent = ref(0)
 /** 用户是否已点过「后台继续」（下载完成/开始安装时会重新弹出） */
 const dismissed = ref(false)
+/** 静默自动更新是否关闭（关闭时只提示，不自动下载/重启） */
+const silentOff = ref(!silentUpdateEnabled())
+/** 关闭静默时，停在「发现新版本」才给「在非上课时段自动更新」 */
+const showAutoOutsideClass = computed(() => silentOff.value && state.value === 'available')
 let stop: (() => void) | null = null
 
-const canDismiss = computed(() => state.value === 'available' || state.value === 'downloading')
+const footText = computed(() => {
+  if (silentOff.value) {
+    return state.value === 'downloaded'
+      ? '点「立即安装」会重启应用完成更新；也可以在「设置 → 更新」里查看进度。'
+      : '点上方按钮后，应用会在下课后自动下载并安装；也可以在「设置 → 更新」里手动下载。'
+  }
+  return '更新在后台进行，不会打断当前操作；下载完成后应用会自动重启，无需任何点击。'
+})
+
+const canDismiss = computed(() => state.value === 'available' || state.value === 'downloading' || (silentOff.value && state.value === 'downloaded'))
 
 const headIcon = computed(() => {
   if (state.value === 'downloading' || state.value === 'available') return 'mdi-cloud-download-outline'
@@ -52,12 +77,26 @@ const headIcon = computed(() => {
 })
 
 const headTitle = computed(() => {
+  if (!silentOff.value && state.value === 'available' && /推迟/.test(hint.value)) return '将在课后自动更新'
+  if (silentOff.value && state.value === 'available') return '已发现新版本'
+  if (silentOff.value && state.value === 'downloaded') return '新版本已下载'
   if (state.value === 'downloading' || state.value === 'available') return '正在下载新版本'
   return '正在进行更新'
 })
 
 const bodyText = computed(() => {
   const v = version.value ? 'v' + version.value : '新版本'
+  if (silentOff.value) {
+    if (state.value === 'available') {
+      return '发现 ' + v + '。静默更新已关闭，不会自动下载，也不会自动重启。'
+    }
+    if (state.value === 'downloaded') {
+      return v + ' 已下载完成。静默更新已关闭，点「立即安装」重启完成更新。'
+    }
+  }
+  if (state.value === 'available' && /推迟/.test(hint.value)) {
+    return '发现 ' + v + '，当前是上课时段，已推迟到课后自动下载安装。'
+  }
   if (state.value === 'available' || state.value === 'downloading') {
     return '发现 ' + v + '，正在后台下载，下载完成后会自动重启完成更新，无需任何操作。'
   }
@@ -69,8 +108,10 @@ const bodyText = computed(() => {
 
 function apply(status: SfUpdateStatus | null): void {
   if (!status) return
+  silentOff.value = !silentUpdateEnabled()
   state.value = status.state
   if (status.version) version.value = status.version
+  hint.value = status.message ?? ''
   percent.value = Math.max(0, Math.min(100, Math.round(status.percent ?? 0)))
   const relevant = status.state === 'available' || status.state === 'downloading' || status.state === 'downloaded' || status.state === 'installing'
   if (!relevant) {
@@ -80,6 +121,23 @@ function apply(status: SfUpdateStatus | null): void {
   // 下载完成 / 开始安装一定要重新弹出，确保用户知道马上要重启
   if (status.state === 'downloaded' || status.state === 'installing') dismissed.value = false
   if (!dismissed.value) open.value = true
+}
+
+/**
+ * 「在非上课时段自动更新」：重新打开静默自动更新。
+ * 主进程会立刻按作息判断——上课中就挂到下课 5 分钟后，非上课时段立即开始下载并静默安装。
+ */
+function enableAutoOutsideClass(): void {
+  setSilentUpdateEnabled(true)
+  silentOff.value = false
+  dismissed.value = true
+  open.value = false
+}
+
+async function installNow(): Promise<void> {
+  dismissed.value = true
+  open.value = false
+  await installUpdate()
 }
 
 function dismiss(): void {
@@ -117,6 +175,23 @@ onBeforeUnmount(() => {
   margin-top: 8px;
   font-size: 12px;
   color: var(--text-3);
+}
+
+.update-actions {
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 420px) {
+  .update-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .update-actions .v-btn {
+    width: 100%;
+    margin-inline: 0;
+  }
 }
 
 .progress-foot {
