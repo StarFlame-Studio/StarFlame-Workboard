@@ -90,6 +90,13 @@ export function installUpdate(): Promise<void> {
   return desktopBridge ? desktopBridge.update.install() : webInstallUpdate()
 }
 
+/** 立即更新：自动检查 → 下载 → 安装重启，上课时段也不推迟（仅桌面端） */
+export function updateNow(): Promise<SfUpdateStatus | null> {
+  const bridge = desktopBridge
+  if (!bridge?.update.now) return webCheckForUpdates()
+  return bridge.update.now()
+}
+
 export function onUpdateStatus(cb: (status: SfUpdateStatus) => void): () => void {
   return desktopBridge ? desktopBridge.update.onStatus(cb) : () => {}
 }

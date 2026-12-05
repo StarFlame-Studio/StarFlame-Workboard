@@ -432,6 +432,9 @@
 .mdi-file-pdf-box::before {
   content: "\F0226";
 }
+.mdi-flash::before {
+  content: "\F0241";
+}
 .mdi-flask-outline::before {
   content: "\F0096";
 }

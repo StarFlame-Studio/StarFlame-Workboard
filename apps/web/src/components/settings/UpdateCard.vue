@@ -161,9 +161,9 @@ const info = ref<SfAppInfo | null>(null)
 const update = ref<SfUpdateStatus>({ state: 'idle' })
 const rolling = ref('')
 const silentEnabled = ref(silentUpdateEnabled())
-/** 只有「有更新但没开始下载」时才给下载按钮，避免和自动下载打架 */
-const showDownload = computed(() => update.value.state === 'available' && !silentEnabled.value)
-const showInstall = computed(() => update.value.state === 'downloaded' && !silentEnabled.value)
+/** 有更新但还没下载：给「下载更新」；下载完给「立即安装」。手动点的不受上课时段限制 */
+const showDownload = computed(() => update.value.state === 'available')
+const showInstall = computed(() => update.value.state === 'downloaded')
 const rollbackText = ref('')
 /** 默认展开当前版本，其余收起 */
 const openVersion = ref<string | null>(null)
@@ -180,9 +180,12 @@ const updateHint = computed(() => {
     case 'checking':
       return '正在检查最新版本…'
     case 'available':
-      return silentEnabled.value
-        ? '发现新版本 ' + (status.version ?? '') + '，正在后台下载…'
-        : '发现新版本 ' + (status.version ?? '') + '，静默更新已关闭，点「下载更新」开始下载。'
+      if (!silentEnabled.value) {
+        return '发现新版本 ' + (status.version ?? '') + '，静默更新已关闭，点「下载更新」现在开始（上课时段也立即下载）。'
+      }
+      return /推迟/.test(status.message ?? '')
+        ? '发现新版本 ' + (status.version ?? '') + '，上课时段已推迟，也可以点「下载更新」立即下载。'
+        : '发现新版本 ' + (status.version ?? '') + '，正在后台下载…'
     case 'not-available':
       return '已是最新版本' + (status.version ? '（远端 ' + status.version + '）' : '') + '。'
     case 'downloading':

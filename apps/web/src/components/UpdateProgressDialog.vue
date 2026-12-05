@@ -20,17 +20,14 @@
         <div class="progress-foot">{{ footText }}</div>
       </v-card-text>
       <v-card-actions v-if="canDismiss" class="pa-4 update-actions">
-        <template v-if="silentOff">
-          <v-btn class="update-later" variant="text" @click="dismiss">稍后</v-btn>
-          <v-btn v-if="showAutoOutsideClass" color="primary" prepend-icon="mdi-clock-check-outline" variant="flat" @click="enableAutoOutsideClass">
-            在非上课时段自动更新
-          </v-btn>
-          <v-btn v-else-if="state === 'downloaded'" color="primary" prepend-icon="mdi-restart" variant="flat" @click="installNow">立即安装</v-btn>
-        </template>
-        <template v-else>
-          <v-spacer />
-          <v-btn color="primary" variant="tonal" prepend-icon="mdi-arrow-right" @click="dismiss">后台继续</v-btn>
-        </template>
+        <v-btn class="update-later" variant="text" @click="dismiss">{{ silentOff ? '稍后' : '后台继续' }}</v-btn>
+        <v-btn v-if="silentOff && showAutoOutsideClass" class="update-auto" variant="tonal" prepend-icon="mdi-clock-check-outline" @click="enableAutoOutsideClass">
+          在非上课时段自动更新
+        </v-btn>
+        <v-btn v-if="showInstallNow" color="primary" prepend-icon="mdi-restart" variant="flat" @click="installNow">立即安装</v-btn>
+        <v-btn v-if="showUpdateNow" color="primary" prepend-icon="mdi-flash" variant="flat" @click="runUpdateNow">
+          立即更新
+        </v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
@@ -42,7 +39,7 @@
  * 弹窗只用于告知，全程不需要点击；「后台继续」只是把窗口收起，下载不中断。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { installUpdate, isDesktop, onUpdateStatus } from '@/lib/platform'
+import { installUpdate, isDesktop, onUpdateStatus, updateNow } from '@/lib/platform'
 import { desktopBridge, type SfUpdateStatus } from '@/lib/platform/desktop'
 import { setSilentUpdateEnabled, silentUpdateEnabled } from '@/lib/updatePreference'
 
@@ -58,13 +55,16 @@ const dismissed = ref(false)
 const silentOff = ref(!silentUpdateEnabled())
 /** 关闭静默时，停在「发现新版本」才给「在非上课时段自动更新」 */
 const showAutoOutsideClass = computed(() => silentOff.value && state.value === 'available')
+/** 立即更新：绕过静默开关与上课时段，下载完直接安装重启 */
+const showUpdateNow = computed(() => state.value === 'available')
+const showInstallNow = computed(() => state.value === 'downloaded')
 let stop: (() => void) | null = null
 
 const footText = computed(() => {
   if (silentOff.value) {
     return state.value === 'downloaded'
       ? '点「立即安装」会重启应用完成更新；也可以在「设置 → 更新」里查看进度。'
-      : '点上方按钮后，应用会在下课后自动下载并安装；也可以在「设置 → 更新」里手动下载。'
+      : '点「立即更新」马上开始，下载完自动重启；或选「在非上课时段自动更新」等下课后再装。'
   }
   return '更新在后台进行，不会打断当前操作；下载完成后应用会自动重启，无需任何点击。'
 })
@@ -95,7 +95,7 @@ const bodyText = computed(() => {
     }
   }
   if (state.value === 'available' && /推迟/.test(hint.value)) {
-    return '发现 ' + v + '，当前是上课时段，已推迟到课后自动下载安装。'
+    return '发现 ' + v + '，当前是上课时段，已推迟到课后自动下载安装；也可以点「立即更新」现在就更新。'
   }
   if (state.value === 'available' || state.value === 'downloading') {
     return '发现 ' + v + '，正在后台下载，下载完成后会自动重启完成更新，无需任何操作。'
@@ -140,6 +140,12 @@ async function installNow(): Promise<void> {
   await installUpdate()
 }
 
+/** 立即更新：下载完直接安装重启，上课时段也不推迟 */
+function runUpdateNow(): void {
+  dismissed.value = true
+  void updateNow().catch(() => undefined)
+}
+
 function dismiss(): void {
   dismissed.value = true
   open.value = false
@@ -182,10 +188,15 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
+  /* 窄屏只保留「立即更新 / 立即安装」与「稍后」，避免一行塞三个按钮 */
   .update-actions {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .update-actions .update-auto {
+    display: none;
   }
 
   .update-actions .v-btn {

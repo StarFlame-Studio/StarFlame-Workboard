@@ -118,6 +118,8 @@ export interface SfDesktopBridge {
     check(): Promise<SfUpdateStatus>
     download(): Promise<SfUpdateStatus>
     install(): Promise<void>
+  /** 立即更新：绕过静默开关与上课时段，下载完直接装 */
+  now?(): Promise<SfUpdateStatus | null>
     /** 上课时段暂停静默更新的时间表 */
     setSchedule(config: SfUpdateSchedule): Promise<boolean>
     onStatus(cb: (status: SfUpdateStatus) => void): () => void
