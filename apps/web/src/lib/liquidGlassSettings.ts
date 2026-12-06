@@ -9,7 +9,7 @@
  * 默认值唯一来源是 settingDefs.ts（`LIQUID_GLASS_DEFAULTS` 直接从 getDefault 读），
  * 不在这里再抄一遍数字。
  */
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { getDefault } from './settingDefs'
 
 export interface LiquidGlassConfig {
@@ -86,6 +86,13 @@ export const LIQUID_GLASS_DEFAULTS: LiquidGlassConfig = PARAMS.reduce((acc, item
   acc[item.field] = defaultOf(item)
   return acc
 }, {} as LiquidGlassConfig)
+
+/** 共享渲染器采样用的壁纸元素（隐藏的 <img>，见 BoardPage） */
+export const glassBackdrop = shallowRef<HTMLImageElement | null>(null)
+/** 背景遮罩暗度 0..1：WebGL 只采到纯壁纸，按它压暗才能和页面背景对齐 */
+export const glassBackdropTint = ref(0)
+/** 壁纸模糊（px）：拍平纹理时按同样模糊画，卡片内外才一致 */
+export const glassBackdropBlur = ref(0)
 
 /** 当前生效的配置：<LiquidGlass> 的 props 直接读它 */
 export const liquidGlassConfig = ref<LiquidGlassConfig>({ ...LIQUID_GLASS_DEFAULTS })

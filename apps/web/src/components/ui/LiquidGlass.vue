@@ -1,25 +1,24 @@
 <!--
-  液态玻璃层 —— 把 vue-bits 的 GlassSurface 挂成宿主的「背景层」。
+  液态玻璃 · 折射层
 
-  为什么它是一层而不是宿主本身：
-  · 看板卡片是 Vuetify 的 .v-card（自带 padding / 圆角 / 点击 / 网格高度测量），
-    直接换成 GlassSurface 会把这些一起打乱；胶囊按钮更麻烦，它是 inline-flex
-    靠内容撑宽度的，外面塞组件会改尺寸。
-  · 所以这里让它 `position: absolute; inset: 0` 铺满宿主，只负责「折射」；
-    霜层 / 描边 / 高光 / 投影仍由 styles/liquid-glass.scss 那层皮肤给。
+  主路径：共享 WebGL（lib/glassScene.ts）—— 整块看板 1 个 canvas / 1 个上下文，
+  这里只负责把宿主元素登记进去、把圆角量出来，不画任何东西。
+  皮肤（霜层/描边/高光/投影）由 styles/liquid-glass.scss 的 --lg-* 提供。
 
-  所有数值都来自设置页「主题 → 液态玻璃参数」（lib/liquidGlassSettings.ts），
-  这里只是把配置翻译成组件的 props；改设置后折射层会自动重建贴图。
+  回退路径：没有 WebGL2 或上下文丢失时，退到 vue-bits 的 GlassSurface 逐卡 SVG 折射
+  （慢，但画面正确）。两者互斥，不会同时生效。
 
-  两个不能动的取值：
-  · `background-opacity = 0` —— 霜层不在这层做，否则和皮肤叠成两层雾。
-  · `opacity`（neutralOpacity）默认 1 —— 组件默认 0.93 会让中性灰遮挡层漏 7%
-    的位移渐变，实测导致背景整体恒定偏移 ≈6px。
+  为什么不再默认用逐卡 backdrop-filter：它每帧对每张卡背后的画面重跑整条位移滤镜，
+  主线程不忙但帧出不来；共享画布把 N 张卡合成一次绘制后滚动帧率翻倍。
 -->
 <template>
+  <!-- 主路径：只占位，折射由共享画布绘制 -->
+  <span v-if="!useFallback" ref="hostRef" aria-hidden="true" class="glass-layer" />
+
+  <!-- 回退：逐卡 SVG 折射 -->
   <GlassSurface
-    v-if="active"
-    class="lg-layer"
+    v-else-if="active"
+    class="lg-layer glass-layer"
     width="100%"
     height="100%"
     :background-opacity="0"
@@ -39,28 +38,84 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { cardThemeMode } from '@/lib/cardTheme'
+import { registerGlass, requestRedraw, sceneFailed } from '@/lib/glassScene'
 import { liquidGlassConfig } from '@/lib/liquidGlassSettings'
 import GlassSurface from './GlassSurface.vue'
 
-withDefaults(defineProps<{ radius?: number }>(), { radius: 22 })
+const props = withDefaults(defineProps<{ radius?: number }>(), { radius: 22 })
 
 const active = computed(() => cardThemeMode.value === 'liquid')
+/** WebGL 不可用/丢失时才走逐卡 SVG */
+const useFallback = computed(() => sceneFailed.value)
 const config = liquidGlassConfig
+
+const hostRef = ref<HTMLElement | null>(null)
+const radius = ref(props.radius)
+
+/** 量宿主（父元素）的实际圆角；胶囊传 999，交给着色器夹到短边一半 */
+function measure(): void {
+  if (props.radius >= 100) {
+    radius.value = props.radius
+    return
+  }
+  const host = hostRef.value?.parentElement
+  if (!host) return
+  const px = Number.parseFloat(getComputedStyle(host).borderTopLeftRadius)
+  if (Number.isFinite(px)) radius.value = Math.max(0, Math.round(px))
+}
+
+let unregister: (() => void) | null = null
+function sync(): void {
+  unregister?.()
+  unregister = null
+  if (!active.value || useFallback.value) return
+  const host = hostRef.value?.parentElement
+  if (host) unregister = registerGlass(host, radius.value)
+}
+
+let observer: ResizeObserver | null = null
+
+onMounted(() => {
+  measure()
+  sync()
+  const host = hostRef.value?.parentElement
+  if (host && typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(() => {
+      measure()
+      requestRedraw()
+    })
+    observer.observe(host)
+  }
+})
+
+watch([active, radius, useFallback], () => sync(), { flush: 'post' })
+
+onBeforeUnmount(() => {
+  unregister?.()
+  unregister = null
+  observer?.disconnect()
+  observer = null
+})
 </script>
 
 <style>
-/* 这一层只是「折射背景」，霜层/描边/高光/投影由 styles/liquid-glass.scss 负责，
-   所以把组件自带皮肤里的底色与投影关掉，只留 backdrop-filter。 */
+/* 共享模式：占位层不画东西 */
+.glass-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 回退模式：组件自带皮肤里的底色与投影关掉，只留 backdrop-filter */
 html.ct-liquid .lg-layer {
   background: none !important;
   box-shadow: none !important;
   border-radius: inherit;
 }
 
-/* 组件在 SVG 折射模式下只做位移、不模糊；看板是密集文字，
-   加一点柔化才看得清，并且把折射的彩边收细。半径由设置里的「背景模糊」控制。 */
+/* SVG 折射模式只做位移不模糊，看板是密集文字，加一点柔化才看得清 */
 html.ct-liquid .glass-surface--svg.lg-layer {
   backdrop-filter: var(--filter-id, none) saturate(var(--glass-saturation, 1)) blur(var(--lg-blur, 3.5px));
   -webkit-backdrop-filter: var(--filter-id, none) saturate(var(--glass-saturation, 1)) blur(var(--lg-blur, 3.5px));
