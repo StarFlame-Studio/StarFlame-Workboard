@@ -35,6 +35,7 @@ export default defineConfig({
         audit: html('audit'),
         feedback: html('feedback'),
         votes: html('votes'),
+        releasenotes: html('releasenotes'),
         login: html('login'),
         bind: html('bind'),
       },
