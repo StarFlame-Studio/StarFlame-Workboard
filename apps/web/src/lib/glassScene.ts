@@ -112,6 +112,10 @@ let program: WebGLProgram | null = null
 const uniforms: Record<string, WebGLUniformLocation | null> = {}
 let backdropTexture: WebGLTexture | null = null
 let backdropBlurTexture: WebGLTexture | null = null
+/** 当前模糊纹理对应的半径（参数变化时重建） */
+let blurKey = ''
+/** 拍平背景的版本号：换壁纸/尺寸后模糊纹理要跟着重建 */
+let backdropVersion = 0
 let backdropKey = ''
 let items: Item[] = []
 let frame = 0
@@ -295,6 +299,7 @@ function buildBackdrop(ratio: number): boolean {
     return false
   }
   currentRatio = ratio
+  backdropVersion += 1
   backdropKey = backdropKeyFor(ratio)
   return true
 }
@@ -350,6 +355,36 @@ function clearCanvasOnce(): void {
   canvasHasContent = false
 }
 
+/** 按真实高斯半径生成模糊背景纹理；半径变化时重建 */
+function ensureBlurBackdrop(radiusCss: number): void {
+  if (!gl || !flatCanvas) return
+  const key = radiusCss.toFixed(2) + '|' + flatCanvas.width + 'x' + flatCanvas.height + '|' + backdropVersion
+  if (key === blurKey && backdropBlurTexture) return
+  blurKey = key
+  const w = flatCanvas.width
+  const h = flatCanvas.height
+  if (!blurCanvas) blurCanvas = document.createElement('canvas')
+  blurCanvas.width = w
+  blurCanvas.height = h
+  const bctx = blurCanvas.getContext('2d')
+  if (!bctx) return
+  bctx.clearRect(0, 0, w, h)
+  bctx.filter = radiusCss > 0.05 ? 'blur(' + (radiusCss * dpr).toFixed(2) + 'px)' : 'none'
+  // 画两遍让边缘也吃到大半径模糊（单遍 drawImage 靠边缘的模糊会变弱）
+  bctx.drawImage(flatCanvas, 0, 0)
+  bctx.drawImage(flatCanvas, 0, 0)
+  bctx.filter = 'none'
+  if (!backdropBlurTexture) backdropBlurTexture = gl.createTexture()
+  gl.activeTexture(gl.TEXTURE2)
+  gl.bindTexture(gl.TEXTURE_2D, backdropBlurTexture)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, blurCanvas)
+  gl.activeTexture(gl.TEXTURE0)
+}
+
 function drawInner(): void {
   if (!gl || !canvas || !program) return
   // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
@@ -389,10 +424,12 @@ function drawInner(): void {
   // 模糊在着色器里做：取一张 1/8 分辨率的背景纹理，线性放大即平滑模糊。
   // 放在 SDF 裁剪之内 —— 卡片边缘保持清晰，只有内部发雾（和逐卡 SVG 版一致）
   // 纹理没建成功时退回 0，否则会采样到空纹理（整块变黑）
-  const blurMix =
-    backdropBlurTexture && Number.isFinite(cfg.backdropBlur)
-      ? Math.min(1, Math.max(0, cfg.backdropBlur / 2.5))
-      : 0
+  // 真正的高斯模糊：按 backdropBlur（CSS px × dpr）把拍平背景模糊一遍后上传。
+  // 之前只是把图缩到 1/8，等于「重采样」而不是「按设置半径模糊」，
+  // 所以拖动设置几乎看不出差别。
+  const blurRadius = Number.isFinite(cfg.backdropBlur) ? Math.max(0, Math.min(12, cfg.backdropBlur)) : 0
+  ensureBlurBackdrop(blurRadius)
+  const blurMix = backdropBlurTexture && blurRadius > 0.05 ? 1 : 0
   if (debugOn) {
     ;(window as unknown as Record<string, unknown>).__glassBlur = {
       mix: blurMix,
@@ -585,10 +622,16 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   const onScroll = () => {
     const now = performance.now()
     lastScrollAt = now
+    // 一帧最多画一次：同步画完后把已排队的 rAF 取消掉，
+    // 否则 markDirty() 排的那个回调还会再画一遍（白费一次 GPU 提交）
     if (now - lastDrawAt >= 6) {
       lastDrawAt = now
-      // 同步画过就不再排 rAF，避免同一帧画两遍
       draw()
+      if (frame) {
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+      dirty = false
     }
   }
   const onResize = () => markDirty()
