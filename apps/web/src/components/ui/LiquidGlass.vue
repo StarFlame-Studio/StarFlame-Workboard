@@ -70,13 +70,13 @@ function measure(): void {
 }
 
 /** 回退层的位置：胶囊模式下要躲开 chip 的外边距，和 WebGL 模式一样只盖住按钮本身 */
-const fallbackInset = ref({ top: 0, right: 0, bottom: 0, left: 0 })
+const fallbackInset = ref({ top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 })
 
 function measureInset(): void {
   const self = (hostRef.value ?? (fallbackRef.value?.$el as HTMLElement | undefined)) ?? null
   const wrapper = self?.parentElement
   if (!wrapper || props.radius < 100) {
-    fallbackInset.value = { top: 0, right: 0, bottom: 0, left: 0 }
+    fallbackInset.value = { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 }
     return
   }
   const inner = [...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined
@@ -88,17 +88,21 @@ function measureInset(): void {
     right: Math.max(0, Math.round(a.right - b.right)),
     bottom: Math.max(0, Math.round(a.bottom - b.bottom)),
     left: Math.max(0, Math.round(b.left - a.left)),
+    width: Math.round(b.width),
+    height: Math.round(b.height),
   }
 }
 
 const fallbackStyle = computed(() => {
   const i = fallbackInset.value
+  // 必须给显式尺寸：组件自带 width/height="100%"，
+  // 只设 inset 的话它仍按包装层满尺寸铺开，看起来就是「玻璃比按钮大一圈、偏下」
   return {
     position: 'absolute' as const,
     top: i.top + 'px',
-    right: i.right + 'px',
-    bottom: i.bottom + 'px',
     left: i.left + 'px',
+    width: i.width > 0 ? i.width + 'px' : '100%',
+    height: i.height > 0 ? i.height + 'px' : '100%',
     zIndex: '0',
   }
 })
