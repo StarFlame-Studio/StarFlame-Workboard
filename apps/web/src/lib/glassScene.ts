@@ -572,6 +572,12 @@ function buildProgram(): boolean {
 
 /** 把共享 canvas 挂到宿主元素上（由 GlassSceneLayer 调用）。 */
 export function mountScene(el: HTMLCanvasElement): () => void {
+  // ?glasssvg=1 强制走逐卡 SVG 回退，用于本地和内联对比两套渲染
+  if (typeof window !== 'undefined' && window.location.search.includes('glasssvg')) {
+    sceneStatus.value = 'forced-svg'
+    sceneFailed.value = true
+    return () => {}
+  }
   canvas = el
   gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) {

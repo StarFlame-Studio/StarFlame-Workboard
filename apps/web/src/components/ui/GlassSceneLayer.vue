@@ -56,6 +56,7 @@ const REASON: Record<string, string> = {
   shader: '着色器失败',
   program: '程序链接失败',
   lost: '上下文丢失',
+  'forced-svg': '强制 SVG',
   retry: '重建中',
 }
 
@@ -67,7 +68,11 @@ const tick = (now: number): void => {
     frames = 0
     last = now
     const mode = REASON[sceneStatus.value] ?? sceneStatus.value
-    const layers = sceneActive.value && !sceneFailed.value ? document.querySelectorAll('.glass-layer').length : 0
+    // 共享模式数注册到画布的卡片；回退模式数真正出图的 SVG 折射层
+    const shared = sceneActive.value && !sceneFailed.value
+    const layers = shared
+      ? document.querySelectorAll('.glass-layer').length
+      : document.querySelectorAll('.glass-surface--svg').length
     const maps = mapStats.value
     const mapText = maps.error ? '贴图失败' : '贴图 ' + maps.loaded + '/' + maps.total
     const d = drawStats.value
