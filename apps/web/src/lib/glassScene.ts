@@ -192,7 +192,10 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
   }
   img.onerror = () => {
     sceneStatus.value = 'wallpaper-cors'
-    console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败）')
+    // 拿不到纹理就没有可采样的内容，必须回退逐卡 SVG，
+    // 否则卡片只剩霜层、玻璃效果整个消失
+    sceneFailed.value = true
+    console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败），回退逐卡折射')
   }
   img.src = url
   textureImages.set(url, img)
@@ -295,7 +298,8 @@ function buildBackdrop(ratio: number): boolean {
     }
   } catch (error) {
     sceneStatus.value = 'wallpaper-tainted'
-    console.warn('[glass-scene] 背景纹理上传失败', error)
+    sceneFailed.value = true
+    console.warn('[glass-scene] 背景纹理上传失败，回退逐卡折射', error)
     return false
   }
   currentRatio = ratio
@@ -403,6 +407,9 @@ function drawInner(): void {
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
   canvasHasContent = false
+
+  // 没有任何玻璃卡片（普通/磨砂主题）时直接返回：不要为它拍平纹理、传 GPU
+  if (!items.length) return
 
   const img = glassBackdrop.value
   if (!img) {
@@ -632,6 +639,9 @@ export function mountScene(el: HTMLCanvasElement): () => void {
         frame = 0
       }
       dirty = false
+    } else {
+      // 被节流跳过的事件不能丢：滚动停在这里时，最后一次位置也要画出来
+      markDirty()
     }
   }
   const onResize = () => markDirty()

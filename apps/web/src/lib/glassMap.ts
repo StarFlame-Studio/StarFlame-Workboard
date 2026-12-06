@@ -44,10 +44,12 @@ export function buildDisplacementCanvas(
   ctx.fillStyle = gradX
   ctx.fillRect(0, 0, w, h)
 
-  // 3) G：垂直渐变，lighten 叠加
+  // 3) 垂直渐变画进 **B** 通道：SVG 版用的是蓝色渐变，
+  //    而着色器按 SVG 的默认通道取 R / G，G 保持为黑，
+  //    垂直方向的位移只来自下面那块中性灰的边缘 —— 两套渲染器这才对得上。
   const gradY = ctx.createLinearGradient(0, 0, 0, h)
-  gradY.addColorStop(0, 'rgba(0,255,0,0)')
-  gradY.addColorStop(1, 'rgba(0,255,0,1)')
+  gradY.addColorStop(0, 'rgba(0,0,255,0)')
+  gradY.addColorStop(1, 'rgba(0,0,255,1)')
   ctx.globalCompositeOperation = 'lighten'
   ctx.fillStyle = gradY
   ctx.fillRect(0, 0, w, h)
