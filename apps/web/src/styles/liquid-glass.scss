@@ -149,20 +149,6 @@ $lg-pills:
   }
 }
 
-/* 底栏（浮动工具栏）：靠 absolute + translateX(-50%) 居中，
-   混入里的 position: relative 会让它飞走，所以套完皮肤后必须还原定位。 */
-html.ct-liquid .floating-toolbar.v-card.v-card {
-  @include lg.surface;
-  position: absolute;
-}
-
-/* 角标：左下角版本号 / 右下角备案号。
-   它们本身是 fixed，混入里的 relative 会打乱定位，所以后面还原。 */
-html.ct-liquid .board-corner-badge {
-  @include lg.pill;
-  position: fixed;
-}
-
 /* 卡片正文要压在折射层（.lg-layer，z-index: 0）之上；
    折射层自己是 .lg-layer，排除掉。
    Vuetify 卡片自带四个绝对定位装饰层（loader / image / overlay / underlay）也必须排除：

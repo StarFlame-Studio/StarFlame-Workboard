@@ -27,18 +27,6 @@ import LiquidGlass from './LiquidGlass.vue'
   flex: none;
 }
 
-/* 液态玻璃下把内补标签的外边距挪到包装层：
-   这样 .lg-pill 的尺寸严格等于按钮本身，折射层（无论共享画布还是逐卡 SVG）
-   不需要任何测量就能和按钮对齐 —— 之前玻璃比按钮大一圈就是包装层把 margin 算进去了。 */
-html.ct-liquid .lg-pill {
-  margin: 4px;
-}
-
-html.ct-liquid .lg-pill > .v-chip,
-html.ct-liquid .lg-pill > .v-btn {
-  margin: 0 !important;
-}
-
 /* 按钮/标签压在折射层之上；底色仍是 $lg-pills 给的那层皮肤，不在这里改 */
 html.ct-liquid .lg-pill > .v-btn,
 html.ct-liquid .lg-pill > .v-chip {
