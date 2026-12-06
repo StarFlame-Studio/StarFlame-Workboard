@@ -16,6 +16,7 @@ import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
 import { initSilentUpdatePreference } from '@/lib/updatePreference'
 import { initScrollPerf } from '@/lib/scrollPerf'
+import { loadReleaseNotes } from '@/lib/changelogStore'
 import { installDiagnostics } from '@/lib/diagnostics'
 import { initOffline } from '@/lib/offline'
 import { startPresence } from '@/lib/presence'
@@ -192,6 +193,8 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
   // 滚动中临时摘掉大面积的实时模糊（磨砂玻璃），停手 140ms 后自动恢复，见 lib/scrollPerf.ts
   try {
     initScrollPerf()
+    // 更新日志的后台覆盖层：异步拉取，拉不到就用 bundle 里的默认内容
+    void loadReleaseNotes()
   } catch (err) {
     console.error('[boot] 滚动优化初始化失败：', err)
   }

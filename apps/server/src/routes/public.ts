@@ -2,9 +2,10 @@ import { Router } from 'express'
 import { and, eq } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { classes, examSubjects, exams, subjects } from '../db/schema.js'
-import { notFound } from '../lib/http.js'
+import { notFound, ok } from '../lib/http.js'
 import { rateLimit } from '../middleware/rateLimit.js'
 import { getServerTime } from '../lib/ntp.js'
+import { readReleaseNotes } from '../services/releaseNotes.js'
 
 const router = Router()
 
@@ -27,6 +28,20 @@ function formatDisplay(value: Date): string {
  * 公开读取考试配置（供 ExamSchedule / EA2 播放器通过 configUrl 拉取）
  * 只暴露考试本身内容，不含班级、设备等敏感信息
  */
+/**
+ * GET /public/release-notes
+ * 版本更新日志的后台覆盖层（标题 / 摘要 / 详情 / 是否开放下载）。
+ * 网页端启动后拉一次并在本机缓存，拉不到时直接用 bundle 里的默认内容。
+ */
+router.get('/release-notes', publicLimiter, async (_req, res, next) => {
+  try {
+    const data = await readReleaseNotes()
+    ok(res, { overrides: data.overrides })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.get('/exams/:id', publicLimiter, async (req, res, next) => {
   try {
     const examId = String(req.params.id ?? '')

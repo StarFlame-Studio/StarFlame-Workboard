@@ -7,6 +7,7 @@
       </v-card-title>
       <v-divider />
       <v-card-text class="pa-6">
+        <div v-if="entry?.title" class="update-title">{{ entry.title }}</div>
         <div class="update-summary">{{ entry?.summary || '本次更新包含若干修复与优化。' }}</div>
         <ChangelogBody class="update-items" :entry="entry" />
         <div class="update-foot">桌面端已在后台静默完成安装并自动重启，无需任何操作。</div>
@@ -28,7 +29,8 @@
  */
 import { onMounted, ref } from 'vue'
 import ChangelogBody from '@/components/ChangelogBody.vue'
-import { findChangelog, type ChangelogEntry } from '@/lib/changelog'
+import { type ChangelogEntry } from '@/lib/changelog'
+import { findChangelogEntry, loadReleaseNotes } from '@/lib/changelogStore'
 import { isDesktop, startupNotice } from '@/lib/platform'
 
 /** 记下已提示过的版本：即使主进程重复给出同一次提示，也不重复弹窗 */
@@ -45,7 +47,7 @@ onMounted(() => {
       if (!notice || !notice.to) return
       if (localStorage.getItem(SEEN_KEY) === notice.to) return
       version.value = notice.to
-      entry.value = findChangelog(notice.to) ?? null
+      entry.value = findChangelogEntry(notice.to) ?? null
       open.value = true
     })
     .catch(() => {
@@ -62,6 +64,13 @@ function close(): void {
 <style scoped>
 .update-dialog {
   overflow: hidden;
+}
+
+.update-title {
+  margin-bottom: 6px;
+  color: var(--brand-2, #2f6f5e);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .update-summary {

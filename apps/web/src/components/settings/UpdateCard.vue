@@ -43,6 +43,7 @@
       </div>
     </div>
 
+    <p v-if="currentEntry?.title" class="ver-title">{{ currentEntry.title }}</p>
     <p v-if="currentEntry" class="ver-summary">{{ currentEntry.summary }}</p>
 
     <v-progress-linear
@@ -104,9 +105,9 @@
   </settings-card>
 
   <!-- 更新日志 -->
-  <settings-card icon="mdi-history" :subtitle="'共 ' + CHANGELOG.length + ' 个版本，点开查看每个版本改了什么。'" title="更新日志">
+  <settings-card icon="mdi-history" :subtitle="'共 ' + changelogEntries.length + ' 个版本，点开查看每个版本改了什么。'" title="更新日志">
     <v-expansion-panels v-model="openVersion" class="log-panels" flat variant="accordion">
-      <v-expansion-panel v-for="entry in CHANGELOG" :key="entry.version" :value="entry.version">
+      <v-expansion-panel v-for="entry in changelogEntries" :key="entry.version" :value="entry.version">
         <v-expansion-panel-title>
           <div class="log-title">
             <span class="log-version">v{{ entry.version }}</span>
@@ -129,6 +130,7 @@
           </div>
         </v-expansion-panel-title>
         <v-expansion-panel-text>
+          <p v-if="entry.title" class="log-title-text">{{ entry.title }}</p>
           <p class="log-summary">{{ entry.summary }}</p>
           <ChangelogBody class="log-items" compact :entry="entry" />
         </v-expansion-panel-text>
@@ -146,7 +148,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import SettingsCard from '@/components/settings/SettingsCard.vue'
 import ChangelogBody from '@/components/ChangelogBody.vue'
 import { appVersion, appVersionCode, loadAppVersion } from '@/lib/appVersion'
-import { CHANGELOG, changelogItemCount, compareVersion, findChangelog, type ChangelogEntry } from '@/lib/changelog'
+import { changelogItemCount, compareVersion, type ChangelogEntry } from '@/lib/changelog'
+import { changelogEntries, findChangelogEntry, isDownloadEnabled } from '@/lib/changelogStore'
 import { appInfo, checkForUpdates, downloadUpdate, installUpdate, isDesktop, onUpdateStatus, type SfAppInfo, type SfUpdateStatus } from '@/lib/platform'
 import { setSilentUpdateEnabled, silentUpdateEnabled } from '@/lib/updatePreference'
 
@@ -170,7 +173,7 @@ const openVersion = ref<string | null>(null)
 
 const displayVersion = computed(() => appVersion.value)
 const channelLabel = computed(() => CHANNEL_LABEL[info.value?.channel ?? 'dev'] ?? '桌面端')
-const currentEntry = computed<ChangelogEntry | undefined>(() => findChangelog(displayVersion.value))
+const currentEntry = computed<ChangelogEntry | undefined>(() => findChangelogEntry(displayVersion.value))
 
 const updateHint = computed(() => {
   const status = update.value
@@ -206,7 +209,7 @@ const updateHint = computed(() => {
 /** 只有桌面端、确实发布过桌面安装包、且比当前版本旧时才允许回退 */
 function canRollback(entry: ChangelogEntry): boolean {
   if (!isDesktop) return false
-  if (!entry.desktop) return false
+  if (!isDownloadEnabled(entry)) return false
   if (entry.version === displayVersion.value) return false
   return compareVersion(entry.version, displayVersion.value) < 0
 }
@@ -223,7 +226,7 @@ onMounted(() => {
       info.value = value
     })
   }
-  openVersion.value = (currentEntry.value ?? CHANGELOG[0])?.version ?? null
+  openVersion.value = (currentEntry.value ?? changelogEntries.value[0])?.version ?? null
 })
 
 onBeforeUnmount(() => {
@@ -319,6 +322,14 @@ async function doRollback(version: string): Promise<void> {
   margin-left: auto;
 }
 
+.ver-title {
+  margin: 10px 0 0;
+  color: var(--text-1);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
 .ver-summary {
   margin: 10px 0 0;
   font-size: 14px;
@@ -409,6 +420,14 @@ async function doRollback(version: string): Promise<void> {
 .log-count {
   font-size: 12px;
   color: rgba(var(--v-theme-on-surface), 0.5);
+}
+
+.log-title-text {
+  margin: 4px 0 0;
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
 }
 
 .log-summary {

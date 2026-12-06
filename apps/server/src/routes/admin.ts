@@ -16,8 +16,10 @@ import {
   accessCodeUpdateSchema,
   userCreateSchema,
   userUpdateSchema,
+  CHANGELOG,
   DEVICE_ROLE_LABEL,
   ERROR_CODE,
+  type ChangelogArea,
   type DeviceRole,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
@@ -55,6 +57,12 @@ import {
 import { newAccessCode, newClassCode, newClassUid, newId } from '../lib/ids.js'
 import { hashPassword } from '../lib/password.js'
 import { writeAudit } from '../lib/audit.js'
+import {
+  clearReleaseNoteOverride,
+  isKnownVersion,
+  readReleaseNotes,
+  setReleaseNoteOverride,
+} from '../services/releaseNotes.js'
 import { logger } from '../logger.js'
 import { clientIp, loginLimiter, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { requireAdmin, requireUser } from '../middleware/auth.js'
@@ -2137,6 +2145,103 @@ router.delete('/feature-ideas/:id', requireOwner, writeLimiter, async (req, res,
     await db.delete(featureIdeas).where(eq(featureIdeas.id, id))
     await writeAudit({ actorType: 'user', actorId: req.user!.id, action: 'feature_idea.delete', target: id, ip: clientIp(req) })
     ok(res, { id })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/* ---------------- 版本更新日志（超级管理员） ----------------
+   默认内容在 @starflame/shared 的 CHANGELOG 里，这里只维护覆盖层：
+   标题 / 摘要 / 详情（作业看板 + 后台管理面板）/ 是否开放下载。
+   覆盖层写 system_settings.release.notes，删除覆盖即恢复默认。 */
+
+const RELEASE_AREA_KEYS = ['added', 'improved', 'fixed'] as const
+const RELEASE_MAX_ITEMS = 40
+const RELEASE_MAX_ITEM_LENGTH = 300
+
+function cleanReleaseText(value: unknown, max: number): string {
+  if (typeof value !== 'string') return ''
+  return value.replace(/\r\n?/g, '\n').trim().slice(0, max)
+}
+
+function parseReleaseArea(value: unknown): ChangelogArea | null {
+  if (value === null) return null
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw badRequest('详情格式不正确')
+  const source = value as Record<string, unknown>
+  const area: ChangelogArea = {}
+  for (const key of RELEASE_AREA_KEYS) {
+    const raw = source[key]
+    if (raw === undefined) continue
+    if (!Array.isArray(raw)) throw badRequest('详情条目必须是数组')
+    const items = raw
+      .map((item) => cleanReleaseText(item, RELEASE_MAX_ITEM_LENGTH))
+      .filter((item) => item.length > 0)
+      .slice(0, RELEASE_MAX_ITEMS)
+    if (items.length > 0) area[key] = items
+  }
+  return area
+}
+
+router.get('/release-notes', requireOwner, async (_req, res, next) => {
+  try {
+    const data = await readReleaseNotes()
+    ok(res, { entries: CHANGELOG, overrides: data.overrides })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.put('/release-notes/:version', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const version = param(req, 'version')
+    if (!isKnownVersion(version)) throw notFound('版本不存在')
+    const body = req.body as Record<string, unknown>
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw badRequest('请求体必须是对象')
+
+    const patch: {
+      title?: string
+      summary?: string
+      board?: ChangelogArea | null
+      admin?: ChangelogArea | null
+      downloadEnabled?: boolean
+    } = {}
+    if (body.title !== undefined) patch.title = cleanReleaseText(body.title, 60)
+    if (body.summary !== undefined) patch.summary = cleanReleaseText(body.summary, 240)
+    if (body.board !== undefined) patch.board = parseReleaseArea(body.board)
+    if (body.admin !== undefined) patch.admin = parseReleaseArea(body.admin)
+    if (body.downloadEnabled !== undefined) {
+      if (typeof body.downloadEnabled !== 'boolean') throw badRequest('开放下载必须是布尔值')
+      patch.downloadEnabled = body.downloadEnabled
+    }
+
+    const saved = await setReleaseNoteOverride(version, patch, req.user!.id)
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'release_note.update',
+      target: version,
+      detail: patch,
+      ip: clientIp(req),
+    })
+    ok(res, { version, override: saved })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/release-notes/:version', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const version = param(req, 'version')
+    if (!isKnownVersion(version)) throw notFound('版本不存在')
+    await clearReleaseNoteOverride(version)
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'release_note.reset',
+      target: version,
+      ip: clientIp(req),
+    })
+    ok(res, { version })
   } catch (error) {
     next(error)
   }

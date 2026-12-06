@@ -125,6 +125,7 @@ const NAV = [
   { key: 'schedule', title: '作息安排', icon: 'mdi-calendar-clock', href: '/schedule' },
   { key: 'feedback', title: '帮助与反馈', icon: 'mdi-lifebuoy', href: '/feedback' },
   { key: 'votes', title: '功能投票', icon: 'mdi-vote', href: '/votes' },
+  { key: 'releasenotes', title: '更新日志', icon: 'mdi-history', href: '/releasenotes' },
   { key: 'audit', title: '审计日志', icon: 'mdi-clipboard-list-outline', href: '/audit' },
 ]
 

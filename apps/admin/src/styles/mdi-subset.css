@@ -237,6 +237,9 @@
 .mdi-google-classroom::before {
   content: "\F02C0";
 }
+.mdi-history::before {
+  content: "\F02DA";
+}
 .mdi-image-outline::before {
   content: "\F0976";
 }
