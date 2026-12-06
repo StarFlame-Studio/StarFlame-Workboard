@@ -51,6 +51,36 @@ html.ct-glass:not(.v-theme--dark) .board-corner-badge {
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
+/* ---------------- 液态玻璃 ----------------
+   角标面积小、贴边，不挂位移折射层（成本高、看不出效果），
+   但也不能是默认主题那样一块实心淡底——那样在折射卡片旁边显得突兀。
+   这里给它「同源的霜层」：半透明底 + 内描边 + 轻模糊，和液态卡片同色系，
+   文字颜色跟随主题，滚动时由 glass 的滚动降级规则一并处理。 */
+html.ct-liquid .board-corner-badge {
+  background: color-mix(in srgb, var(--v-theme-surface) 46%, transparent) !important;
+  border: 0 !important;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.18) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  backdrop-filter: blur(10px) saturate(140%);
+  color: var(--text-2, rgba(255, 255, 255, 0.72)) !important;
+  opacity: 1;
+}
+
+html.ct-liquid:not(:has(.v-theme--dark)) .board-corner-badge,
+html.ct-liquid:not(.v-theme--dark) .board-corner-badge {
+  box-shadow:
+    inset 0 0 0 1px rgba(28, 25, 23, 0.08),
+    0 6px 18px rgba(28, 25, 23, 0.1) !important;
+  color: var(--text-3, rgba(28, 25, 23, 0.6)) !important;
+}
+
+html.ct-liquid .board-corner-badge:hover {
+  color: var(--brand-2, #f4511e) !important;
+}
+
 /* ---------------- 公共：标签内容保持在最上层 ---------------- */
 
 .board-corner-badge > .board-corner-badge__label {

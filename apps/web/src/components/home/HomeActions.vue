@@ -135,7 +135,6 @@ defineEmits<{
 .home-actions .act-full {
   background: var(--bg-card-sub) !important;
   color: var(--text-2) !important;
-  border: 1px solid var(--border-strong) !important;
 }
 
 .home-actions .act-random {
