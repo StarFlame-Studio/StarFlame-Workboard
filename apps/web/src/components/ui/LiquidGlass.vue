@@ -18,6 +18,7 @@
   <!-- 回退：逐卡 SVG 折射 -->
   <GlassSurface
     v-else-if="active"
+    ref="fallbackRef"
     class="lg-layer glass-layer"
     width="100%"
     height="100%"
@@ -52,6 +53,8 @@ const useFallback = computed(() => sceneFailed.value)
 const config = liquidGlassConfig
 
 const hostRef = ref<HTMLElement | null>(null)
+/** 回退模式下的根元素：占位 span 不渲染，只能用组件自身的引用找包装层 */
+const fallbackRef = ref<{ $el?: HTMLElement } | null>(null)
 const radius = ref(props.radius)
 
 /** 量宿主（父元素）的实际圆角；胶囊传 999，交给着色器夹到短边一半 */
@@ -70,7 +73,8 @@ function measure(): void {
 const fallbackInset = ref({ top: 0, right: 0, bottom: 0, left: 0 })
 
 function measureInset(): void {
-  const wrapper = hostRef.value?.parentElement
+  const self = (hostRef.value ?? (fallbackRef.value?.$el as HTMLElement | undefined)) ?? null
+  const wrapper = self?.parentElement
   if (!wrapper || props.radius < 100) {
     fallbackInset.value = { top: 0, right: 0, bottom: 0, left: 0 }
     return
@@ -119,8 +123,15 @@ let observer: ResizeObserver | null = null
 
 onMounted(() => {
   measure()
-  measureInset()
   sync()
+  // chip 的尺寸/外边距在 mounted 后的同一帧里可能还没稳定，
+  // 直接测会得到「包装层尺寸」，回退层就会比按钮大一圈。
+  // 等一帧再测，并在回退模式切换时重测。
+  requestAnimationFrame(() => {
+    measure()
+    measureInset()
+    requestRedraw()
+  })
   const host = hostRef.value?.parentElement
   if (host && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => {
@@ -132,7 +143,17 @@ onMounted(() => {
   }
 })
 
-watch([active, radius, useFallback], () => sync(), { flush: 'post' })
+watch(
+  [active, radius, useFallback],
+  () => {
+    sync()
+    requestAnimationFrame(() => {
+      measure()
+      measureInset()
+    })
+  },
+  { flush: 'post' },
+)
 
 onBeforeUnmount(() => {
   unregister?.()
