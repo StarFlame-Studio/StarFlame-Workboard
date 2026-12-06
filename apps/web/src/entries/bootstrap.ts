@@ -13,7 +13,6 @@ import { APP_VERSION_CODE } from '@starflame/shared'
 import VersionBadge from '@/components/VersionBadge.vue'
 import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
-import DomainChangeDialog from '@/components/DomainChangeDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
 import { initSilentUpdatePreference } from '@/lib/updatePreference'
 import { initScrollPerf } from '@/lib/scrollPerf'
@@ -125,9 +124,6 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
           ...(options?.versionBadge ? [h(VersionBadge)] : []),
           h(UpdateNoticeDialog),
           h(UpdateProgressDialog),
-          // 域名更换公告：版本号达到 DOMAIN_NOTICE_MIN_CODE 后首次打开弹一次（每台设备各自确认）。
-          // 公开页（欢迎页 / 绑定页）不弹——那里是还没绑定设备的新用户，弹「域名换了」没意义还挡操作。
-          ...(options?.public ? [] : [h(DomainChangeDialog)]),
         ],
       }),
   })
