@@ -119,6 +119,8 @@ export const sceneFailReason = ref<SceneFailReason>('none')
 export function failScene(reason: Exclude<SceneFailReason, 'none'>): void {
   sceneFailReason.value = reason
   sceneFailed.value = true
+  // 角标的状态文案也切过去，否则失败后仍显示「共享 GPU」，现场会看错
+  sceneStatus.value = reason
 }
 /** 现场状态原因，调试角标用：ok / no-webgl / shader / lost / retry。 */
 export const sceneStatus = ref('init')
@@ -391,9 +393,32 @@ function ensureBlurBackdrop(radiusCss: number): void {
   gl.activeTexture(gl.TEXTURE0)
 }
 
-/** 有卡片但连续画不出内容的帧数：超过阈值判定为「卡死」，走回退 */
-let stalledFrames = 0
-const STALL_LIMIT = 90
+/**
+ * 「卡死」看门狗：只在页面可见、且有真实图片却建不出纹理时计时。
+ * 用时间而不是帧数 —— 后台切走时 RAF 会被暂停，90 帧可能几分钟才凑够，会误判。
+ */
+let stallSince = 0
+const STALL_MS = 3000
+
+function noteStall(reason: 'no-texture'): void {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    stallSince = 0
+    return
+  }
+  const now = performance.now()
+  if (!stallSince) {
+    stallSince = now
+    return
+  }
+  if (now - stallSince > STALL_MS) {
+    sceneStatus.value = 'stalled:' + reason
+    failScene('stalled')
+  }
+}
+
+function noteDrawn(): void {
+  stallSince = 0
+}
 
 function drawInner(): void {
   if (!gl || !canvas || !program) return
@@ -416,22 +441,22 @@ function drawInner(): void {
 
   // 没有任何玻璃卡片（普通/磨砂主题）时直接返回：不要为它拍平纹理、传 GPU
   if (!items.length) {
-    stalledFrames = 0
+    noteDrawn()
     return
   }
 
   const img = glassBackdrop.value
   if (!img) {
-    // 有卡片但没有可采样的背景：连续多帧如此就不该继续装作正常
-    if (++stalledFrames > STALL_LIMIT) failScene('stalled')
+    // 没有采样图（背景被关闭 / 还没挂上）属于正常状态，不计时
     return
   }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
   if (!ensureBackdrop()) {
-    if (++stalledFrames > STALL_LIMIT) failScene('stalled')
+    // 图已解码但纹理建不出来，才是真的异常
+    if (img.complete && img.naturalWidth) noteStall('no-texture')
     return
   }
-  stalledFrames = 0
+  noteDrawn()
   const cfg = liquidGlassConfig.value
   gl.enable(gl.SCISSOR_TEST)
   gl.useProgram(program)

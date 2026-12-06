@@ -1210,41 +1210,41 @@ const backdropReady = ref(false)
  */
 const wallpaperBlobUrl = ref('')
 const wallpaperSamplingBlocked = ref(false)
+/** 请求序号：晚到的旧响应不能覆盖新壁纸 */
+let wallpaperSeq = 0
 
 async function prepareWallpaperBlob(url: string): Promise<void> {
-  if (wallpaperBlobUrl.value) {
-    URL.revokeObjectURL(wallpaperBlobUrl.value)
-    wallpaperBlobUrl.value = ''
-  }
+  const seq = ++wallpaperSeq
   wallpaperSamplingBlocked.value = false
-  if (!url) return
+  if (!url) {
+    backdropReady.value = false
+    return
+  }
   try {
-    const res = await fetch(url, { mode: 'cors', credentials: 'omit' })
+    // 不传 credentials：默认 same-origin。同源壁纸带 Cookie，跨域本来就不会带；
+    // 固定写成 omit 会让同源里需要登录态的壁纸直接 401。
+    const res = await fetch(url)
     if (!res.ok) throw new Error('HTTP ' + res.status)
     const blob = await res.blob()
+    if (seq !== wallpaperSeq) return // 已被更新的壁纸取代，丢弃这次结果
+    const previous = wallpaperBlobUrl.value
     wallpaperBlobUrl.value = URL.createObjectURL(blob)
+    backdropReady.value = true
+    backdropBroken.value = false
+    // 等新地址渲染到 DOM 后再释放旧的，避免中间出现一次空背景
+    if (previous) requestAnimationFrame(() => URL.revokeObjectURL(previous))
   } catch {
-    // 拿不到可读的字节：背景照常显示，采样层回退
+    if (seq !== wallpaperSeq) return
+    // 拿不到可读字节：背景继续用原 URL 显示，采样层放弃（回退 SVG）
     wallpaperSamplingBlocked.value = true
+    backdropReady.value = false
+    backdropBroken.value = true
   }
 }
 
 /** 页面背景实际使用的地址：优先 blob（与采样同源），否则退回原始 URL */
 const wallpaperDisplayUrl = computed(() => wallpaperBlobUrl.value || wallpaperUrl.value)
 
-function preloadWallpaper(url: string): void {
-  backdropBroken.value = false
-  backdropReady.value = false
-  if (!url) return
-  const probe = new Image()
-  probe.onload = () => {
-    backdropReady.value = true
-  }
-  probe.onerror = () => {
-    backdropBroken.value = true
-  }
-  probe.src = url
-}
 
 // 作息时间表 -> 桌面主进程：上课时段暂停静默更新（网页端为空操作）
 watch(
@@ -1464,7 +1464,6 @@ watch(
 watch(
   wallpaperUrl,
   (url) => {
-    preloadWallpaper(url)
     void prepareWallpaperBlob(url)
   },
   { immediate: true },
