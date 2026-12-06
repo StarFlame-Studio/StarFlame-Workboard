@@ -173,6 +173,26 @@ html.ct-glass.sf-scrolling {
   }
 }
 
+/* ---------- 滚动中的固定层：顶栏与两角角标 ----------
+   这一条针对的是「位置不动、背后内容在滚」的元素。
+   它们每次滚动都要重新采样整条/整块的背景，弱 GPU 上表现为顶栏拖影、
+   角标闪黑、文字边缘抖。位置固定的元素本来也不需要跟着内容实时虚化，
+   所以在滚动期间直接摘掉 backdrop-filter，改用一档更实的半透明底
+   （停手 140ms 后由 scrollPerf 摘掉 sf-scrolling，模糊自动回来）。 */
+html.ct-glass.sf-scrolling {
+  .board-bar {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: color-mix(in srgb, var(--v-theme-surface) 82%, transparent) !important;
+  }
+
+  .board-corner-badge {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: color-mix(in srgb, var(--v-theme-surface) 78%, transparent) !important;
+  }
+}
+
 /* 1) 弹窗打开时：遮罩与背景卡片都在视口里，和弹窗自身的模糊叠加成十几层重采样。
       html:has(弹窗) 时把背景卡片的实时模糊摘掉——弹窗自身的模糊保留，
       视觉上「弹窗浮在虚化背景上」的效果不变（实测键入 p50 172→17ms）。
