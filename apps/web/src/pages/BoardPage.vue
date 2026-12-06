@@ -2,7 +2,21 @@
   <template v-if="bg.enabled && wallpaperUrl">
     <div class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
+    <!-- 共享 WebGL 需要一张真实 <img> 当纹理源；只参与采样，肉眼不可见 -->
+    <img
+      v-if="backdropReady"
+      ref="glassBackdropEl"
+      alt=""
+      aria-hidden="true"
+      class="bg-image bg-image--source"
+      :src="wallpaperUrl"
+      @error="onBackdropImageError"
+    />
   </template>
+
+  <!-- 液态玻璃的共享折射画布：整块看板一个 WebGL 上下文。
+       必须常驻且放在背景条件块之外，块内 v-if 变化会卸载重建 → 上下文丢失。 -->
+  <GlassSceneLayer />
 
   <v-app-bar class="board-bar no-select" elevation="0" :height="isMobile ? 56 : 64">
     <v-app-bar-title class="board-title">
@@ -610,6 +624,9 @@ import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
+import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
+import { glassBackdrop, glassBackdropBlur, glassBackdropTint } from '@/lib/liquidGlassSettings'
+import { requestRedraw } from '@/lib/glassScene'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -1342,6 +1359,11 @@ const weeklySchedule = computed<
 const bg = computed(() => backgroundSetting({ ...settings.value, ...localSettings.value }))
 
 const wallpaperDay = useWallpaperDay()
+/** 采样图加载失败：撤掉元素，避免浏览器显示破图标 */
+function onBackdropImageError(): void {
+  glassBackdrop.value = null
+}
+
 const wallpaperUrl = computed(() => {
   const fromGallery = resolveGalleryWallpaper(bg.value.gallery, wallpaperDay.value)
   if (fromGallery) return fromGallery.url
@@ -1356,6 +1378,33 @@ const bgImageStyle = computed(() => ({
 const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
+
+// 共享 WebGL 的纹理源：壁纸 <img> 挂载/卸载时同步给渲染器
+const glassBackdropEl = ref<HTMLImageElement | null>(null)
+watch(
+  glassBackdropEl,
+  (el) => {
+    glassBackdrop.value = el
+    if (el) requestRedraw()
+  },
+  { immediate: true, flush: 'post' },
+)
+
+// 遮罩暗度与壁纸模糊：WebGL 只采到纯壁纸，要按同样的暗度和模糊才能和页面一致
+watch(
+  () => (bg.value.enabled ? bg.value.opacity / 100 : 0),
+  (alpha) => {
+    glassBackdropTint.value = Math.min(1, Math.max(0, alpha))
+  },
+  { immediate: true },
+)
+watch(
+  () => (bg.value.enabled ? Math.max(0, bg.value.blur) : 0),
+  (blur) => {
+    glassBackdropBlur.value = blur
+  },
+  { immediate: true },
+)
 
 // 换壁纸/换日期时重新预加载，避免一次失败就永久不再尝试
 watch(
