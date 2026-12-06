@@ -25,6 +25,9 @@
      两者对平移不敏感，压在那层下面被滤一遍也完全一样。 */
   background-color: var(--lg-frost, rgba(255, 255, 255, 0.34)) !important;
   background-image: var(--lg-sheen, none) !important;
+  /* 模糊不在这里做：21 张卡各挂一个 backdrop-filter 实测只有 30~37fps。
+     改由共享画布整体模糊一次（见 GlassSceneLayer 的 .glass-scene），
+     成本从「每卡一次」降到「全屏一次」，观感一致。 */
   border-color: var(--lg-rim, rgba(255, 255, 255, 0.72)) !important;
   box-shadow: var(--lg-shadow, 0 8px 24px rgba(17, 17, 26, 0.06)) !important;
 }
@@ -34,7 +37,10 @@
 
   background-color: var(--lg-pill-frost, rgba(255, 255, 255, 0.42)) !important;
   background-image: var(--lg-pill-sheen, none) !important;
-  /* 胶囊面积小，不额外加边框（会改尺寸），厚度全靠 inset 高光 */
+  /* 胶囊面积小，不额外加边框（会改尺寸），厚度全靠 inset 高光。
+     但按钮自身可能带 `border: 1px solid var(--border-strong)`（如 .act-full），
+     暗色下那是一条深色描边，压在玻璃上就是「黑边」，这里只把颜色透明化、宽度保留。 */
+  border-color: transparent !important;
   box-shadow: var(--lg-pill-shadow, 0 4px 14px rgba(17, 17, 26, 0.08)) !important;
 
   /* 和 surface 一样：不写 backdrop-filter，折射交给 <LiquidGlassPill> 里那层。
