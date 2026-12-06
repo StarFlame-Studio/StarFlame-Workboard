@@ -33,7 +33,7 @@
     :red-offset="config.redOffset"
     :green-offset="config.greenOffset"
     :blue-offset="config.blueOffset"
-    :style="{ position: 'absolute', inset: '0', zIndex: '0' }"
+    :style="fallbackStyle"
   />
 </template>
 
@@ -66,6 +66,39 @@ function measure(): void {
   if (Number.isFinite(px)) radius.value = Math.max(0, Math.round(px))
 }
 
+/** 回退层的位置：胶囊模式下要躲开 chip 的外边距，和 WebGL 模式一样只盖住按钮本身 */
+const fallbackInset = ref({ top: 0, right: 0, bottom: 0, left: 0 })
+
+function measureInset(): void {
+  const wrapper = hostRef.value?.parentElement
+  if (!wrapper || props.radius < 100) {
+    fallbackInset.value = { top: 0, right: 0, bottom: 0, left: 0 }
+    return
+  }
+  const inner = [...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined
+  if (!inner) return
+  const a = wrapper.getBoundingClientRect()
+  const b = inner.getBoundingClientRect()
+  fallbackInset.value = {
+    top: Math.max(0, Math.round(b.top - a.top)),
+    right: Math.max(0, Math.round(a.right - b.right)),
+    bottom: Math.max(0, Math.round(a.bottom - b.bottom)),
+    left: Math.max(0, Math.round(b.left - a.left)),
+  }
+}
+
+const fallbackStyle = computed(() => {
+  const i = fallbackInset.value
+  return {
+    position: 'absolute' as const,
+    top: i.top + 'px',
+    right: i.right + 'px',
+    bottom: i.bottom + 'px',
+    left: i.left + 'px',
+    zIndex: '0',
+  }
+})
+
 let unregister: (() => void) | null = null
 function sync(): void {
   unregister?.()
@@ -86,11 +119,13 @@ let observer: ResizeObserver | null = null
 
 onMounted(() => {
   measure()
+  measureInset()
   sync()
   const host = hostRef.value?.parentElement
   if (host && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => {
       measure()
+      measureInset()
       requestRedraw()
     })
     observer.observe(host)
