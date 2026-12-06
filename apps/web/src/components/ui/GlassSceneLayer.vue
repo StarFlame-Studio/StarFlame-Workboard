@@ -7,7 +7,7 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { drawStats, mapStats, mountScene, sceneActive, sceneFailed, sceneStatus } from '@/lib/glassScene'
+import { drawStats, mapStats, mountScene, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let dispose: (() => void) | null = null
@@ -29,7 +29,9 @@ function mount(): void {
 
 // 上下文丢了先自动重建一次（例如切后台、GPU 重置），还不行就保持回退
 watch(sceneFailed, async (bad) => {
-  if (!bad || retried) return
+  // 只有上下文丢失是「可恢复」的；壁纸 CORS、纹理上传失败、着色器失败都是永久性的，
+  // 盲目清掉状态再重建，会出现「画布空着、卡片也没有折射」的死状态。
+  if (!bad || retried || sceneFailReason.value !== 'context-lost') return
   retried = true
   sceneStatus.value = 'retry'
   sceneFailed.value = false

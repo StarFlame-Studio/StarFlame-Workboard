@@ -99,6 +99,27 @@ interface Item {
 export const sceneActive = ref(false)
 /** 共享渲染器是否已失效（WebGL 上下文丢失且没能恢复）。 */
 export const sceneFailed = ref(false)
+
+/**
+ * 失败原因。只有 'context-lost' 允许重建，其它都是永久失败（CORS、着色器、不支持…）。
+ * 之前的实现不区分原因，重建一次后把状态清掉，重建又失败却又没人再置位，
+ * 结果就是「卡片只剩霜层、既没有折射也不回退」。
+ */
+export type SceneFailReason =
+  | 'none'
+  | 'context-lost'
+  | 'no-webgl'
+  | 'shader'
+  | 'wallpaper-cors'
+  | 'texture-tainted'
+  | 'stalled'
+export const sceneFailReason = ref<SceneFailReason>('none')
+
+/** 统一的失败入口：同时记录原因，避免只置布尔值 */
+export function failScene(reason: Exclude<SceneFailReason, 'none'>): void {
+  sceneFailReason.value = reason
+  sceneFailed.value = true
+}
 /** 现场状态原因，调试角标用：ok / no-webgl / shader / lost / retry。 */
 export const sceneStatus = ref('init')
 /** 位移贴图加载状态，调试角标用：loaded 已就绪张数 / total 用到的总张数。 */
@@ -192,9 +213,9 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
   }
   img.onerror = () => {
     sceneStatus.value = 'wallpaper-cors'
-    // 拿不到纹理就没有可采样的内容，必须回退逐卡 SVG，
-    // 否则卡片只剩霜层、玻璃效果整个消失
-    sceneFailed.value = true
+    // 永久失败：清掉缓存里的坏图，避免下次检查又拿到它
+    textureImages.delete(url)
+    failScene('wallpaper-cors')
     console.warn('[glass-scene] 背景图无法作为纹理（跨域或加载失败），回退逐卡折射')
   }
   img.src = url
@@ -279,7 +300,7 @@ function buildBackdrop(ratio: number): boolean {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flatCanvas)
   } catch (error) {
     sceneStatus.value = 'wallpaper-tainted'
-    sceneFailed.value = true
+    failScene('texture-tainted')
     console.warn('[glass-scene] 背景纹理上传失败，回退逐卡折射', error)
     return false
   }
@@ -370,6 +391,10 @@ function ensureBlurBackdrop(radiusCss: number): void {
   gl.activeTexture(gl.TEXTURE0)
 }
 
+/** 有卡片但连续画不出内容的帧数：超过阈值判定为「卡死」，走回退 */
+let stalledFrames = 0
+const STALL_LIMIT = 90
+
 function drawInner(): void {
   if (!gl || !canvas || !program) return
   // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
@@ -390,16 +415,23 @@ function drawInner(): void {
   canvasHasContent = false
 
   // 没有任何玻璃卡片（普通/磨砂主题）时直接返回：不要为它拍平纹理、传 GPU
-  if (!items.length) return
+  if (!items.length) {
+    stalledFrames = 0
+    return
+  }
 
   const img = glassBackdrop.value
   if (!img) {
+    // 有卡片但没有可采样的背景：连续多帧如此就不该继续装作正常
+    if (++stalledFrames > STALL_LIMIT) failScene('stalled')
     return
   }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
   if (!ensureBackdrop()) {
+    if (++stalledFrames > STALL_LIMIT) failScene('stalled')
     return
   }
+  stalledFrames = 0
   const cfg = liquidGlassConfig.value
   gl.enable(gl.SCISSOR_TEST)
   gl.useProgram(program)
@@ -575,14 +607,18 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // ?glasssvg=1 强制走逐卡 SVG 回退，用于本地和内联对比两套渲染
   if (typeof window !== 'undefined' && window.location.search.includes('glasssvg')) {
     sceneStatus.value = 'forced-svg'
+    sceneFailReason.value = 'none'
     sceneFailed.value = true
     return () => {}
   }
+  // 新的一次挂载：清掉旧的永久失败标记（上下文重置后允许重新尝试）
+  sceneFailReason.value = 'none'
+  sceneFailed.value = false
   canvas = el
   gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) {
     sceneStatus.value = 'no-webgl'
-    sceneFailed.value = true
+    failScene('no-webgl')
     return () => {}
   }
   // 新上下文里没有任何纹理：必须清掉上一轮上下文的缓存键， 否则 ensureBackdrop/ensureMapTexture 会以为「已经传过」而跳过上传， 采样空纹理的结果就是整块卡片变黑。
@@ -590,7 +626,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   backdropKey = ''
   maps.clear()
   if (!buildProgram()) {
-    sceneFailed.value = true
+    failScene('shader')
     return () => {}
   }
   const buf = gl.createBuffer()
@@ -603,7 +639,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   el.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
     sceneStatus.value = 'lost'
-    sceneFailed.value = true
+    failScene('context-lost')
     console.warn('[glass-scene] WebGL 上下文丢失，液态玻璃已回退到 SVG 折射')
   })
 

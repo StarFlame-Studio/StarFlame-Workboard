@@ -9,7 +9,7 @@
       alt=""
       aria-hidden="true"
       class="bg-image bg-image--source"
-      :src="wallpaperUrl"
+      :src="wallpaperDisplayUrl"
       @error="onBackdropImageError"
     />
   </template>
@@ -627,7 +627,7 @@ import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
 import { glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig } from '@/lib/liquidGlassSettings'
-import { requestRedraw } from '@/lib/glassScene'
+import { failScene, requestRedraw } from '@/lib/glassScene'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -1199,6 +1199,39 @@ watchEffect(() => {
 const backdropBroken = ref(false)
 const backdropReady = ref(false)
 
+/**
+ * 壁纸统一入口：页面显示和 WebGL 采样必须用同一份资源。
+ *
+ * 之前是「CSS background 拉一次、隐藏 img 拉一次、WebGL 又 new Image 拉一次」，
+ * 随机壁纸服务按请求随机时，三次拿到的不是同一张图 —— 卡片里就会显示和背景完全不同的壁纸。
+ *
+ * 这里只取一次：fetch → blob → objectURL，背景和采样都指向它。
+ * CORS 不允许时 fetch 会失败：此时保留原 URL 显示（正常），但 WebGL 采样必须放弃并回退 SVG。
+ */
+const wallpaperBlobUrl = ref('')
+const wallpaperSamplingBlocked = ref(false)
+
+async function prepareWallpaperBlob(url: string): Promise<void> {
+  if (wallpaperBlobUrl.value) {
+    URL.revokeObjectURL(wallpaperBlobUrl.value)
+    wallpaperBlobUrl.value = ''
+  }
+  wallpaperSamplingBlocked.value = false
+  if (!url) return
+  try {
+    const res = await fetch(url, { mode: 'cors', credentials: 'omit' })
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    const blob = await res.blob()
+    wallpaperBlobUrl.value = URL.createObjectURL(blob)
+  } catch {
+    // 拿不到可读的字节：背景照常显示，采样层回退
+    wallpaperSamplingBlocked.value = true
+  }
+}
+
+/** 页面背景实际使用的地址：优先 blob（与采样同源），否则退回原始 URL */
+const wallpaperDisplayUrl = computed(() => wallpaperBlobUrl.value || wallpaperUrl.value)
+
 function preloadWallpaper(url: string): void {
   backdropBroken.value = false
   backdropReady.value = false
@@ -1372,7 +1405,7 @@ const wallpaperUrl = computed(() => {
 })
 
 const bgImageStyle = computed(() => ({
-  backgroundImage: 'url(' + wallpaperUrl.value + ')',
+  backgroundImage: 'url(' + wallpaperDisplayUrl.value + ')',
   filter: 'blur(' + bg.value.blur + 'px)',
 }))
 
@@ -1432,9 +1465,22 @@ watch(
   wallpaperUrl,
   (url) => {
     preloadWallpaper(url)
+    void prepareWallpaperBlob(url)
   },
   { immediate: true },
 )
+
+// CORS 不允许 fetch 时，采样层无法保证「和背景是同一张图」，
+// 直接让共享渲染进入永久失败 → 卡片回退逐卡 SVG（慢但正确）
+watch(wallpaperSamplingBlocked, (blocked) => {
+  if (!blocked) return
+  failScene('wallpaper-cors')
+})
+
+// 组件卸载时释放 blob，避免换壁纸反复累积
+onBeforeUnmount(() => {
+  if (wallpaperBlobUrl.value) URL.revokeObjectURL(wallpaperBlobUrl.value)
+})
 
 /**
  * 性能：没有背景图时给 <html> 挂 .sf-glass-flat。
