@@ -73,6 +73,8 @@ const tick = (now: number): void => {
     const d = drawStats.value
     const cls = document.documentElement.classList
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'
+    const blurState = (window as unknown as { __glassBlur?: { mix: number; hasTexture: boolean } }).__glassBlur
+    const blurText = blurState ? (blurState.hasTexture ? '' : '无纹理 ') + blurState.mix.toFixed(2) : 'n/a'
     let stored = ''
     try {
       stored = (localStorage.getItem('sf.setting.theme.card') || '').replace(/^"|"$/g, '')
@@ -82,6 +84,7 @@ const tick = (now: number): void => {
     label.value =
       mode + ' · ' + fps + 'fps · ' + layers + ' 层 · ' + mapText +
       ' · draw ' + d.frames + '/' + d.items + (d.errors ? ' · err ' + d.errors : '') +
+      ' · blur ' + blurText +
       ' · 类:' + theme + (stored && stored !== theme ? ' (存:' + stored + ')' : '') +
       ' · 坏图 ' + broken + (firstBroken ? ':' + String(firstBroken.className).split(' ')[0] : '')
   }

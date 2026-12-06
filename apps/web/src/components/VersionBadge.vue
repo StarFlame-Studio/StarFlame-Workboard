@@ -6,6 +6,7 @@
     :title="'查看版本信息（当前 ' + versionText + '）'"
     @click="open"
   >
+      <LiquidGlass :radius="999" />
     <span class="board-corner-badge__label">{{ versionText }}</span>
   </button>
 
@@ -123,6 +124,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ChangelogBody from '@/components/ChangelogBody.vue'
 import { appVersion, appVersionCode, loadAppVersion } from '@/lib/appVersion'
 import logoUrl from '@/assets/logo.svg'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { CHANGELOG, compareVersion, findChangelog, type ChangelogEntry } from '@/lib/changelog'
 import {
   appInfo,
