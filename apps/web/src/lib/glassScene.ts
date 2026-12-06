@@ -7,12 +7,6 @@ import { ref } from 'vue'
 import { buildDisplacementCanvas } from './glassMap'
 import { glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig } from './liquidGlassSettings'
 
-/** 新版参数只有「边缘厚度」，这里换算成位移带的宽度（0.05 → 0.3，与旧版观感对齐） */
-function bendOf(borderWidth: number): number {
-  const raw = Number.isFinite(borderWidth) ? borderWidth : 0.05
-  return Math.min(0.42, Math.max(0.02, raw * 6))
-}
-
 const VERTEX = `#version 300 es
 in vec2 aPosition;
 void main() {
@@ -23,6 +17,7 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 uniform sampler2D uBackdrop;
 uniform sampler2D uMap;
+uniform sampler2D uBlurTex;
 uniform vec2 uCanvas;   // canvas 的 CSS 尺寸
 uniform vec2 uRect;     // 卡片左上角（canvas CSS 坐标，y 向下）
 uniform vec2 uSize;     // 卡片尺寸
@@ -31,6 +26,8 @@ uniform vec2 uStep;     // 每 CSS 像素对应的归一化步长
 uniform vec3 uScale;
 uniform ivec2 uChannel;
 uniform float uSpread;
+uniform float uBlur;
+uniform float uBlurMix;
 uniform float uTint;
 uniform float uRadius;
 uniform float uDpr;
@@ -47,9 +44,14 @@ vec4 bend(vec2 p) {
   vec4 map = texture(uMap, clamp(p / uSize, 0.0, 1.0));
   vec2 shift = vec2(map[uChannel.x], map[uChannel.y]) - 0.5;
   vec2 base = uOrigin + p * uStep;
-  vec4 red = texture(uBackdrop, base + shift * uScale.r * uStep);
-  vec4 green = texture(uBackdrop, base + shift * uScale.g * uStep);
-  vec4 blue = texture(uBackdrop, base + shift * uScale.b * uStep);
+  // 关键：模糊用「低分辨率的同一张背景」来近似 —— 纹理放大 + 线性过滤本身就是平滑模糊，
+  // 比在着色器里做多点赞样干净得多（后者会在高对比边缘复刻出块状鬼影）。
+  vec2 oRed = base + shift * uScale.r * uStep;
+  vec2 oGreen = base + shift * uScale.g * uStep;
+  vec2 oBlue = base + shift * uScale.b * uStep;
+  vec4 red = mix(texture(uBackdrop, oRed), texture(uBlurTex, oRed), uBlurMix);
+  vec4 green = mix(texture(uBackdrop, oGreen), texture(uBlurTex, oGreen), uBlurMix);
+  vec4 blue = mix(texture(uBackdrop, oBlue), texture(uBlurTex, oBlue), uBlurMix);
   return vec4(red.r, green.g, blue.b, 1.0);
 }
 
@@ -63,15 +65,18 @@ void main() {
   if (d > 0.0) discard;
 
   vec4 color = vec4(0.0);
-  // 每像素 3 次纹理采样已经够贵了；5x5 高斯（75 次采样）在手机 GPU 上能把 绘制时间推到看门狗阈值，直接导致 WebGL 上下文被重置。
-  if (uSpread < 0.35) {
+  // 每像素 3 次纹理采样已经够贵了；5x5 高斯（75 次采样）在手机 GPU 上会把
+  // 绘制时间推到看门狗阈值，直接导致 WebGL 上下文被重置。
+  // uBlur 用来对齐逐卡 SVG 版叠在折射结果上的 blur(refractBlur)。
+  float radius = max(uSpread, uBlur);
+  if (radius < 0.35) {
     color = bend(p);
   } else {
     float total = 0.0;
     for (int j = -1; j <= 1; j++) {
       for (int i = -1; i <= 1; i++) {
-        vec2 offset = vec2(float(i), float(j)) * uSpread * 0.8;
-        float weight = exp(-dot(offset, offset) / (2.0 * uSpread * uSpread));
+        vec2 offset = vec2(float(i), float(j)) * radius * 0.8;
+        float weight = exp(-dot(offset, offset) / (2.0 * radius * radius));
         color += bend(p + offset) * weight;
         total += weight;
       }
@@ -106,6 +111,7 @@ let gl: WebGL2RenderingContext | null = null
 let program: WebGLProgram | null = null
 const uniforms: Record<string, WebGLUniformLocation | null> = {}
 let backdropTexture: WebGLTexture | null = null
+let backdropBlurTexture: WebGLTexture | null = null
 let backdropKey = ''
 let items: Item[] = []
 let frame = 0
@@ -123,9 +129,19 @@ function compile(g: WebGL2RenderingContext, type: number, source: string): WebGL
 }
 
 /** 位移贴图画成一个 canvas 后直接上传（同步）。 */
-function ensureMapTexture(w: number, h: number, scale: number, bend: number): WebGLTexture | null {
+function ensureMapTexture(
+  w: number,
+  h: number,
+  scale: number,
+  borderWidth: number,
+  blur: number,
+  brightness: number,
+  neutralOpacity: number,
+  radius: number,
+): WebGLTexture | null {
   if (!gl) return null
-  const key = Math.round(w) + 'x' + Math.round(h) + '|' + scale + '|' + bend
+  const key =
+    Math.round(w) + 'x' + Math.round(h) + '|' + scale + '|' + borderWidth + '|' + blur + '|' + brightness + '|' + neutralOpacity + '|' + Math.round(radius)
   const cached = maps.get(key)
   if (cached) return cached
   // 缓存上限：卡片尺寸/断点变化会不断产生新的键，不设上限会一直吃显存
@@ -142,7 +158,17 @@ function ensureMapTexture(w: number, h: number, scale: number, bend: number): We
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  const canvasMap = buildDisplacementCanvas(w, h, scale, bend)
+  const mapScale = Math.min(2, Math.max(1, dpr))
+  const canvasMap = buildDisplacementCanvas(
+    w * mapScale,
+    h * mapScale,
+    scale,
+    borderWidth,
+    blur * mapScale,
+    brightness,
+    neutralOpacity,
+    radius * mapScale,
+  )
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvasMap)
   if (debugOn) mapStats.value = { loaded: mapStats.value.loaded + 1, total: maps.size, error: mapStats.value.error }
   return tex
@@ -171,6 +197,7 @@ function ensureTextureImage(url: string): HTMLImageElement | null {
 
 /** 视口尺寸的「拍平」背景纹理：按页面最终呈现（cover + 1.05 缩放）预先画好。 */
 let flatCanvas: HTMLCanvasElement | null = null
+let blurCanvas: HTMLCanvasElement | null = null
 
 /** 调试角标是否开启（?glassdebug=1）：关着的时候不更新统计状态，避免每帧触发响应式通知。 */
 const debugOn = typeof window !== 'undefined' && window.location.search.includes('glassdebug')
@@ -243,6 +270,25 @@ function buildBackdrop(ratio: number): boolean {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   try {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flatCanvas)
+    // 低分辨率副本：放大时由线性过滤充当模糊，观感接近真实高斯，且没有离散采样鬼影
+    const bw = Math.max(2, Math.round(pw / 8))
+    const bh = Math.max(2, Math.round(ph / 8))
+    if (!blurCanvas) blurCanvas = document.createElement('canvas')
+    blurCanvas.width = bw
+    blurCanvas.height = bh
+    const bctx = blurCanvas.getContext('2d')
+    if (bctx) {
+      bctx.clearRect(0, 0, bw, bh)
+      bctx.drawImage(flatCanvas, 0, 0, bw, bh)
+      if (!backdropBlurTexture) backdropBlurTexture = gl.createTexture()
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, backdropBlurTexture)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, blurCanvas)
+    }
   } catch (error) {
     sceneStatus.value = 'wallpaper-tainted'
     console.warn('[glass-scene] 背景纹理上传失败', error)
@@ -272,7 +318,9 @@ function ensureBackdrop(): boolean {
   const node = glassBackdrop.value
   if (!node || !node.complete || !node.naturalWidth) return false
   if (backdropKey === backdropKeyFor(currentRatio)) return true
-  if (!buildBackdrop(1)) return false
+  // 直接按设备像素建：先建 1 倍再等空闲升级，升级一旦没跑，
+  // 纹理就会被放大约 dpr 倍 —— 观感就是「模糊里有马赛克/方块」
+  if (!buildBackdrop(Math.min(2, Math.max(1, dpr)))) return false
   scheduleUpgrade()
   return true
 }
@@ -304,15 +352,9 @@ function clearCanvasOnce(): void {
 
 function drawInner(): void {
   if (!gl || !canvas || !program) return
-  const img = glassBackdrop.value
-  if (!img) {
-    // 没有可采样的背景（删壁纸、关背景、采样图加载失败）时必须清屏， 否则上一帧画上去的玻璃块会一直留在画布上变成残留色块。
-    clearCanvasOnce()
-    return
-  }
-  // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
-  if (!ensureBackdrop()) return
-  const cfg = liquidGlassConfig.value
+  // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
+  // 只要某一帧没清，未初始化的绘制缓冲在真机上会合成成整块黑色，
+  // 表现为「背景全没了」——哪怕这一帧根本没打算画任何卡片。
   const cssW = window.innerWidth
   const cssH = window.innerHeight
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
@@ -321,38 +363,102 @@ function drawInner(): void {
     canvas.width = Math.max(1, Math.round(cssW * dpr))
     canvas.height = Math.max(1, Math.round(cssH * dpr))
   }
-  // viewport 覆盖整块画布，具体每张卡用 scissor 裁
   gl.viewport(0, 0, canvas.width, canvas.height)
+  gl.disable(gl.SCISSOR_TEST)
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
+  canvasHasContent = false
+
+  const img = glassBackdrop.value
+  if (!img) {
+    return
+  }
+  // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
+  if (!ensureBackdrop()) {
+    return
+  }
+  const cfg = liquidGlassConfig.value
   gl.enable(gl.SCISSOR_TEST)
   gl.useProgram(program)
   gl.activeTexture(gl.TEXTURE0)
   gl.bindTexture(gl.TEXTURE_2D, backdropTexture)
   gl.uniform1i(uniforms.uBackdrop, 0)
+  gl.activeTexture(gl.TEXTURE2)
+  gl.bindTexture(gl.TEXTURE_2D, backdropBlurTexture)
+  gl.uniform1i(uniforms.uBlurTex, 2)
+  // 模糊在着色器里做：取一张 1/8 分辨率的背景纹理，线性放大即平滑模糊。
+  // 放在 SDF 裁剪之内 —— 卡片边缘保持清晰，只有内部发雾（和逐卡 SVG 版一致）
+  // 纹理没建成功时退回 0，否则会采样到空纹理（整块变黑）
+  const blurMix =
+    backdropBlurTexture && Number.isFinite(cfg.backdropBlur)
+      ? Math.min(1, Math.max(0, cfg.backdropBlur / 2.5))
+      : 0
+  if (debugOn) {
+    ;(window as unknown as Record<string, unknown>).__glassBlur = {
+      mix: blurMix,
+      hasTexture: !!backdropBlurTexture,
+      hasUniform: uniforms.uBlurMix !== null,
+    }
+  }
+  gl.uniform1f(uniforms.uBlurMix, blurMix)
+  gl.activeTexture(gl.TEXTURE0)
   gl.uniform1f(uniforms.uDpr, dpr)
   gl.uniform2f(uniforms.uCanvas, cssW, cssH)
   const tint = Number.isFinite(glassBackdropTint.value) ? glassBackdropTint.value : 0
   gl.uniform1f(uniforms.uTint, Math.min(1, Math.max(0, tint)))
 
+  // 只画在滚动容器的可见区域里（朋友那版由 backdrop-filter 自动按卡片/容器裁剪）：
+  // 不裁的话卡片滚出内容区后，玻璃还会画在顶栏和底部空白上
+  const scroller = document.querySelector('.board-content') as HTMLElement | null
+  const srect = scroller ? scroller.getBoundingClientRect() : null
+  const clipLeft = Math.max(0, srect ? srect.left : 0)
+  const clipTop = Math.max(0, srect ? srect.top : 0)
+  const clipRight = Math.min(cssW, srect ? srect.right : cssW)
+  const clipBottom = Math.min(cssH, srect ? srect.bottom : cssH)
+
   let drawn = 0
   for (const item of items) {
-    const rect = item.el.getBoundingClientRect()
+    const raw = item.el.getBoundingClientRect()
+    // 胶囊内缩 1px：玻璃画得比按钮略小，边缘不会露出画布本身的一圈「描边」
+    const pad = item.radius >= 100 ? 1 : 0
+    const rect = {
+      left: raw.left + pad,
+      top: raw.top + pad,
+      width: Math.max(1, raw.width - pad * 2),
+      height: Math.max(1, raw.height - pad * 2),
+      right: raw.right - pad,
+      bottom: raw.bottom - pad,
+    }
     if (!rect.width || !rect.height) continue
     if (rect.bottom <= 0 || rect.top >= cssH || rect.right <= 0 || rect.left >= cssW) continue
     // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
     gl.activeTexture(gl.TEXTURE1)
-    const mapTex = ensureMapTexture(rect.width, rect.height, cfg.distortionScale, bendOf(cfg.borderWidth))
+    const mapTex = ensureMapTexture(
+      rect.width,
+      rect.height,
+      cfg.distortionScale,
+      cfg.borderWidth,
+      cfg.refractBlur,
+      cfg.brightness,
+      cfg.neutralOpacity,
+      item.radius,
+    )
     if (!mapTex) continue
     // 背景纹理固定在 0 号，每张卡重绑一次，避免被其它绑定影响
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, backdropTexture)
     gl.uniform1i(uniforms.uBackdrop, 0)
     // 视口必须落在画布内：卡片部分滚出屏幕时 vy 会变负， 负的 viewport 是非法值，整块不会再画（也是「满了帧但没画面」的成因之一）。
-    const vx = Math.max(0, Math.round(rect.left * dpr))
-    const vy = Math.max(0, Math.round((cssH - rect.bottom) * dpr))
-    const vw = Math.max(1, Math.min(Math.round(rect.width * dpr), Math.round(cssW * dpr) - vx))
-    const vh = Math.max(1, Math.min(Math.round(rect.height * dpr), Math.round(cssH * dpr) - vy))
+    // 与滚动容器可见区域求交：滚出内容区的部分不再绘制
+    const left = Math.max(rect.left, clipLeft)
+    const top = Math.max(rect.top, clipTop)
+    const right = Math.min(rect.left + rect.width, clipRight)
+    const bottom = Math.min(rect.top + rect.height, clipBottom)
+    if (right - left < 1 || bottom - top < 1) continue
+    const vx = Math.max(0, Math.round(left * dpr))
+    const vy = Math.max(0, Math.round((cssH - bottom) * dpr))
+    const vw = Math.max(1, Math.round((right - left) * dpr))
+    const vh = Math.max(1, Math.round((bottom - top) * dpr))
     // 只用 scissor 限定范围：viewport 每张卡切一次会做无谓的状态切换， 而 gl_FragCoord 与 viewport 无关，裁剪交给 scissor 就够。
     gl.scissor(vx, vy, vw, vh)
     gl.activeTexture(gl.TEXTURE1)
@@ -369,6 +475,9 @@ function drawInner(): void {
       cfg.distortionScale + cfg.greenOffset,
       cfg.distortionScale + cfg.blueOffset,
     )
+    // 不做额外的采样模糊：3x3 九个点会在高对比内容上复刻出块状鬼影。
+    // 背景的柔化已经由 background.blur 在拍平纹理时做过，这里保持和页面一致即可。
+    gl.uniform1f(uniforms.uBlur, 0)
     gl.uniform2i(
       uniforms.uChannel,
       // 新版贴图固定 R 随 x、G 随 y（与 SVG 版的渐变方向一致）
@@ -431,7 +540,7 @@ function buildProgram(): boolean {
     return false
   }
   program = next
-  ;['uBackdrop','uMap','uCanvas','uRect','uSize','uOrigin','uStep','uScale','uChannel','uSpread','uTint','uRadius','uDpr','uSaturation']
+  ;['uBackdrop','uMap','uCanvas','uRect','uSize','uOrigin','uStep','uScale','uChannel','uSpread','uBlur','uBlurTex','uBlurMix','uTint','uRadius','uDpr','uSaturation']
     .forEach((name) => { uniforms[name] = gl!.getUniformLocation(next, name) })
   return true
 }
@@ -468,14 +577,19 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   })
 
   // 滚动时立即绘制：等到下一次 rAF 常常已经错过这一帧的合成，看起来就「跟不上」。
+  // 滚动事件在合成之前派发：在这里同步绘制，画布和卡片才会落在同一帧。
+  // 交给 rAF 会晚一帧，观感就是「卡片滚了、玻璃慢几帧」。
+  // 同一帧内可能有多个 scroll 事件（触屏/高刷），用时间戳钳到每帧最多画一次。
+  let lastDrawAt = 0
   let lastScrollAt = 0
   const onScroll = () => {
     const now = performance.now()
-    const starting = now - lastScrollAt > 200
     lastScrollAt = now
-    // 触屏/高刷屏一次滚动会派发多个事件，逐次同步绘制会在同一帧里重画好几遍； 平时只置脏交给 rAF 合并，只有「从静止刚开始滚」时才同步补一帧消除起步延迟。
-    if (starting) draw()
-    markDirty()
+    if (now - lastDrawAt >= 6) {
+      lastDrawAt = now
+      // 同步画过就不再排 rAF，避免同一帧画两遍
+      draw()
+    }
   }
   const onResize = () => markDirty()
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })

@@ -71,7 +71,14 @@ function sync(): void {
   unregister?.()
   unregister = null
   if (!active.value || useFallback.value) return
-  const host = hostRef.value?.parentElement
+  // 胶囊模式下 span 是 inline-flex 包装层，尺寸把按钮的 margin 也算进去了，
+  // 玻璃会比按钮大一圈；这里优先登记里面真正的按钮 / chip
+  const wrapper = hostRef.value?.parentElement
+  // 注意 wrapper.firstElementChild 可能是我们这个占位 span 自己，要跳过它
+  const inner = wrapper
+    ? ([...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined)
+    : undefined
+  const host = (radius.value >= 100 ? inner : wrapper) ?? null
   if (host) unregister = registerGlass(host, radius.value)
 }
 
@@ -105,6 +112,8 @@ onBeforeUnmount(() => {
 .glass-layer {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 

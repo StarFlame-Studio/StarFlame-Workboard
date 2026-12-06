@@ -1,9 +1,26 @@
-/** 折射位移贴图：R 只随 x 变、G 只随 y 变（可分离剖面），直接画进 canvas 供 WebGL 上传。 */
+/**
+ * 折射位移贴图：直接照搬新版逐卡 SVG 的构造，保证切换渲染器后观感一致。
+ *
+ *   1) 底色纯黑；
+ *   2) R 通道：从左到右的线性渐变（左 255 → 右 0）；
+ *   3) G 通道：从上到下的线性渐变，用 lighten 叠上去；
+ *   4) 中间按 edgeSize 内缩一块圆角矩形，填「中性灰 50% × opacity」并做高斯模糊，
+ *      把内部压平（位移归零），只在贴边一圈留下弯折。
+ *
+ * 参数对应关系：
+ *   edgeSize = min(w,h) × borderWidth × 0.5   （与 SVG 版同一个公式）
+ *   brightness / neutralOpacity → 中性灰的亮度与不透明度
+ *   blur → 中性灰的高斯模糊半径（refractBlur）
+ */
 export function buildDisplacementCanvas(
   width: number,
   height: number,
   distortionScale: number,
-  edgeBend: number,
+  borderWidth: number,
+  blurPx = 0,
+  brightness = 50,
+  neutralOpacity = 1,
+  radius = 0,
 ): HTMLCanvasElement {
   const w = Math.max(2, Math.round(width))
   const h = Math.max(2, Math.round(height))
@@ -13,44 +30,63 @@ export function buildDisplacementCanvas(
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
 
-  const shortSide = Math.min(w, h)
-  const scaleAbs = Math.max(40, Math.abs(distortionScale) || 180)
-  const strength = Math.max(0, Math.min(1, edgeBend))
-  const shiftPx = Math.min(shortSide * 0.22, (scaleAbs / 180) * strength * shortSide * 0.5)
-  const dev = Math.min(0.45, shiftPx / scaleAbs)
-  // a 是线性项：它让整块背景在卡片里整体平移，观感是「图片错位」而不是玻璃折射。
-  const a = 0
-  const b = -dev
-  const profile = (t: number): number => {
-    const u = 2 * t - 1
-    return Math.min(1, Math.max(0, 0.5 + a * u + b * u * u * u))
-  }
+  const edge = Math.max(0.5, Math.min(w, h) * Math.max(0.001, borderWidth) * 0.5)
 
-  // 底色 0.5（无位移）
-  ctx.fillStyle = 'rgb(128,128,128)'
+  // 1) 底色
+  ctx.globalCompositeOperation = 'source-over'
+  ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, w, h)
 
-  // R 通道：只随 x 变
-  const gradX = ctx.createLinearGradient(0, 0, w, 0)
-  for (let i = 0; i <= 10; i += 1) {
-    const t = i / 10
-    gradX.addColorStop(t, 'rgb(' + Math.round(profile(t) * 255) + ',0,0)')
-  }
-  ctx.globalCompositeOperation = 'source-over'
+  // 2) R：水平渐变（左红右透明）
+  const gradX = ctx.createLinearGradient(w, 0, 0, 0)
+  gradX.addColorStop(0, 'rgba(255,0,0,0)')
+  gradX.addColorStop(1, 'rgba(255,0,0,1)')
   ctx.fillStyle = gradX
   ctx.fillRect(0, 0, w, h)
 
-  // G 通道：只随 y 变，用 lighten 叠上去，和 SVG 版语义一致
+  // 3) G：垂直渐变，lighten 叠加
   const gradY = ctx.createLinearGradient(0, 0, 0, h)
-  for (let i = 0; i <= 10; i += 1) {
-    const t = i / 10
-    gradY.addColorStop(t, 'rgb(0,' + Math.round(profile(t) * 255) + ',0)')
-  }
+  gradY.addColorStop(0, 'rgba(0,255,0,0)')
+  gradY.addColorStop(1, 'rgba(0,255,0,1)')
   ctx.globalCompositeOperation = 'lighten'
   ctx.fillStyle = gradY
   ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = 'rgb(0,0,128)'
-  ctx.fillRect(0, 0, w, h)
+
+  // 4) 中间压平：内缩 edge 的圆角矩形，填中性灰并模糊
+  const inner = {
+    x: edge,
+    y: edge,
+    w: Math.max(1, w - edge * 2),
+    h: Math.max(1, h - edge * 2),
+  }
+  const r = Math.min(
+    Math.max(0, radius),
+    inner.w / 2,
+    inner.h / 2,
+  )
   ctx.globalCompositeOperation = 'source-over'
+  if (blurPx > 0 && 'filter' in ctx) ctx.filter = 'blur(' + blurPx.toFixed(2) + 'px)'
+  const level = Math.round((Math.max(0, Math.min(100, brightness)) / 100) * 255)
+  ctx.fillStyle = 'rgba(' + level + ',' + level + ',' + level + ',' + Math.max(0, Math.min(1, neutralOpacity)) + ')'
+  ctx.beginPath()
+  ctx.roundRect(inner.x, inner.y, inner.w, inner.h, r)
+  ctx.fill()
+  if ('filter' in ctx) ctx.filter = 'none'
+
+  // B 通道保持 0：着色器只用 R / G 两个通道。
+  // 「贴图柔化」要对整张图生效：只模糊中间那块中性灰时，贴边一圈的过渡仍然是硬的，
+  // 用户拖动滑块几乎看不出变化。这里最后整体再过一遍高斯，边缘过渡才会真正变软。
+  if (blurPx > 0.05) {
+    const out = document.createElement('canvas')
+    out.width = w
+    out.height = h
+    const octx = out.getContext('2d')
+    if (octx) {
+      octx.filter = 'blur(' + blurPx.toFixed(2) + 'px)'
+      octx.drawImage(canvas, 0, 0)
+      octx.filter = 'none'
+      return out
+    }
+  }
   return canvas
 }

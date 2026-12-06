@@ -586,6 +586,7 @@
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
   >
+      <LiquidGlass :radius="999" />
     <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
   </a>
 
@@ -625,7 +626,7 @@ import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
-import { glassBackdrop, glassBackdropBlur, glassBackdropTint } from '@/lib/liquidGlassSettings'
+import { glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig } from '@/lib/liquidGlassSettings'
 import { requestRedraw } from '@/lib/glassScene'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
@@ -1379,7 +1380,27 @@ const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
 
+// 液态玻璃参数变化（设置页拖动滑块）后必须主动重绘一次：
+// 共享画布只在滚动/缩放/卡片注册时重画，否则要滚一下才看到效果
+watch(
+  liquidGlassConfig,
+  () => {
+    requestRedraw()
+  },
+  { deep: true },
+)
+
 // 共享 WebGL 的纹理源：壁纸 <img> 挂载/卸载时同步给渲染器
+// 设置页拖动液态玻璃参数后必须主动重绘：共享画布只在滚动/缩放/卡片注册时重画，
+// 否则要滚一下才看得到效果（「背景模糊」看起来就像没生效）
+watch(
+  liquidGlassConfig,
+  () => {
+    requestRedraw()
+  },
+  { deep: true },
+)
+
 const glassBackdropEl = ref<HTMLImageElement | null>(null)
 watch(
   glassBackdropEl,
@@ -2482,7 +2503,9 @@ onBeforeUnmount(() => {
 }
 
 .board-bar {
-  border-bottom: 1px solid var(--border);
+  /* 底边不能再用 var(--border)：暗色下是近黑色，压在壁纸上就是一条黑缝；
+     改成跟随主题的极淡描边，只用来分隔，不显形 */
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   /* 跟随主题的半透明底色：亮色取亮 surface、暗色取暗 surface，
      内容从下面滚过时用背景模糊柔化，避免半透明层里出现锐利文字 */
   background: rgba(var(--v-theme-surface), 0.45) !important;
