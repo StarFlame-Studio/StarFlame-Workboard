@@ -277,25 +277,6 @@ function buildBackdrop(ratio: number): boolean {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
   try {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flatCanvas)
-    // 低分辨率副本：放大时由线性过滤充当模糊，观感接近真实高斯，且没有离散采样鬼影
-    const bw = Math.max(2, Math.round(pw / 8))
-    const bh = Math.max(2, Math.round(ph / 8))
-    if (!blurCanvas) blurCanvas = document.createElement('canvas')
-    blurCanvas.width = bw
-    blurCanvas.height = bh
-    const bctx = blurCanvas.getContext('2d')
-    if (bctx) {
-      bctx.clearRect(0, 0, bw, bh)
-      bctx.drawImage(flatCanvas, 0, 0, bw, bh)
-      if (!backdropBlurTexture) backdropBlurTexture = gl.createTexture()
-      gl.activeTexture(gl.TEXTURE2)
-      gl.bindTexture(gl.TEXTURE_2D, backdropBlurTexture)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, blurCanvas)
-    }
   } catch (error) {
     sceneStatus.value = 'wallpaper-tainted'
     sceneFailed.value = true
@@ -625,10 +606,8 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 交给 rAF 会晚一帧，观感就是「卡片滚了、玻璃慢几帧」。
   // 同一帧内可能有多个 scroll 事件（触屏/高刷），用时间戳钳到每帧最多画一次。
   let lastDrawAt = 0
-  let lastScrollAt = 0
   const onScroll = () => {
     const now = performance.now()
-    lastScrollAt = now
     // 一帧最多画一次：同步画完后把已排队的 rAF 取消掉，
     // 否则 markDirty() 排的那个回调还会再画一遍（白费一次 GPU 提交）
     if (now - lastDrawAt >= 6) {
