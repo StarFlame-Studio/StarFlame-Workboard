@@ -85,8 +85,6 @@
         <slot />
       </v-container>
     </v-main>
-    <!-- 域名更换公告：到达指定版本后本机首次打开弹一次 -->
-    <DomainChangeDialog />
   </v-app>
 </template>
 
@@ -95,7 +93,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import logoUrl from '@/assets/logo.svg'
 import { useAuthStore } from '@/stores/auth'
-import DomainChangeDialog from '@/components/DomainChangeDialog.vue'
 
 const props = defineProps<{ active: string; title: string }>()
 

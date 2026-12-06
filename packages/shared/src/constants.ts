@@ -185,23 +185,3 @@ export function withoutScheduleSettings(settings: Record<string, unknown> | null
   return out
 }
 
-/**
- * 域名更换公告（2026-12：yanhuoyiyou.cn → starflameleap.com）。
- *
- * 网页端与管理后台在「版本号达到 DOMAIN_NOTICE_MIN_CODE」后首次打开时各弹一次，
- * 已读标记只写本机 localStorage，不进云端设置、不影响班级数据。
- * 在这里写死一个比当前发布版更大的数字，是为了让公告跟随「下个版本」一起发出：
- * 还没升版本时（APP_VERSION_CODE 小于它）不弹，升到新版本后第一次打开就弹一次。
- */
-export const DOMAIN_NOTICE_MIN_CODE = 1018
-/** 本机已读标记的 localStorage 键 */
-export const DOMAIN_NOTICE_SEEN_KEY = 'sf.domainNotice.seenCode'
-export const DOMAIN_NOTICE = {
-  web: 'https://zy.starflameleap.com',
-  admin: 'https://zyadmin.starflameleap.com',
-  api: 'https://zyapi.starflameleap.com',
-  /** 旧域名，仅用于在弹窗里说明「从哪个换成哪个」 */
-  legacyWeb: 'https://zy.yanhuoyiyou.cn',
-  legacyAdmin: 'https://zyadmin.yanhuoyiyou.cn',
-  legacyApi: 'https://zyapi.yanhuoyiyou.cn',
-} as const
