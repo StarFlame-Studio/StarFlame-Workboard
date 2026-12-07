@@ -178,18 +178,24 @@ html.ct-glass.sf-scrolling {
    它们每次滚动都要重新采样整条/整块的背景，弱 GPU 上表现为顶栏拖影、
    角标闪黑、文字边缘抖。位置固定的元素本来也不需要跟着内容实时虚化，
    所以在滚动期间直接摘掉 backdrop-filter，改用一档更实的半透明底
-   （停手 140ms 后由 scrollPerf 摘掉 sf-scrolling，模糊自动回来）。 */
+   （停手 140ms 后由 scrollPerf 摘掉 sf-scrolling，模糊自动回来）。
+
+   底色必须用 rgba(var(--v-theme-surface), α)：Vuetify 的这个变量只存
+   「R, G, B」三个通道值，不是完整颜色。之前写成
+   color-mix(in srgb, var(--v-theme-surface) 82%, transparent)，
+   变量替换后得到非法颜色，该声明在 computed-value 阶段整条失效并回落到
+   background 初始值（透明）——滚动时顶栏就成了全透明，内容直接穿模。 */
 html.ct-glass.sf-scrolling {
   .board-bar {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    background: color-mix(in srgb, var(--v-theme-surface) 82%, transparent) !important;
+    background: rgba(var(--v-theme-surface), 0.82) !important;
   }
 
   .board-corner-badge {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    background: color-mix(in srgb, var(--v-theme-surface) 78%, transparent) !important;
+    background: rgba(var(--v-theme-surface), 0.78) !important;
   }
 }
 

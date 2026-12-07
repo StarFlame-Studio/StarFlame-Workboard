@@ -57,7 +57,9 @@ html.ct-glass:not(.v-theme--dark) .board-corner-badge {
    这里给它「同源的霜层」：半透明底 + 内描边 + 轻模糊，和液态卡片同色系，
    文字颜色跟随主题，滚动时由 glass 的滚动降级规则一并处理。 */
 html.ct-liquid .board-corner-badge {
-  background: color-mix(in srgb, var(--v-theme-surface) 46%, transparent) !important;
+  /* 同 glass.scss：--v-theme-surface 是 RGB 通道三元组，只能配 rgba() 用；
+     写进 color-mix() 会因非法颜色整条失效，角标反而一点底色都没有。 */
+  background: rgba(var(--v-theme-surface), 0.46) !important;
   border: 0 !important;
   border-radius: 10px;
   box-shadow:
