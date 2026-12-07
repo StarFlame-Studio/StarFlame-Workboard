@@ -306,7 +306,7 @@ async function doRollback(version: string): Promise<void> {
 }
 
 .ver-text {
-  font-size: 26px;
+  font-size: var(--fs-display);
   font-weight: 650;
   letter-spacing: 0.01em;
   line-height: 1.2;
@@ -325,21 +325,21 @@ async function doRollback(version: string): Promise<void> {
 .ver-title {
   margin: 10px 0 0;
   color: var(--text-1);
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 700;
   line-height: 1.6;
 }
 
 .ver-summary {
   margin: 10px 0 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.82);
 }
 
 .ver-hint {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.62);
 }
@@ -348,7 +348,7 @@ async function doRollback(version: string): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.78);
 }
@@ -408,38 +408,38 @@ async function doRollback(version: string): Promise<void> {
 }
 
 .log-version {
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
 .log-date {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
 
 .log-count {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 .log-title-text {
   margin: 4px 0 0;
   color: var(--text-1);
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 700;
   line-height: 1.6;
 }
 
 .log-summary {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.82);
 }
 
 @media (max-width: 600px) {
   .ver-text {
-    font-size: 22px;
+    font-size: var(--fs-2xl);
   }
 
   .ver-actions {

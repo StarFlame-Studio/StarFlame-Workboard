@@ -480,7 +480,7 @@ function handleTouchMove(event: TouchEvent): void {
 <style scoped>
 /* ===== 作业卡片科目名：两端都放大，作为卡片的主视觉信息 ===== */
 .sf-subject-title {
-  font-size: 26px !important;
+  font-size: var(--fs-display) !important;
   font-weight: 700;
   line-height: 1.3 !important;
   letter-spacing: 0.02em;
@@ -492,18 +492,18 @@ function handleTouchMove(event: TouchEvent): void {
 
 /* 没有作业的科目卡：标题同样放大，但下方还有大图标，留白略小 */
 .sf-subject-title--empty {
-  font-size: 22px !important;
+  font-size: var(--fs-2xl) !important;
   padding: 12px 16px 2px !important;
 }
 
 @media (max-width: 960px) {
   .sf-subject-title {
-    font-size: 22px !important;
+    font-size: var(--fs-2xl) !important;
     padding: 12px 14px 4px !important;
   }
 
   .sf-subject-title--empty {
-    font-size: 19px !important;
+    font-size: var(--fs-display-sm) !important;
   }
 }
 
@@ -552,7 +552,7 @@ function handleTouchMove(event: TouchEvent): void {
 
 .sf-body-empty {
   color: var(--text-3, #8a8078);
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 
 /* ===== 空科目按钮：更扁、更松 ===== */
@@ -569,7 +569,7 @@ function handleTouchMove(event: TouchEvent): void {
   min-height: 40px !important;
   padding-inline: 20px !important;
   /* 科目名在默认 button 布局下就是这些胶囊按钮的文字，一并放大 */
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -585,7 +585,7 @@ function handleTouchMove(event: TouchEvent): void {
 /* 移动端空科目是 chip，同样放大科目名 */
 .empty-subjects :deep(.v-chip) {
   flex: none;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 

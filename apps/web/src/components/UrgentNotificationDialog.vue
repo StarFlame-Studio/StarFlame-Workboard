@@ -457,7 +457,7 @@ watch(
 }
 
 .notice-list-title {
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 @media (max-width: 600px) {

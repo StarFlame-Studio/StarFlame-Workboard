@@ -50,7 +50,7 @@ const areas = computed(() => changelogAreas(props.entry))
   padding-left: 9px;
   border-left: 3px solid var(--brand-1, #ff8a1f);
   color: var(--text-1, #241d18);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   line-height: 1.4;
 }
@@ -64,7 +64,7 @@ const areas = computed(() => changelogAreas(props.entry))
   margin-bottom: 2px;
   padding: 0 6px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   line-height: 18px;
   letter-spacing: 0.04em;
@@ -89,7 +89,7 @@ const areas = computed(() => changelogAreas(props.entry))
   margin: 4px 0 0;
   padding-left: 16px;
   color: var(--text-2, #4a423c);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.85;
 }
 
@@ -113,6 +113,6 @@ const areas = computed(() => changelogAreas(props.entry))
 .cl-empty {
   margin: 0;
   color: var(--text-3, #8a8078);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 </style>

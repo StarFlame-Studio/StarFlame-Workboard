@@ -327,7 +327,7 @@ function resetDefault(): void {
     }
 
     .setting-item--switch :deep(.v-list-item-title > div:first-child) {
-      font-size: 15px;
+      font-size: var(--fs-base);
       line-height: 1.35;
     }
 

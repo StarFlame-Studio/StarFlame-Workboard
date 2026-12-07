@@ -69,12 +69,12 @@ function close(): void {
 .update-title {
   margin-bottom: 6px;
   color: var(--brand-2, #2f6f5e);
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 700;
 }
 
 .update-summary {
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 600;
   line-height: 1.7;
   color: var(--text-1);
@@ -86,7 +86,7 @@ function close(): void {
 
 .update-foot {
   margin-top: 16px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 </style>

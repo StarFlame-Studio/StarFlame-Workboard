@@ -179,7 +179,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .progress-text {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.8;
   color: var(--text-1);
 }
@@ -190,7 +190,7 @@ onBeforeUnmount(() => {
 
 .progress-hint {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 
@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
 
 .progress-foot {
   margin-top: 14px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.7;
   color: var(--text-3);
 }

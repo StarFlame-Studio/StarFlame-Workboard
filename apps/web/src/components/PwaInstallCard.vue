@@ -176,7 +176,7 @@ onMounted(async () => {
 .pwa-sub {
   white-space: normal !important;
   line-height: 1.45;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 /* 列表本体必须完全透明：磨砂玻璃靠卡片的 backdrop-filter 透出背后内容，

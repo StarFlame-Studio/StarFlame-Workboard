@@ -12,6 +12,12 @@
   --brand-2: #f4511e;
   --brand-3: #ff6a00;
   --brand-soft: #fff1e4;
+  /* 品牌色当文字用时必须加深一档：#f4511e 在白底上只有 3.48，在 --brand-soft 上 3.14，
+     低于 WCAG AA 正文 4.5。选中态列表项标题、选中 tab、行内链接统一用这个。 */
+  --brand-text: #bc3e17;
+  /* 同理：语义色做小字/图标色时也要加深（urgent 角标实测 2.36、秒表角标 3.49） */
+  --warning-text: #985e00;
+  --info-text: #286db4;
 
   /* 页面 */
   --bg-page: #f7f6f4;
@@ -28,7 +34,8 @@
   /* 文本 */
   --text-1: #1f1b18;
   --text-2: #4a423c;
-  --text-3: #8a8078;
+  /* 原 #8a8078 在白底上只有 3.86、在页面底上 3.57，弱化文字会发虚；加深到 5.28 */
+  --text-3: #736a64;
   --text-inverse: #ffffff;
 
   /* 线条 */
@@ -93,6 +100,12 @@
   --fs-xl: 18px;
   --fs-2xl: 22px;
   --fs-3xl: 28px;
+  /* 展示级字号：只给大屏看板上的主视觉信息用（科目名、版本号、公告标题、
+     附件数量），不要用于普通卡片标题，避免与 --fs-xl 拉不开层级。 */
+  --fs-display-sm: 19px;
+  --fs-display: 26px;
+  /* 巨型数字：随机点名的计数器、倒计时这类「一个数字撑满视觉」的场合。 */
+  --fs-hero: 56px;
 
   /* 行高：标题收紧、正文放松 */
   --lh-tight: 1.2;
@@ -120,6 +133,11 @@
   color-scheme: dark;
 
   --brand-soft: #3a2a1e;
+  /* 暗色下 --brand-2(#f4511e) 在 --brand-soft(#3a2a1e) 上只有 3.95，同样不达标；
+     #ff8a1f 在该底上 5.82 */
+  --brand-text: #ff8a1f;
+  --warning-text: #f0a83a;
+  --info-text: #6aa9e9;
 
   --bg-page: #16130f;
   --bg-page-accent:

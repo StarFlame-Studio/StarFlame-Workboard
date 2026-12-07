@@ -568,7 +568,7 @@ defineExpose({ setSaving, setError, focus })
   flex: 1;
   min-width: 68px !important;
   height: 50px !important;
-  font-size: 19px !important;
+  font-size: var(--fs-display-sm) !important;
   font-weight: 600 !important;
 }
 

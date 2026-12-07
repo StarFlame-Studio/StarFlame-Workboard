@@ -421,7 +421,7 @@ function handleDrop(event: DragEvent): void {
   .source-toggle :deep(.v-btn) {
     width: 100%;
     padding-inline: 8px;
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 
   .source-toggle :deep(.v-btn__prepend) {
@@ -429,7 +429,7 @@ function handleDrop(event: DragEvent): void {
   }
 
   .source-toggle :deep(.v-btn__prepend .v-icon) {
-    font-size: 18px;
+    font-size: var(--fs-xl);
   }
 }
 
@@ -446,7 +446,7 @@ function handleDrop(event: DragEvent): void {
   position: relative;
   z-index: 1;
   color: #fff;
-  font-size: 14px;
+  font-size: var(--fs-md);
   opacity: 0.85;
 }
 
@@ -509,7 +509,7 @@ function handleDrop(event: DragEvent): void {
   right: 0;
   bottom: 0;
   padding: 2px 6px;
-  font-size: 11px;
+  font-size: var(--fs-2xs);
   line-height: 1.5;
   color: #fff;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
@@ -541,7 +541,7 @@ function handleDrop(event: DragEvent): void {
   font-weight: 700;
 }
 .online-desc {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   margin-top: 2px;
   opacity: 0.7;
 }

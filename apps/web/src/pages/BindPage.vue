@@ -56,7 +56,7 @@
           </div>
           <v-alert v-if="error" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
           <v-btn block color="primary" :disabled="!canSubmit" :loading="loading" size="large" type="submit" variant="flat">
-            登录并进入看板
+            登录并进入
           </v-btn>
         </v-form>
       </section>
@@ -181,7 +181,8 @@ async function submit(): Promise<boolean> {
         /* 游客 / 家长 / 学生等只读设备不允许改班级设置，静默跳过 */
       }
     }
-    navigate('board')
+    // 教师码登录的设备先落到教师端首页；其它角色（一体机 / 学生 / 家长 / 游客）直接进看板
+    navigate(result?.role === 'teacher' ? 'home' : 'board')
     return true
   } catch (e) {
     error.value = e instanceof Error ? e.message : '登录失败，请检查班级码与授权码'

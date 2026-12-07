@@ -68,7 +68,7 @@ import { GITHUB_RELEASES_URL, GITHUB_REPO_URL, GITEE_REPO_URL } from '@/lib/repo
 
 .opensource-text {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.78);
 }
@@ -82,7 +82,7 @@ import { GITHUB_RELEASES_URL, GITHUB_REPO_URL, GITEE_REPO_URL } from '@/lib/repo
 
 @media (max-width: 700px) {
   .opensource-text {
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 }
 </style>

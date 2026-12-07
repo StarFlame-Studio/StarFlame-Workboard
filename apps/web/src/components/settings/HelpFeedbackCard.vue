@@ -327,7 +327,7 @@ onMounted(() => {
   padding: 1px 6px;
   border-radius: 6px;
   background: rgba(var(--v-theme-primary), 0.12);
-  color: rgb(var(--v-theme-primary));
+  color: var(--brand-text);
   font-size: var(--fs-2xs);
   line-height: 1.6;
 }
@@ -437,7 +437,7 @@ onMounted(() => {
   gap: 4px;
   font-size: var(--fs-2xs);
   font-weight: 600;
-  color: rgb(var(--v-theme-primary));
+  color: var(--brand-text);
 }
 
 .hf-reply-text {

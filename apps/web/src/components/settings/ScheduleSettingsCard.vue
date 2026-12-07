@@ -486,7 +486,7 @@ function savePeriods(): void {
 .bell-number :deep(input) {
   padding-inline-start: 12px;
   padding-inline-end: 4px;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   letter-spacing: 0.02em;
 }
 
@@ -496,13 +496,13 @@ function savePeriods(): void {
 
 .bell-unit {
   color: rgba(var(--v-theme-on-surface), 0.85);
-  font-size: 14px;
+  font-size: var(--fs-md);
   white-space: nowrap;
 }
 
 .bell-group-title {
   padding: 16px 0 0;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 500;
 }
 

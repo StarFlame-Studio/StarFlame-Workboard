@@ -1,10 +1,24 @@
 import { defineStore } from 'pinia'
 import { DEVICE_TOKEN_STORAGE_KEY, type AccessPermission, type DeviceRole } from '@starflame/shared'
-import { getData, postData } from '@/lib/api'
+import { getData, postCloudLogin, postData } from '@/lib/api'
 import { startPresence, stopPresence } from '@/lib/presence'
 import { connectRealtime, disconnectRealtime } from '@/lib/realtime'
 
 export type AccessRole = DeviceRole
+
+/**
+ * 角色缓存键。只用于界面路由（教师设备进首页），不参与任何权限判断——
+ * 权限一律以服务端返回的 permission / isReadOnly 为准。
+ */
+const ROLE_STORAGE_KEY = 'sf.deviceRole'
+
+function cacheRole(role: AccessRole): void {
+  try {
+    localStorage.setItem(ROLE_STORAGE_KEY, role)
+  } catch {
+    // 隐私模式下忽略：退化为每次都请求 /device/me 才知道角色
+  }
+}
 
 export type { AccessPermission }
 
@@ -39,7 +53,9 @@ export const useSessionStore = defineStore('session', {
     device: null as DeviceMe['device'] | null,
     classInfo: null as DeviceMe['class'] | null,
     settings: {} as Record<string, unknown>,
-    role: 'terminal' as AccessRole,
+    // 角色缓存在本机：整页跳转（多入口）时不必先请求 /device/me 才知道自己是不是教师，
+    // 看板页据此在首屏就决定要不要把教师设备送到 /home。登录 / loadMe / 退出时同步更新。
+    role: (localStorage.getItem(ROLE_STORAGE_KEY) as AccessRole | null) ?? 'terminal',
     roleLabel: '' as string,
     permission: 'write' as AccessPermission,
     ready: false,
@@ -60,7 +76,9 @@ export const useSessionStore = defineStore('session', {
      * 设备名称可选：留空时服务端按授权码身份（一体机 / 老师 / 学生 / 家长 / 游客）自动命名。
      */
     async login(classCode: string, accessCode: string, uuid: string, deviceName?: string) {
-      const result = await postData<LoginResult>('/device/login', {
+      // 登录是「从本地模式切回在线」的唯一入口：本地模式下 http 已被门禁封锁，
+      // 必须走不受门禁限制的 loginHttp，否则本地→在线永远卡在 ManualLocalApiError。
+      const result = await postCloudLogin<LoginResult>({
         classCode,
         accessCode: accessCode || undefined,
         deviceName: deviceName?.trim() || undefined,
@@ -71,6 +89,7 @@ export const useSessionStore = defineStore('session', {
       this.device = { ...result.device, role: result.role, permission: result.permission, lastSeenAt: null }
       this.classInfo = result.class
       this.role = result.role
+      cacheRole(result.role)
       this.roleLabel = result.roleLabel ?? ''
       this.permission = result.permission
       this.ready = true
@@ -88,6 +107,7 @@ export const useSessionStore = defineStore('session', {
       this.classInfo = result.class
       this.settings = result.settings ?? {}
       this.role = result.device.role
+      cacheRole(result.device.role)
       this.roleLabel = result.device.roleLabel ?? ''
       this.permission = result.device.permission
       this.ready = true
@@ -118,6 +138,7 @@ export const useSessionStore = defineStore('session', {
       this.classInfo = null
       this.settings = {}
       this.role = 'terminal'
+      cacheRole('terminal')
       this.roleLabel = ''
       this.permission = 'write'
       this.ready = false

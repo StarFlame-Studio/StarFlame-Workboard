@@ -238,14 +238,14 @@ const publishText = computed(() => {
 
 <style scoped>
 .read-title {
-  font-size: 26px;
+  font-size: var(--fs-display);
   font-weight: 700;
   line-height: 1.4;
   margin-bottom: 12px;
 }
 
 .read-body {
-  font-size: 18px;
+  font-size: var(--fs-xl);
   line-height: 1.7;
   white-space: pre-wrap;
   color: var(--text-2);
@@ -253,7 +253,7 @@ const publishText = computed(() => {
 
 .read-meta {
   margin-top: 12px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-3);
 }
 
@@ -727,7 +727,7 @@ const publishText = computed(() => {
 
 @media (max-width: 600px) {
   .read-dialog :deep(.v-card-text) { padding: 16px !important; }
-  .read-title { font-size: 20px; }
-  .read-body { font-size: 15px; }
+  .read-title { font-size: var(--fs-2xl); }
+  .read-body { font-size: var(--fs-base); }
 }
 </style>

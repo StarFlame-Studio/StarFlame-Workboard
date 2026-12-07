@@ -807,12 +807,24 @@ onMounted(async () => {
 }
 .settings-device { display: grid; gap: 3px; margin: 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-xs); color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .settings-content { padding: clamp(14px, 3vw, 36px); }
-.settings-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border-strong); }
-.settings-heading-icon { flex: 0 0 auto; display: grid; place-items: center; width: 50px; height: 50px; border-radius: var(--r-sm); color: var(--sf-accent-primary, var(--brand-1)); background: var(--brand-soft); }
+/* 与 FeaturePage 的 .feature-heading / BindPage 的 .bind-header 统一成同一套「头卡」：
+   圆角卡 + 右上角品牌柔光 + 渐变图标块 + clamp 标题。原来这里是下划线分隔，
+   和其它两页的头样式明显不同，切换页面时标题区会跳。 */
+.settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 24px);
+  margin-bottom: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl);
+  background: radial-gradient(ellipse at 100% 0%, var(--brand-soft), transparent 75%), var(--bg-card);
+}
+.settings-heading-icon { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-sm); color: white; background: var(--grad-brand-btn); }
 .settings-heading-text { min-width: 0; flex: 1; }
-.settings-heading h1 { margin: 0; color: var(--text-1); font-size: clamp(1.4rem, 2.6vw, 2rem); line-height: 1.2; font-weight: 750; }
-.settings-heading p, .settings-scope { color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; margin: 4px 0 0; }
-.settings-scope { margin: -7px 0 15px; display: flex; align-items: center; gap: 6px; }
+.settings-heading h1 { margin: 0; color: var(--text-1); font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.2; font-weight: 750; }
+.settings-heading p, .settings-scope { color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; margin: 5px 0 0; }
+.settings-scope { margin: 0 0 15px; display: flex; align-items: center; gap: 6px; }
 .settings-category { min-height: 44px; }
 .settings-content :deep(.v-card-actions) { flex-wrap: wrap; gap: 6px; }
 .settings-content :deep(.v-card-actions > .v-btn) { margin-inline-start: 0 !important; }
@@ -829,7 +841,8 @@ onMounted(async () => {
     row-gap: 4px;
     align-items: center;
   }
-  .settings-heading-icon { grid-column: 1; grid-row: 1; width: 39px; height: 39px; }
+  .settings-heading { padding: 14px; }
+  .settings-heading-icon { grid-column: 1; grid-row: 1; width: 38px; height: 38px; border-radius: var(--r-xs); }
   .settings-heading-text { display: contents; }
   .settings-heading h1 { grid-column: 2; grid-row: 1; min-width: 0; font-size: var(--fs-2xl); overflow-wrap: anywhere; }
   .settings-heading p { grid-column: 1 / -1; grid-row: 2; margin: 2px 0 0; font-size: var(--fs-sm); }

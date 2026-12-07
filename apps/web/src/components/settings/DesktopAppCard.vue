@@ -43,7 +43,7 @@ import SettingsCard from '@/components/settings/SettingsCard.vue'
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.55;
   color: rgba(var(--v-theme-on-surface), 0.78);
 }

@@ -192,7 +192,7 @@ onMounted(load)
 .json-view {
   max-height: 420px;
   overflow: auto;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   margin: 0;
   white-space: pre-wrap;

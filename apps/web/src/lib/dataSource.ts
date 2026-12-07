@@ -188,6 +188,8 @@ function activeClassId(): string | null {
 /** 本地独立模式使用的虚拟班级：未登录、且本机从未联网加载过任何班级时用它兜底 */
 export const LOCAL_CLASS_ID = 'local-standalone'
 export const LOCAL_CLASS_NAME = '本地模式班级'
+/** 用户首次进入本地模式时起的班级名，落盘后再次进入直接复用 */
+export const LOCAL_CLASS_NAME_KEY = 'sf.localClass.name'
 
 /** 本机是否已经有任何可用于只读浏览的缓存快照 */
 export function hasCachedSnapshot(): boolean {
@@ -195,10 +197,31 @@ export function hasCachedSnapshot(): boolean {
   return Object.values(file.classes).some((entry) => Boolean(entry?.snapshot))
 }
 
+/** 读取本机记住的本地班级名（没有则返回空串） */
+export function readLocalClassName(): string {
+  try {
+    return (localStorage.getItem(LOCAL_CLASS_NAME_KEY) ?? '').trim()
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 本机是否已经建好可用的班级数据。
+ * 首次进入本地模式（既没登录过、也没有任何缓存班级）时为 false，
+ * 此时必须先让用户输入班级名称创建本地班级。
+ */
+export function hasLocalClass(): boolean {
+  const active = getActiveClassId()
+  if (active && getCacheClassSnapshot(active)) return true
+  return Boolean(getCacheClassSnapshot(LOCAL_CLASS_ID))
+}
+
 /** 造一份空白看板：默认科目 + 默认设置，纯本机数据 */
-function emptyBootstrap(date?: string): BoardBootstrap {
+function emptyBootstrap(date?: string, className?: string): BoardBootstrap {
+  const name = (className ?? '').trim() || readLocalClassName() || LOCAL_CLASS_NAME
   return {
-    class: { id: LOCAL_CLASS_ID, name: LOCAL_CLASS_NAME, grade: null, school: null, status: 'active' },
+    class: { id: LOCAL_CLASS_ID, name, grade: null, school: null, status: 'active' },
     settings: { ...DEFAULT_BOARD_SETTINGS } as Record<string, unknown>,
     date: date ?? todayString(),
     subjects: DEFAULT_SUBJECTS.map((item, index) => ({
@@ -250,7 +273,37 @@ export function ensureLocalBoard(): BoardBootstrap {
     return cached
   }
   const board = emptyBootstrap()
-  saveSnapshot(LOCAL_CLASS_ID, LOCAL_CLASS_NAME, board)
+  saveSnapshot(LOCAL_CLASS_ID, board.class.name, board)
+  ds.classId = LOCAL_CLASS_ID
+  ds.usingCache = true
+  ds.needsOnlineLoad = false
+  refreshPending()
+  return board
+}
+
+/**
+ * 首次进入本地模式时创建本地班级：按用户输入的班级名称生成空白看板并记住名称。
+ * 已经存在本地班级时只改名，不清空已有数据。
+ */
+export function createLocalClass(className: string): BoardBootstrap {
+  const name = className.trim() || LOCAL_CLASS_NAME
+  try {
+    localStorage.setItem(LOCAL_CLASS_NAME_KEY, name)
+  } catch {
+    // 隐私模式下忽略：名称仍会写进缓存快照
+  }
+  const existing = getCacheClassSnapshot(LOCAL_CLASS_ID)
+  if (existing) {
+    existing.class = { ...existing.class, name }
+    saveSnapshot(LOCAL_CLASS_ID, name, existing)
+    ds.classId = LOCAL_CLASS_ID
+    ds.usingCache = true
+    ds.needsOnlineLoad = false
+    refreshPending()
+    return existing
+  }
+  const board = emptyBootstrap(undefined, name)
+  saveSnapshot(LOCAL_CLASS_ID, name, board)
   ds.classId = LOCAL_CLASS_ID
   ds.usingCache = true
   ds.needsOnlineLoad = false
