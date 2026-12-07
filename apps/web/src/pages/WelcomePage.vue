@@ -330,7 +330,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 0.93rem;
+  font-size: var(--fs-base);
   font-weight: 750;
   letter-spacing: 0.04em;
 }
@@ -353,7 +353,7 @@ onMounted(() => {
 .desktop-card p {
   max-width: 40rem;
   color: var(--text-2);
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
   line-height: 1.65;
 }
 
@@ -364,7 +364,7 @@ onMounted(() => {
 
 .mode-section h2 {
   margin-bottom: 10px;
-  font-size: 1rem;
+  font-size: var(--fs-lg);
 }
 
 .mode-grid {
@@ -421,7 +421,7 @@ onMounted(() => {
 .mode-description {
   margin-top: 4px;
   color: var(--text-2);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.5;
 }
 
@@ -454,8 +454,8 @@ onMounted(() => {
   background: var(--bg-card-sub);
 }
 
-.desktop-card h2 { font-size: 0.94rem; }
-.desktop-card p { margin-top: 4px; font-size: 0.83rem; }
+.desktop-card h2 { font-size: var(--fs-base); }
+.desktop-card p { margin-top: 4px; font-size: var(--fs-sm); }
 .desktop-card h2 span {
   display: inline-block;
   margin-inline-start: 4px;
@@ -463,7 +463,7 @@ onMounted(() => {
   border-radius: 999px;
   background: var(--brand-soft);
   color: var(--text-2);
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   white-space: nowrap;
 }
 

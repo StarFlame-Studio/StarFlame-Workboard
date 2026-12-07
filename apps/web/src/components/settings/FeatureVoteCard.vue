@@ -265,7 +265,7 @@ onMounted(() => {
 .fv-hint {
   margin: 0;
   flex: 1;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
@@ -282,7 +282,7 @@ onMounted(() => {
   gap: 6px;
   padding: 26px 0;
   color: rgba(var(--v-theme-on-surface), 0.5);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   text-align: center;
 }
 
@@ -317,7 +317,7 @@ onMounted(() => {
   border-radius: 50%;
   background: rgba(var(--v-theme-on-surface), 0.06);
   color: rgba(var(--v-theme-on-surface), 0.6);
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -339,18 +339,18 @@ onMounted(() => {
 }
 
 .fv-title {
-  font-size: 0.92rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text-1);
 }
 
 .fv-chip {
-  font-size: 0.66rem;
+  font-size: var(--fs-2xs);
 }
 
 .fv-desc {
   margin: 4px 0 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.65);
   white-space: pre-wrap;
@@ -367,7 +367,7 @@ onMounted(() => {
 .fv-count {
   min-width: 44px;
   text-align: right;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
@@ -379,7 +379,7 @@ onMounted(() => {
 }
 
 .fv-mine-head {
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: rgba(var(--v-theme-on-surface), 0.7);
 }
@@ -402,26 +402,26 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.85rem;
+  font-size: var(--fs-md);
   color: var(--text-1);
 }
 
 .fv-mine-hint {
   margin: 6px 0 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 .fv-dialog-hint {
   margin: 0 0 12px;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.65;
   color: rgba(var(--v-theme-on-surface), 0.65);
 }
 
 .fv-note {
   margin: 12px 0 0;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 

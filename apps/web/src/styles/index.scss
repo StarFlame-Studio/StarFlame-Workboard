@@ -248,20 +248,20 @@
 }
 
 .attendance-area h1 {
-  font-size: 1.6rem;
+  font-size: var(--fs-3xl);
   font-weight: 700;
   margin: 0 0 12px;
 }
 
 .attendance-area h2 {
-  font-size: 1rem;
+  font-size: var(--fs-lg);
   font-weight: 500;
   margin: 0 0 4px;
   white-space: nowrap;
 }
 
 .attendance-area h3 {
-  font-size: 0.9rem;
+  font-size: var(--fs-md);
   font-weight: 400;
   margin: 0 0 2px;
   padding-left: 8px;

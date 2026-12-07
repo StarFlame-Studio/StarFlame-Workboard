@@ -777,13 +777,13 @@ onMounted(async () => {
 .settings-drawer { background: var(--bg-card); }
 .settings-search { padding: 18px 14px 8px; }
 .settings-nav { padding: 4px 10px; }
-.settings-nav :deep(.v-list-subheader) { color: var(--text-2); font-weight: 700; font-size: .76rem; }
+.settings-nav :deep(.v-list-subheader) { color: var(--text-2); font-weight: 700; font-size: var(--fs-xs); }
 .settings-nav :deep(.v-list-item) { min-height: 44px; border-radius: var(--r-xs); }
 .settings-nav :deep(.v-list-item__prepend > .v-icon) { margin-inline-end: 14px; }
-.settings-no-results { padding: 12px 18px; color: var(--text-2); font-size: .875rem; line-height: 1.55; }
+.settings-no-results { padding: 12px 18px; color: var(--text-2); font-size: var(--fs-md); line-height: 1.55; }
 /* 搜索结果行：标题 + 键名/所属分类两行，键名用等宽字体，方便照着抄 */
 .settings-result :deep(.v-list-item-subtitle) { opacity: 1; }
-.settings-result-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: .72rem; }
+.settings-result-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: var(--fs-2xs); }
 .settings-result-key {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   padding: 1px 6px;
@@ -805,13 +805,13 @@ onMounted(async () => {
   box-shadow: inset 0 0 0 1px rgba(var(--v-theme-primary), .55);
   border-radius: 10px;
 }
-.settings-device { display: grid; gap: 3px; margin: 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-xs); color: var(--text-2); font-size: .8rem; overflow-wrap: anywhere; }
+.settings-device { display: grid; gap: 3px; margin: 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-xs); color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .settings-content { padding: clamp(14px, 3vw, 36px); }
 .settings-heading { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border-strong); }
 .settings-heading-icon { flex: 0 0 auto; display: grid; place-items: center; width: 50px; height: 50px; border-radius: var(--r-sm); color: var(--sf-accent-primary, var(--brand-1)); background: var(--brand-soft); }
 .settings-heading-text { min-width: 0; flex: 1; }
 .settings-heading h1 { margin: 0; color: var(--text-1); font-size: clamp(1.4rem, 2.6vw, 2rem); line-height: 1.2; font-weight: 750; }
-.settings-heading p, .settings-scope { color: var(--text-2); font-size: .86rem; line-height: 1.5; margin: 4px 0 0; }
+.settings-heading p, .settings-scope { color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; margin: 4px 0 0; }
 .settings-scope { margin: -7px 0 15px; display: flex; align-items: center; gap: 6px; }
 .settings-category { min-height: 44px; }
 .settings-content :deep(.v-card-actions) { flex-wrap: wrap; gap: 6px; }
@@ -831,8 +831,8 @@ onMounted(async () => {
   }
   .settings-heading-icon { grid-column: 1; grid-row: 1; width: 39px; height: 39px; }
   .settings-heading-text { display: contents; }
-  .settings-heading h1 { grid-column: 2; grid-row: 1; min-width: 0; font-size: 1.32rem; overflow-wrap: anywhere; }
-  .settings-heading p { grid-column: 1 / -1; grid-row: 2; margin: 2px 0 0; font-size: .82rem; }
+  .settings-heading h1 { grid-column: 2; grid-row: 1; min-width: 0; font-size: var(--fs-2xl); overflow-wrap: anywhere; }
+  .settings-heading p { grid-column: 1 / -1; grid-row: 2; margin: 2px 0 0; font-size: var(--fs-sm); }
   .settings-category { grid-column: 3; grid-row: 1; padding-inline: 10px; }
   .settings-scope { margin-top: 2px; }
 }

@@ -269,18 +269,18 @@ onMounted(load)
 </script>
 
 <style scoped>
-.template-guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); color: var(--text-2); font-size: 0.85rem; line-height: 1.55; }
+.template-guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); color: var(--text-2); font-size: var(--fs-md); line-height: 1.55; }
 .template-guide .v-btn, .template-section .v-btn { min-height: 44px; }
 .template-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
 .template-section { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.template-section h2 { font-size: 1.1rem; }
-.template-section p { margin-top: 3px; color: var(--text-2); font-size: 0.85rem; }
+.template-section h2 { font-size: var(--fs-xl); }
+.template-section p { margin-top: 3px; color: var(--text-2); font-size: var(--fs-md); }
 .template-controls { display: grid; grid-template-columns: minmax(110px, 172px) auto; gap: 8px; align-items: center; }
-.template-empty { padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-xs); background: var(--bg-card-sub); color: var(--text-2); font-size: 0.86rem; text-align: center; }
+.template-empty { padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-xs); background: var(--bg-card-sub); color: var(--text-2); font-size: var(--fs-md); text-align: center; }
 .book-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: 6px 10px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-card-sub); }
 .book-row + .book-row { margin-top: 8px; }
 .book-row .v-btn { width: 40px; height: 44px; }
-.book-row p { grid-column: 1 / -1; color: var(--text-2); font-size: 0.77rem; }
+.book-row p { grid-column: 1 / -1; color: var(--text-2); font-size: var(--fs-xs); }
 .prompt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 560px) {
   .template-guide { grid-template-columns: auto minmax(0, 1fr); align-items: start; }

@@ -2447,7 +2447,7 @@ onBeforeUnmount(() => {
 
 /* 班级与日期分两行，给窄屏工具栏保留操作空间。 */
 .board-overline {
-  font-size: .72rem;
+  font-size: var(--fs-2xs);
   font-weight: 650;
   line-height: 1.25;
   color: var(--text-2);
@@ -2541,7 +2541,7 @@ onBeforeUnmount(() => {
   background: var(--bg-card);
   color: var(--text-1);
 }
-.board-date-label { display: flex; align-items: center; gap: 8px; font-size: .875rem; }
+.board-date-label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
 .board-date-label time { font-weight: 700; font-variant-numeric: tabular-nums; }
 .board-date-context :deep(.v-btn) { min-height: 40px; }
 

@@ -226,10 +226,10 @@ async function submit(): Promise<boolean> {
   background: radial-gradient(ellipse at 100% 0%, var(--brand-soft), transparent 76%), var(--bg-card-sub);
 }
 
-.bind-brand { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; font-weight: 750; }
+.bind-brand { display: flex; align-items: center; gap: 10px; font-size: var(--fs-md); font-weight: 750; }
 .brand-logo { width: 36px; height: 36px; border-radius: var(--r-xs); }
 .bind-header h1 { margin: 12px 0 5px; font-size: clamp(1.65rem, 6vw, 2.1rem); line-height: 1.2; }
-.bind-header p { color: var(--text-2); font-size: 0.9rem; line-height: 1.55; }
+.bind-header p { color: var(--text-2); font-size: var(--fs-md); line-height: 1.55; }
 .bind-form { display: grid; gap: 13px; }
 
 .bind-status {
@@ -240,7 +240,7 @@ async function submit(): Promise<boolean> {
   border-radius: var(--r-xs);
   background: var(--bg-card-sub);
   color: var(--text-2);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
 }
 
 .bind-status > div { display: flex; align-items: center; gap: 7px; }

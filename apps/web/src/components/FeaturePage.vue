@@ -64,7 +64,7 @@ defineEmits<{ back: [] }>()
 }
 
 .feature-copy h1 { font-size: clamp(1.45rem, 5vw, 2.1rem); line-height: 1.2; }
-.feature-copy p { margin-top: 5px; color: var(--text-2); font-size: 0.88rem; line-height: 1.5; }
+.feature-copy p { margin-top: 5px; color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; }
 .feature-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .feature-actions :slotted(.v-btn) { min-height: 44px; }
 .feature-body { display: grid; gap: 16px; margin-top: clamp(14px, 3vw, 22px); }

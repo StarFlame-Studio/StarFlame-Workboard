@@ -369,13 +369,13 @@ async function doRollback(version: string): Promise<void> {
 }
 
 .how-toggle-title {
-  font-size: .95rem;
+  font-size: var(--fs-base);
   font-weight: 650;
 }
 
 .how-toggle-desc {
   color: var(--text-2);
-  font-size: .82rem;
+  font-size: var(--fs-sm);
   line-height: 1.5;
 }
 
