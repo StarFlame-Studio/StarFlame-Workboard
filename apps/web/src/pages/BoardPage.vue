@@ -2,7 +2,21 @@
   <template v-if="bg.enabled && wallpaperUrl">
     <div class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
+    <!-- 共享 WebGL 需要一张真实 <img> 当纹理源；只参与采样，肉眼不可见 -->
+    <img
+      v-if="backdropReady"
+      ref="glassBackdropEl"
+      alt=""
+      aria-hidden="true"
+      class="bg-image bg-image--source"
+      :src="wallpaperUrl"
+      @error="onBackdropImageError"
+    />
   </template>
+
+  <!-- 液态玻璃的共享折射画布：整块看板一个 WebGL 上下文。
+       必须常驻且放在背景条件块之外，块内 v-if 变化会卸载重建 → 上下文丢失。 -->
+  <GlassSceneLayer />
 
   <v-app-bar class="board-bar no-select" elevation="0" :height="isMobile ? 56 : 64">
     <v-app-bar-title class="board-title">
@@ -572,6 +586,7 @@
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
   >
+      <LiquidGlass :radius="999" />
     <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
   </a>
 
@@ -602,7 +617,7 @@ import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/the
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
-import { applyLiquidGlassConfig, readLiquidGlassConfig } from '@/lib/liquidGlassSettings'
+import { applyLiquidGlassSettings } from '@/lib/liquidGlassSettings'
 
 import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
@@ -610,6 +625,9 @@ import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
+import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
+import { glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig } from '@/lib/liquidGlassSettings'
+import { requestRedraw } from '@/lib/glassScene'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -1171,7 +1189,7 @@ watchEffect(() => {
   // 卡片主题是本机设置（localSettings），不随云端设置走
   const mode = cardThemeSetting(localSettings.value)
   applyCardTheme(mode)
-  applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
+  applyLiquidGlassSettings(localSettings.value)
 })
 
 /**
@@ -1342,6 +1360,11 @@ const weeklySchedule = computed<
 const bg = computed(() => backgroundSetting({ ...settings.value, ...localSettings.value }))
 
 const wallpaperDay = useWallpaperDay()
+/** 采样图加载失败：撤掉元素，避免浏览器显示破图标 */
+function onBackdropImageError(): void {
+  glassBackdrop.value = null
+}
+
 const wallpaperUrl = computed(() => {
   const fromGallery = resolveGalleryWallpaper(bg.value.gallery, wallpaperDay.value)
   if (fromGallery) return fromGallery.url
@@ -1357,11 +1380,59 @@ const bgOverlayStyle = computed(() => ({
   backgroundColor: 'rgba(0,0,0,' + bg.value.opacity / 100 + ')',
 }))
 
+// 液态玻璃参数变化（设置页拖动滑块）后必须主动重绘一次：
+// 共享画布只在滚动/缩放/卡片注册时重画，否则要滚一下才看到效果
+watch(
+  liquidGlassConfig,
+  () => {
+    requestRedraw()
+  },
+  { deep: true },
+)
+
+// 共享 WebGL 的纹理源：壁纸 <img> 挂载/卸载时同步给渲染器
+// 设置页拖动液态玻璃参数后必须主动重绘：共享画布只在滚动/缩放/卡片注册时重画，
+// 否则要滚一下才看得到效果（「背景模糊」看起来就像没生效）
+watch(
+  liquidGlassConfig,
+  () => {
+    requestRedraw()
+  },
+  { deep: true },
+)
+
+const glassBackdropEl = ref<HTMLImageElement | null>(null)
+watch(
+  glassBackdropEl,
+  (el) => {
+    glassBackdrop.value = el
+    if (el) requestRedraw()
+  },
+  { immediate: true, flush: 'post' },
+)
+
+// 遮罩暗度与壁纸模糊：WebGL 只采到纯壁纸，要按同样的暗度和模糊才能和页面一致
+watch(
+  () => (bg.value.enabled ? bg.value.opacity / 100 : 0),
+  (alpha) => {
+    glassBackdropTint.value = Math.min(1, Math.max(0, alpha))
+  },
+  { immediate: true },
+)
+watch(
+  () => (bg.value.enabled ? Math.max(0, bg.value.blur) : 0),
+  (blur) => {
+    glassBackdropBlur.value = blur
+  },
+  { immediate: true },
+)
+
 // 换壁纸/换日期时重新预加载，避免一次失败就永久不再尝试
 watch(
   wallpaperUrl,
   (url) => {
     preloadWallpaper(url)
+    // 液态玻璃 WebGL 折射需要的背景纹理（SVG 模式不读它）
   },
   { immediate: true },
 )
@@ -2433,7 +2504,9 @@ onBeforeUnmount(() => {
 }
 
 .board-bar {
-  border-bottom: 1px solid var(--border);
+  /* 底边不能再用 var(--border)：暗色下是近黑色，压在壁纸上就是一条黑缝；
+     改成跟随主题的极淡描边，只用来分隔，不显形 */
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
   /* 跟随主题的半透明底色：亮色取亮 surface、暗色取暗 surface，
      内容从下面滚过时用背景模糊柔化，避免半透明层里出现锐利文字 */
   background: rgba(var(--v-theme-surface), 0.45) !important;

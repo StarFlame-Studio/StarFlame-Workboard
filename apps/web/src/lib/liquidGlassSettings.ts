@@ -9,7 +9,7 @@
  * 默认值唯一来源是 settingDefs.ts（`LIQUID_GLASS_DEFAULTS` 直接从 getDefault 读），
  * 不在这里再抄一遍数字。
  */
-import { ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import { getDefault } from './settingDefs'
 
 export interface LiquidGlassConfig {
@@ -87,8 +87,41 @@ export const LIQUID_GLASS_DEFAULTS: LiquidGlassConfig = PARAMS.reduce((acc, item
   return acc
 }, {} as LiquidGlassConfig)
 
+/** 共享渲染器采样用的壁纸元素（隐藏的 <img>，见 BoardPage） */
+export const glassBackdrop = shallowRef<HTMLImageElement | null>(null)
+/** 背景遮罩暗度 0..1：WebGL 只采到纯壁纸，按它压暗才能和页面背景对齐 */
+export const glassBackdropTint = ref(0)
+/** 壁纸模糊（px）：拍平纹理时按同样模糊画，卡片内外才一致 */
+export const glassBackdropBlur = ref(0)
+
 /** 当前生效的配置：<LiquidGlass> 的 props 直接读它 */
 export const liquidGlassConfig = ref<LiquidGlassConfig>({ ...LIQUID_GLASS_DEFAULTS })
+
+/**
+ * 折射层的渲染方式（设置 key `liquid.renderer`）：
+ * · 'svg' —— 逐卡 SVG feDisplacementMap 位移滤镜，兼容性好、GPU 占用低，默认；
+ * · 'webgl' —— 逐卡 WebGL2 画布做实时折射，边缘色散更连续，但每帧都要重采样背景。
+ * 显卡不支持 WebGL2 时 GlassSurface 会自己把 webglFailed 置真并退回 SVG，不需要在这里判断。
+ */
+export type LiquidGlassRenderer = 'svg' | 'webgl'
+
+export const LIQUID_RENDERER_KEY = 'liquid.renderer'
+
+/** 当前生效的渲染方式：<LiquidGlass> 把 renderer prop 传下去 */
+export const liquidGlassRenderer = ref<LiquidGlassRenderer>('svg')
+
+export function readLiquidGlassRenderer(settings: Record<string, unknown> | undefined | null): LiquidGlassRenderer {
+  return settings?.[LIQUID_RENDERER_KEY] === 'webgl' ? 'webgl' : 'svg'
+}
+
+/**
+ * 一次性套用「折射数值 + 渲染方式」：首屏、设置变更都走这里。
+ * 分成两个接口会让某一条路径忘记同步渲染方式，所以只暴露这个入口。
+ */
+export function applyLiquidGlassSettings(settings: Record<string, unknown> | undefined | null): void {
+  applyLiquidGlassConfig(readLiquidGlassConfig(settings))
+  liquidGlassRenderer.value = readLiquidGlassRenderer(settings)
+}
 
 export function readLiquidGlassConfig(settings: Record<string, unknown> | undefined | null): LiquidGlassConfig {
   const result = {} as LiquidGlassConfig

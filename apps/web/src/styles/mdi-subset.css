@@ -375,6 +375,9 @@
 .mdi-content-save-cog-outline::before {
   content: "\F145C";
 }
+.mdi-cube-outline::before {
+  content: "\F01A7";
+}
 .mdi-database::before {
   content: "\F01BC";
 }
