@@ -2619,6 +2619,15 @@ onBeforeUnmount(() => {
   padding: 10px 12px 12px;
 }
 
+/* 液态玻璃主题下，面板里的 <LiquidGlass> 折射层（.lg-layer）是绝对定位，
+   会盖在文档流里的标题与标签之上，把它们当背景一起糊掉（标签发虚）。
+   .layout-lib 不在 liquid-glass.scss 的玻璃卡片清单里，没有那条统一的抬升规则，
+   这里手动把内容提到折射层之上。 */
+.layout-lib > :not(.lg-layer) {
+  position: relative;
+  z-index: 1;
+}
+
 .layout-lib-head {
   display: flex;
   align-items: center;
