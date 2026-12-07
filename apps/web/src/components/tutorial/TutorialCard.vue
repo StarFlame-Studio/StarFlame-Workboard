@@ -44,8 +44,11 @@ const emit = defineEmits<{
 const session = useSessionStore()
 const visible = ref(false)
 
-/** 只有一体机（terminal）能取到教师授权码，其他设备不显示这个入口 */
-const canTeacherLogin = computed(() => session.role === 'terminal')
+/**
+ * 只有一体机（terminal）能取到教师授权码，其他设备不显示这个入口。
+ * 本地数据模式下没有班级服务器，授权码无处可签，入口一并隐藏。
+ */
+const canTeacherLogin = computed(() => session.role === 'terminal' && ds.mode !== 'local')
 /** 本地数据模式收发通知都不可用，文案里不提「发送通知」 */
 const noticeUnsupported = computed(() => ds.mode === 'local')
 
