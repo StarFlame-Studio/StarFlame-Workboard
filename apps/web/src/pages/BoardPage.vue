@@ -376,7 +376,9 @@
         :card-hover-effect="cardHoverSetting"
         :clock12h="clock12h"
         :content-style="contentStyle"
+        :countdown-detached="hasExtra('countdown')"
         :dynamic-sort="dynamicSortSetting"
+        :edit-mode="layoutEditing"
         :empty-subject-display="emptySubjectDisplay"
         :enhanced-touch="enhancedTouchSetting"
         :exams="allExams"
@@ -390,6 +392,7 @@
         :weekly="weeklySchedule"
         :unused-custom="emptyCustomCards.map((item) => ({ id: item.id, title: item.title }))"
         :unused-subjects="unusedSubjects"
+        @enter-edit="enterLayoutEdit"
         @open-attendance="attDialogOpen = true"
         @open-dialog="openEditorById"
         @open-exam="openExamDetail"
@@ -440,6 +443,52 @@
     />
   </div>
   </v-main>
+
+  <!-- ===== 布局编辑模式：底部居中的「编辑布局」按钮 / 组件库面板 ===== -->
+  <div v-if="dataReady && layoutMode === 'classic'" class="layout-edit-dock">
+    <v-expand-transition>
+      <v-card v-if="layoutEditing" border class="layout-lib" elevation="6" rounded="xl">
+        <LiquidGlass />
+        <div class="layout-lib-head">
+          <v-icon class="mr-1" color="primary" size="small">mdi-view-grid-outline</v-icon>
+          <span>组件库</span>
+          <span class="layout-lib-tip">拖到卡片上放置，或点一下加到末尾</span>
+          <v-spacer />
+          <v-btn icon="mdi-restore" size="x-small" title="恢复默认布局" variant="text" @click="confirmResetLayout" />
+          <v-btn icon="mdi-close" size="x-small" title="完成编辑" variant="text" @click="exitLayoutEdit" />
+        </div>
+        <div class="layout-lib-list">
+          <div
+            v-for="entry in libraryEntries"
+            :key="entry.key"
+            class="layout-lib-item"
+            :class="{ 'is-added': entry.added }"
+            :title="entry.added ? '已在看板上' : '拖到卡片上放置'"
+            @pointerdown="startLibraryDrag($event, entry)"
+            @click="tapLibraryEntry(entry)"
+          >
+            <v-icon class="mr-1" size="18">{{ entry.icon }}</v-icon>
+            <span>{{ entry.label }}</span>
+          </div>
+        </div>
+      </v-card>
+    </v-expand-transition>
+
+    <LiquidGlassPill>
+      <v-btn
+        class="act act-layout"
+        :prepend-icon="layoutEditing ? 'mdi-check' : 'mdi-view-dashboard-edit-outline'"
+        @click="toggleLayoutEdit"
+      >
+        {{ layoutEditing ? '完成编辑' : '编辑布局' }}
+      </v-btn>
+    </LiquidGlassPill>
+  </div>
+
+  <!-- 拖拽中的幽灵卡片：固定在指针下，不拦截事件 -->
+  <div v-if="boardDrag.active && boardDrag.moved" class="layout-drag-ghost" :style="ghostStyle">
+    {{ boardDrag.label }}
+  </div>
 
   <homework-edit-dialog
     ref="editorRef"
@@ -669,6 +718,21 @@ import TimeCard from '@/components/TimeCard.vue'
 import HitokotoCard from '@/components/HitokotoCard.vue'
 import ConciseExamCard from '@/components/home/ConciseExamCard.vue'
 import type { GridItem } from '@/types/board'
+import { boardDrag, beginBoardDrag, cancelBoardDrag, draggedRecently } from '@/lib/boardDrag'
+import {
+  EXTRA_KEYS,
+  ATTENDANCE_CARD_KEY,
+  HITOKOTO_CARD_KEY,
+  TIME_CARD_KEY,
+  addCardToLayout,
+  addExtra,
+  boardLayout,
+  cardVisible,
+  hasExtra,
+  resetBoardLayout,
+  sortByLayout,
+  type ExtraKind,
+} from '@/lib/boardLayout'
 import HomeActions from '@/components/home/HomeActions.vue'
 import ThemeIntroCard from '@/components/home/ThemeIntroCard.vue'
 import AttendanceSidebar from '@/components/attendance/AttendanceSidebar.vue'
@@ -1607,7 +1671,7 @@ const homeworkBySubject = computed(() => {
 const sortedItems = computed<GridItem[]>(() => {
   const items: GridItem[] = []
 
-  if (isMobile.value && board.students.length > 0) {
+  if (isMobile.value && board.students.length > 0 && cardVisible(ATTENDANCE_CARD_KEY, true)) {
     items.push({
       key: 'attendance-card',
       name: '出勤统计',
@@ -1636,6 +1700,7 @@ const sortedItems = computed<GridItem[]>(() => {
   }
 
   for (const subject of board.subjects) {
+    if (!cardVisible(subject.id, true)) continue
     const record = homeworkBySubject.value[subject.id]
     if (!record) continue
     const lineCount = record.content.split('\n').filter((line) => line.trim()).length
@@ -1650,6 +1715,7 @@ const sortedItems = computed<GridItem[]>(() => {
   }
 
   for (const card of filledCustomCards.value) {
+    if (!cardVisible('custom-' + card.id, true)) continue
     const lineCount = card.content.split('\n').filter((line) => line.trim()).length
     items.push({
       key: 'custom-' + card.id,
@@ -1661,18 +1727,33 @@ const sortedItems = computed<GridItem[]>(() => {
     })
   }
 
-  if (showTimeCardSetting.value) {
+  if (cardVisible(TIME_CARD_KEY, showTimeCardSetting.value)) {
     items.push({ key: 'time-card', name: '时间', type: 'time', order: 9997 })
   }
-  if (showHitokotoSetting.value) {
+  if (cardVisible(HITOKOTO_CARD_KEY, showHitokotoSetting.value)) {
     items.push({ key: 'hitokoto-card', name: '一言', type: 'hitokoto', order: 9998 })
   }
 
-  return items.sort((a, b) => a.order - b.order)
+  // 组件库功能卡：计时器 / 秒表 / 放学倒计时
+  if (hasExtra('timer')) {
+    items.push({ key: EXTRA_KEYS.timer, name: '计时器', type: 'timer', order: 9990 })
+  }
+  if (hasExtra('stopwatch')) {
+    items.push({ key: EXTRA_KEYS.stopwatch, name: '秒表', type: 'stopwatch', order: 9991 })
+  }
+  if (hasExtra('countdown')) {
+    items.push({ key: EXTRA_KEYS.countdown, name: '放学倒计时', type: 'countdown', order: 9992 })
+  }
+
+  // 本机布局优先：用户拖过的顺序按 layout.order 排，没拖过的保持上面的自然顺序
+  return sortByLayout(items.sort((a, b) => a.order - b.order))
 })
 
+/** 当前看板上所有卡片的 key（拖拽排序 / 组件库放置时需要完整名单） */
+const layoutKeys = computed<string[]>(() => sortedItems.value.map((item) => item.key))
+
 const unusedSubjects = computed<SubjectInfo[]>(() =>
-  board.subjects.filter((subject) => !homeworkBySubject.value[subject.id]),
+  board.subjects.filter((subject) => !homeworkBySubject.value[subject.id] && cardVisible(subject.id, true)),
 )
 
 interface CustomCard {
@@ -1746,8 +1827,13 @@ async function saveExamCardIds(ids: string[]): Promise<void> {
   }
 }
 
-const filledCustomCards = computed(() => customCards.value.filter((item) => item.content.trim()))
-const emptyCustomCards = computed(() => customCards.value.filter((item) => !item.content.trim()))
+// 布局里被移除的卡片不再出现在底部「空科目 / 自定义卡片」区域（可从组件库加回）
+const filledCustomCards = computed(() =>
+  customCards.value.filter((item) => item.content.trim() && cardVisible('custom-' + item.id, true)),
+)
+const emptyCustomCards = computed(() =>
+  customCards.value.filter((item) => !item.content.trim() && cardVisible('custom-' + item.id, true)),
+)
 
 /** 作业墙：所有启用科目 + 有内容的自定义卡片，按排序拼接 */
 const SUBJECT_FALLBACK_COLORS = [
@@ -1764,6 +1850,7 @@ const SUBJECT_FALLBACK_COLORS = [
 const wallCards = computed(() => {
   const cards: Array<{ key: string; name: string; color: string; content: string; lines: string[]; order: number }> = []
   board.subjects.forEach((subject, index) => {
+    if (!cardVisible(subject.id, true)) return
     const record = homeworkBySubject.value[subject.id]
     const content = record?.content?.trim() ?? ''
     cards.push({
@@ -1789,9 +1876,147 @@ const wallCards = computed(() => {
   return cards.sort((a, b) => a.order - b.order)
 })
 
-const showTime = computed(() => showTimeCardSetting.value)
-const showAttendance = computed(() => boolSetting(settings.value, 'display.showAttendance', false))
-const showHitokoto = computed(() => showHitokotoSetting.value)
+const showTime = computed(() => cardVisible(TIME_CARD_KEY, showTimeCardSetting.value))
+const showAttendance = computed(() => cardVisible(ATTENDANCE_CARD_KEY, boolSetting(settings.value, 'display.showAttendance', false)))
+const showHitokoto = computed(() => cardVisible(HITOKOTO_CARD_KEY, showHitokotoSetting.value))
+
+// ---------- 布局编辑模式 ----------
+/** 编辑模式开关（点底部按钮，或长按任意卡片 3 秒进入） */
+const layoutEditing = ref(false)
+
+function enterLayoutEdit(): void {
+  if (layoutMode.value !== 'classic') return
+  layoutEditing.value = true
+}
+
+function exitLayoutEdit(): void {
+  cancelBoardDrag()
+  layoutEditing.value = false
+}
+
+function toggleLayoutEdit(): void {
+  if (layoutEditing.value) exitLayoutEdit()
+  else enterLayoutEdit()
+}
+
+/** 切换到作业墙布局时编辑模式不适用（侧栏结构不同），直接退出 */
+watch(layoutMode, (mode) => {
+  if (mode !== 'classic') exitLayoutEdit()
+})
+
+const ghostStyle = computed(() => ({
+  transform: 'translate(' + (boardDrag.x + 12) + 'px, ' + (boardDrag.y + 12) + 'px)',
+}))
+
+/** 组件库里的「作业卡片」不是现成的卡片，而是打开现有的作业编辑弹窗 */
+function openHomeworkLibraryEntry(): void {
+  const first = board.subjects[0]
+  if (first) {
+    openEditorById(first.id)
+    return
+  }
+  notify('还没有科目，请先在班级设置里添加科目', 'warning')
+}
+
+interface LibraryEntry {
+  key: string
+  label: string
+  icon: string
+  /** 这张卡片现在是否已经在看板上 */
+  added: boolean
+  /** 点一下时调用（拖拽走 onDrop） */
+  onTap?: () => void
+  /** 拖到某张卡片上时调用 */
+  onDrop?: (toKey: string | null) => void
+}
+
+const EXTRA_LIBRARY: Array<{ kind: ExtraKind; label: string; icon: string }> = [
+  { kind: 'timer', label: '计时器', icon: 'mdi-timer-outline' },
+  { kind: 'stopwatch', label: '秒表', icon: 'mdi-timer-sand' },
+  { kind: 'countdown', label: '放学倒计时', icon: 'mdi-school' },
+]
+
+const libraryEntries = computed<LibraryEntry[]>(() => {
+  const state = boardLayout.value
+  const entries: LibraryEntry[] = [
+    {
+      key: 'lib-homework',
+      label: '作业卡片',
+      icon: 'mdi-card-plus-outline',
+      added: true,
+      onTap: openHomeworkLibraryEntry,
+    },
+    {
+      key: 'lib-time',
+      label: '时间卡片',
+      icon: 'mdi-clock-outline',
+      added: cardVisible(TIME_CARD_KEY, showTimeCardSetting.value),
+      onTap: () => {
+        addCardToLayout(TIME_CARD_KEY, null, layoutKeys.value, !showTimeCardSetting.value)
+        notify('已添加「时间卡片」')
+      },
+      onDrop: (toKey) => {
+        addCardToLayout(TIME_CARD_KEY, toKey, layoutKeys.value, !showTimeCardSetting.value)
+        notify('已添加「时间卡片」')
+      },
+    },
+    {
+      key: 'lib-hitokoto',
+      label: '一言卡片',
+      icon: 'mdi-comment-quote-outline',
+      added: cardVisible(HITOKOTO_CARD_KEY, showHitokotoSetting.value),
+      onTap: () => {
+        addCardToLayout(HITOKOTO_CARD_KEY, null, layoutKeys.value, !showHitokotoSetting.value)
+        notify('已添加「一言卡片」')
+      },
+      onDrop: (toKey) => {
+        addCardToLayout(HITOKOTO_CARD_KEY, toKey, layoutKeys.value, !showHitokotoSetting.value)
+        notify('已添加「一言卡片」')
+      },
+    },
+  ]
+  for (const item of EXTRA_LIBRARY) {
+    entries.push({
+      key: EXTRA_KEYS[item.kind],
+      label: item.label,
+      icon: item.icon,
+      added: state.extras.includes(item.kind),
+      onTap: () => {
+        addExtra(item.kind)
+        addCardToLayout(EXTRA_KEYS[item.kind], null, layoutKeys.value)
+        notify('已添加「' + item.label + '」')
+      },
+      onDrop: (toKey) => {
+        addExtra(item.kind)
+        addCardToLayout(EXTRA_KEYS[item.kind], toKey, layoutKeys.value)
+        notify('已添加「' + item.label + '」')
+      },
+    })
+  }
+  return entries
+})
+
+function startLibraryDrag(event: PointerEvent, entry: LibraryEntry): void {
+  if (!layoutEditing.value) return
+  beginBoardDrag(event, {
+    kind: 'library',
+    key: entry.key,
+    label: entry.label,
+    onDrop: (toKey) => entry.onDrop?.(toKey),
+  })
+}
+
+function tapLibraryEntry(entry: LibraryEntry): void {
+  // 拖动结束时浏览器会在条目上补一次 click，直接吞掉
+  if (draggedRecently()) return
+  entry.onTap?.()
+}
+
+function confirmResetLayout(): void {
+  if (!window.confirm('恢复默认布局？卡片顺序、隐藏的卡片、字号和功能卡都会清空。')) return
+  resetBoardLayout()
+  notify('已恢复默认布局')
+}
 const wallPresent = computed(() => {
   const late = lateIsPresentSetting.value ? 0 : attendance.value.lateCount
   return Math.max(0, board.students.length - attendance.value.absent - attendance.value.excluded - late)
@@ -2371,6 +2596,97 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* ===== 布局编辑模式：底部居中的「编辑布局」按钮与组件库面板 ===== */
+.layout-edit-dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 99;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.layout-edit-dock > * {
+  pointer-events: auto;
+}
+
+.layout-lib {
+  width: min(92vw, 560px);
+  padding: 10px 12px 12px;
+}
+
+.layout-lib-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-base);
+  font-weight: 700;
+}
+
+.layout-lib-tip {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+.layout-lib-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.layout-lib-item {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px dashed rgba(var(--v-theme-primary), 0.5);
+  background: rgba(var(--v-theme-primary), 0.08);
+  font-size: var(--fs-sm);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.layout-lib-item:hover {
+  transform: translateY(-2px);
+  background: rgba(var(--v-theme-primary), 0.16);
+}
+
+.layout-lib-item.is-added {
+  opacity: 0.55;
+  border-style: solid;
+}
+
+.layout-drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgb(var(--v-theme-primary));
+  color: rgb(var(--v-theme-on-primary));
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .layout-edit-dock {
+    bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+}
+
 /* 骨架屏：透明覆盖层，加载期间只显示壁纸 + 骨架条，不显示看板内容 */
 .board-skeleton {
   position: fixed;

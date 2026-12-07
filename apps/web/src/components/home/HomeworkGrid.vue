@@ -14,19 +14,60 @@
         :key="item.key"
         ref="items"
         :data-key="item.key"
-        :style="{ order: item.order }"
+        :data-card-key="item.key"
+        :style="{ order: item.order, '--card-font-scale': fontScaleOf(item.key) }"
         class="grid-item"
+        :class="{
+          'is-editing': editMode,
+          'is-dragging': editMode && boardDrag.moved && boardDrag.kind === 'card' && boardDrag.key === item.key,
+          'is-drop-target': editMode && boardDrag.moved && boardDrag.overKey === item.key && boardDrag.key !== item.key,
+        }"
+        v-on="editMode ? {} : longPress"
       >
+        <!-- 编辑模式：每张卡片右上角的控制条（拖拽把手 / 字号 / 删除） -->
+        <div v-if="editMode" class="grid-item-controls">
+          <button
+            class="ctrl ctrl-drag"
+            title="拖动排序"
+            type="button"
+            @pointerdown.stop.prevent="startDrag($event, item)"
+          >
+            <v-icon size="18">mdi-swap-vertical-bold</v-icon>
+          </button>
+          <span class="ctrl-gap" />
+          <button class="ctrl" title="缩小字号" type="button" @click.stop="bumpFont(item.key, -1)">
+            <v-icon size="18">mdi-format-font-size-decrease</v-icon>
+          </button>
+          <button class="ctrl" title="放大字号" type="button" @click.stop="bumpFont(item.key, 1)">
+            <v-icon size="18">mdi-format-font-size-increase</v-icon>
+          </button>
+          <button class="ctrl ctrl-danger" title="从看板移除" type="button" @click.stop="removeCard(item.key)">
+            <v-icon size="18">mdi-delete-outline</v-icon>
+          </button>
+        </div>
+
         <div v-if="item.type === 'time'" class="grid-item-inner">
-          <time-card :bell="bell" :use12h="clock12h" :weekly="weekly" />
+          <time-card :bell="bell" :hide-countdown="countdownDetached" :use12h="clock12h" :weekly="weekly" />
         </div>
 
         <div v-else-if="item.type === 'hitokoto'" class="grid-item-inner">
           <hitokoto-card />
         </div>
 
+        <div v-else-if="item.type === 'timer'" class="grid-item-inner">
+          <timer-card />
+        </div>
+
+        <div v-else-if="item.type === 'stopwatch'" class="grid-item-inner">
+          <stopwatch-card />
+        </div>
+
+        <div v-else-if="item.type === 'countdown'" class="grid-item-inner">
+          <countdown-card :bell="bell" :weekly="weekly" />
+        </div>
+
         <div v-else-if="item.type === 'exam' && examOf(item)" class="grid-item-inner">
-          <concise-exam-card :content-style="contentStyle" :exam="examOf(item)!" :subjects="subjects" @open="$emit('open-exam', $event)" />
+          <concise-exam-card :content-style="scaledContentStyle(item.key)" :exam="examOf(item)!" :subjects="subjects" @open="$emit('open-exam', $event)" />
         </div>
 
         <v-card
@@ -81,7 +122,7 @@
         >
           <LiquidGlass />
           <v-card-title class="sf-subject-title">{{ item.name }}</v-card-title>
-          <v-card-text class="sf-body" :style="contentStyle">
+          <v-card-text class="sf-body" :style="scaledContentStyle(item.key)">
             <div v-for="(text, lineIndex) in linesOf(item.key)" :key="lineIndex" class="sf-body-line">
               {{ text }}
             </div>
@@ -191,11 +232,26 @@ import type { ExamItem } from '@starflame/shared'
 import TimeCard from '@/components/TimeCard.vue'
 import HitokotoCard from '@/components/HitokotoCard.vue'
 import ConciseExamCard from '@/components/home/ConciseExamCard.vue'
+import TimerCard from '@/components/home/TimerCard.vue'
+import StopwatchCard from '@/components/home/StopwatchCard.vue'
+import CountdownCard from '@/components/home/CountdownCard.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 
 import type { GridItem } from '@/types/board'
 import type { BellOffsetConfig } from '@/lib/bellOffset'
+import { boardDrag, beginBoardDrag } from '@/lib/boardDrag'
+import { useLongPress } from '@/lib/longPress'
+import {
+  EXTRA_KEYS,
+  EXTRA_KEY_LIST,
+  FONT_SCALE_STEP,
+  bumpCardFontScale,
+  cardFontScale,
+  moveCard,
+  removeCardFromLayout,
+  removeExtra,
+} from '@/lib/boardLayout'
 
 const props = withDefaults(
   defineProps<{
@@ -221,6 +277,10 @@ const props = withDefaults(
     dynamicSort?: boolean
     /** 课铃偏移：只影响时间卡的放学倒计时 */
     bell?: BellOffsetConfig
+    /** 编辑模式：显示每张卡片的控制条，屏蔽卡片自身的点击与长按 */
+    editMode?: boolean
+    /** 「放学倒计时」已单独放成卡片：时间卡片隐藏自己的倒计时板块 */
+    countdownDetached?: boolean
   }>(),
   {
     emptySubjectDisplay: 'card',
@@ -239,6 +299,8 @@ const props = withDefaults(
     enhancedTouch: true,
     dynamicSort: true,
     bell: () => ({ seconds: 0 }),
+    editMode: false,
+    countdownDetached: false,
   },
 )
 
@@ -251,7 +313,47 @@ const emit = defineEmits<{
   'open-dialog': [key: string]
   'open-attendance': []
   'open-exam': [id: string]
+  'enter-edit': []
 }>()
+
+// ---------- 编辑模式 ----------
+const longPress = useLongPress(() => emit('enter-edit'))
+
+function fontScaleOf(key: string): number {
+  return cardFontScale(key)
+}
+
+/** 单卡字号：把班级/本机给的正文字号按这张卡的倍率放大 */
+function scaledContentStyle(key: string): Record<string, string> {
+  const scale = cardFontScale(key)
+  const base = parseFloat(props.contentStyle.fontSize ?? '')
+  if (scale === 1 || !Number.isFinite(base)) return props.contentStyle
+  return { ...props.contentStyle, fontSize: Math.round(base * scale) + 'px' }
+}
+
+function bumpFont(key: string, direction: number): void {
+  bumpCardFontScale(key, direction * FONT_SCALE_STEP)
+}
+
+function removeCard(key: string): void {
+  removeCardFromLayout(key)
+  // 功能卡（计时器 / 秒表 / 放学倒计时）额外记在 extras 里，一并移除才能从组件库重新添加
+  const extraKey = EXTRA_KEY_LIST.find((item) => item === key)
+  if (extraKey) {
+    const kind = (Object.keys(EXTRA_KEYS) as Array<keyof typeof EXTRA_KEYS>).find((item) => EXTRA_KEYS[item] === extraKey)
+    if (kind) removeExtra(kind)
+  }
+}
+
+function startDrag(event: PointerEvent, item: GridItem): void {
+  const allKeys = props.sortedItems.map((entry) => entry.key)
+  beginBoardDrag(event, {
+    kind: 'card',
+    key: item.key,
+    label: item.name,
+    onDrop: (toKey) => moveCard(item.key, toKey && toKey !== item.key ? toKey : null, allKeys),
+  })
+}
 
 const gridContainer = ref<HTMLElement | null>(null)
 const items = ref<HTMLElement[]>([])
@@ -412,7 +514,7 @@ watch(
 )
 
 function handleCardClick(type: 'attendance' | 'dialog', key?: string): void {
-  if (props.isEditingDisabled) return
+  if (props.isEditingDisabled || props.editMode) return
   if (type === 'attendance') {
     emit('open-attendance')
     return
@@ -480,7 +582,7 @@ function handleTouchMove(event: TouchEvent): void {
 <style scoped>
 /* ===== 作业卡片科目名：两端都放大，作为卡片的主视觉信息 ===== */
 .sf-subject-title {
-  font-size: var(--fs-display) !important;
+  font-size: calc(var(--fs-display) * var(--card-font-scale, 1)) !important;
   font-weight: 700;
   line-height: 1.3 !important;
   letter-spacing: 0.02em;
@@ -492,19 +594,103 @@ function handleTouchMove(event: TouchEvent): void {
 
 /* 没有作业的科目卡：标题同样放大，但下方还有大图标，留白略小 */
 .sf-subject-title--empty {
-  font-size: var(--fs-2xl) !important;
+  font-size: calc(var(--fs-2xl) * var(--card-font-scale, 1)) !important;
   padding: 12px 16px 2px !important;
 }
 
 @media (max-width: 960px) {
   .sf-subject-title {
-    font-size: var(--fs-2xl) !important;
+    font-size: calc(var(--fs-2xl) * var(--card-font-scale, 1)) !important;
     padding: 12px 14px 4px !important;
   }
 
   .sf-subject-title--empty {
-    font-size: var(--fs-display-sm) !important;
+    font-size: calc(var(--fs-display-sm) * var(--card-font-scale, 1)) !important;
   }
+}
+
+/* ===== 编辑模式 ===== */
+.grid-item {
+  position: relative;
+}
+
+/* 编辑时卡片本身不再响应点击（避免误开编辑弹窗 / 全屏时钟），控制条压在卡片之上 */
+.grid-item.is-editing .grid-item-inner {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.grid-item.is-editing {
+  outline: 2px dashed rgba(var(--v-theme-primary), 0.45);
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+
+.grid-item.is-dragging .grid-item-inner {
+  opacity: 0.35;
+}
+
+.grid-item.is-drop-target::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: rgb(var(--v-theme-primary));
+}
+
+.grid-item-controls {
+  position: absolute;
+  top: -12px;
+  right: -6px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-card, #fff) 92%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.grid-item-controls .ctrl {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: rgb(var(--v-theme-on-surface));
+  cursor: pointer;
+  touch-action: none;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.grid-item-controls .ctrl:hover {
+  background: rgba(var(--v-theme-primary), 0.14);
+}
+
+.grid-item-controls .ctrl:active {
+  transform: scale(0.92);
+}
+
+.grid-item-controls .ctrl-drag {
+  cursor: grab;
+  background: rgba(var(--v-theme-primary), 0.12);
+}
+
+.grid-item-controls .ctrl-danger:hover {
+  background: rgba(var(--v-theme-error), 0.16);
+  color: rgb(var(--v-theme-error));
+}
+
+.grid-item-controls .ctrl-gap {
+  width: 6px;
 }
 
 .grid-enter-active,

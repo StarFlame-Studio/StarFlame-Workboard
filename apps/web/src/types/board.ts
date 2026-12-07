@@ -1,7 +1,7 @@
 export interface GridItem {
   key: string
   name: string
-  type: 'homework' | 'time' | 'hitokoto' | 'attendance' | 'exam'
+  type: 'homework' | 'time' | 'hitokoto' | 'attendance' | 'exam' | 'timer' | 'stopwatch' | 'countdown'
   content?: string
   order: number
   rowSpan?: number

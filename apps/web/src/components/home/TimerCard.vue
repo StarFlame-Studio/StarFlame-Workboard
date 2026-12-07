@@ -1,0 +1,142 @@
+<!--
+  计时器卡片（组件库功能卡）。
+
+  只做「快捷开启」：卡片上直接给几个常用时长和一个开始/暂停按钮，
+  不用进全屏就能起一个倒计时。状态读写 lib/timeTools —— 与时间卡片全屏里的
+  倒计时是同一份数据，所以这里开起的计时，页面上所有地方都能看到角标。
+-->
+<template>
+  <v-card border class="tool-card glow-track" elevation="2" rounded="xl">
+    <LiquidGlass />
+    <v-card-title class="tool-head">
+      <v-icon class="mr-2" color="primary" size="small">mdi-timer-outline</v-icon>
+      <span class="tool-name">计时器</span>
+      <v-spacer />
+      <v-chip v-if="finished" color="error" size="x-small" variant="tonal">时间到</v-chip>
+    </v-card-title>
+
+    <v-card-text class="tool-body">
+      <div class="tool-value num" :class="{ 'is-done': finished, 'is-running': running }">{{ text }}</div>
+
+      <div v-if="!locked" class="tool-presets">
+        <v-btn
+          v-for="preset in presets"
+          :key="preset.seconds"
+          size="small"
+          variant="tonal"
+          @click="applyPreset(preset.seconds)"
+        >
+          {{ preset.label }}
+        </v-btn>
+      </div>
+
+      <div class="tool-controls">
+        <v-btn
+          :color="running ? 'error' : 'primary'"
+          :prepend-icon="running ? 'mdi-pause' : 'mdi-play'"
+          size="large"
+          variant="elevated"
+          @click="toggle"
+        >
+          {{ running ? '暂停' : armed ? '继续' : '开始' }}
+        </v-btn>
+        <v-btn icon="mdi-restart" size="large" variant="tonal" @click="reset" />
+      </div>
+    </v-card-text>
+  </v-card>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import {
+  formatClock,
+  pauseTimer,
+  resetTimer,
+  startTimer,
+  timeTools,
+  timerRemainingMs,
+} from '@/lib/timeTools'
+
+const props = defineProps<{ fontScale?: number }>()
+
+const running = computed(() => timeTools.timer.running)
+const armed = computed(() => timeTools.timer.armed)
+const locked = computed(() => running.value || armed.value)
+const finished = computed(() => timeTools.timer.finishedAt !== null)
+const text = computed(() => formatClock(timerRemainingMs()))
+
+const presets = [
+  { label: '1 分钟', seconds: 60 },
+  { label: '3 分钟', seconds: 180 },
+  { label: '5 分钟', seconds: 300 },
+  { label: '10 分钟', seconds: 600 },
+  { label: '15 分钟', seconds: 900 },
+  { label: '30 分钟', seconds: 1800 },
+]
+
+function applyPreset(seconds: number): void {
+  resetTimer(seconds * 1000)
+}
+
+function toggle(): void {
+  if (running.value) pauseTimer()
+  else startTimer()
+}
+
+function reset(): void {
+  resetTimer(timeTools.timer.durationMs)
+}
+</script>
+
+<style scoped>
+.tool-card {
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.tool-head {
+  padding: 12px 16px 0 !important;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.tool-name {
+  white-space: nowrap;
+}
+
+.tool-body {
+  padding: 4px 16px 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tool-value {
+  font-size: clamp(2rem, 16cqw, var(--fs-hero));
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tool-value.is-running {
+  color: rgb(var(--v-theme-primary));
+}
+
+.tool-value.is-done {
+  color: rgb(var(--v-theme-error));
+}
+
+.tool-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tool-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+</style>
