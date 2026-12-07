@@ -834,15 +834,9 @@ function handleTouchMove(event: TouchEvent): void {
   font-weight: 600;
 }
 
-/* 一张大作业卡：宽屏时占两列，卡内科目两列排布 */
+/* 一张大作业卡：整行铺满（几列就跨几列），卡内科目自适应多列排布 */
 .grid-item--group {
-  grid-column: auto;
-}
-
-@media (min-width: 660px) {
-  .grid-item--group {
-    grid-column: span 2;
-  }
+  grid-column: 1 / -1;
 }
 
 .homework-group-body {
