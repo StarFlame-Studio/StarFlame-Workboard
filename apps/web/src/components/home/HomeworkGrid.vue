@@ -391,7 +391,17 @@ function applyColumns(): void {
 }
 
 /** 缓存上一次的跨度，避免浮点误差造成反复重排 */
-const lastSpan = new WeakMap<HTMLElement, number>()
+let lastSpan = new WeakMap<HTMLElement, number>()
+
+/**
+ * 卡片内容节点（测量高度 / 监听尺寸的对象）。
+ * 必须按类名取，不能取 firstElementChild：编辑模式下控制条排在卡片前面，
+ * 拿 firstElementChild 会把 42px 高的控制条当成卡片内容，
+ * 行跨度被压成 ~58px，所有卡片互相叠压。
+ */
+function cardBodyOf(item: HTMLElement): HTMLElement | null {
+  return item.querySelector<HTMLElement>(':scope > .grid-item-inner')
+}
 
 /** 卡片之间的垂直间距（由行跨度补出来，所以 .grid-masonry 的 row-gap 是 0） */
 const GRID_ROW_GAP = 16
@@ -409,7 +419,7 @@ function resizeGridItem(item: HTMLElement): void {
   const style = window.getComputedStyle(grid)
   const rowHeight = parseFloat(style.getPropertyValue('grid-auto-rows')) || 1
 
-  const content = item.firstElementChild as HTMLElement | null
+  const content = cardBodyOf(item)
   if (!content) return
 
   // 桌面端（>=960px）整站有 zoom: 1.15，此时 getBoundingClientRect() 返回的是
@@ -448,7 +458,7 @@ function resizeAll(): void {
 function observeItems(): void {
   if (!observer) return
   items.value.forEach((item) => {
-    const content = item.firstElementChild
+    const content = cardBodyOf(item)
     if (content) observer?.observe(content)
   })
 }
@@ -511,6 +521,20 @@ watch(
       remeasureLater()
     }),
   { deep: true },
+)
+
+// 进出编辑模式会插入 / 移除控制条，必须丢掉旧的跨度缓存再量一次：
+// 编辑态曾按控制条高度写进 58 行，退出后若缓存还在，卡片会一直叠着。
+watch(
+  () => [props.editMode, props.dynamicSort] as const,
+  () =>
+    nextTick(() => {
+      lastSpan = new WeakMap()
+      applyColumns()
+      resizeAll()
+      observeItems()
+      remeasureLater()
+    }),
 )
 
 function handleCardClick(type: 'attendance' | 'dialog', key?: string): void {
