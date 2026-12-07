@@ -18,6 +18,7 @@
         :style="{ '--card-font-scale': fontScaleOf(item.key) }"
         class="grid-item"
         :class="{
+          'grid-item--group': item.type === 'homework-group',
           'is-editing': editMode,
           'is-dragging': editMode && boardDrag.moved && boardDrag.kind === 'card' && boardDrag.key === item.key,
           'is-drop-target': editMode && boardDrag.moved && boardDrag.overKey === item.key && boardDrag.key !== item.key,
@@ -103,6 +104,40 @@
             <div v-if="item.data.absent === 0 && item.data.late === 0" class="text-success text-center mt-2">
               全勤
             </div>
+          </v-card-text>
+        </v-card>
+
+        <v-card
+          v-else-if="item.type === 'homework-group'"
+          :class="{
+            'glow-highlight': highlightedCards[item.key],
+            'cursor-not-allowed': isEditingDisabled,
+          }"
+          border
+          class="glow-track grid-item-inner homework-group-card"
+          rounded="xl"
+          @mousemove="handleMouseMove"
+          @touchmove="handleTouchMove"
+        >
+          <LiquidGlass />
+          <v-card-title class="sf-subject-title">作业</v-card-title>
+          <v-card-text class="sf-body homework-group-body">
+            <button
+              v-for="block in item.blocks"
+              :key="block.id"
+              type="button"
+              class="homework-block"
+              :class="{
+                'homework-block--highlighted': highlightedCards[block.id],
+                'cursor-not-allowed': isEditingDisabled,
+                'cursor-pointer': !isEditingDisabled,
+              }"
+              @click="handleCardClick('dialog', block.id)"
+            >
+              <span class="homework-block-title" :style="scaledContentStyle(block.id)">{{ block.name }}</span>
+              <span class="homework-block-text">{{ block.content || '暂无作业，点击添加' }}</span>
+            </button>
+            <div v-if="!item.blocks?.length" class="sf-body-empty">暂无作业，点击添加</div>
           </v-card-text>
         </v-card>
 
@@ -797,6 +832,59 @@ function handleTouchMove(event: TouchEvent): void {
   flex: none;
   font-size: var(--fs-base);
   font-weight: 600;
+}
+
+/* 一张大作业卡：宽屏时占两列，卡内科目两列排布 */
+.grid-item--group {
+  grid-column: auto;
+}
+
+@media (min-width: 660px) {
+  .grid-item--group {
+    grid-column: span 2;
+  }
+}
+
+.homework-group-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.homework-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--v-border-color), 0.14);
+  background: rgba(var(--v-theme-surface), 0.32);
+  text-align: left;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.homework-block:hover {
+  background: rgba(var(--v-theme-surface), 0.55);
+  border-color: rgba(var(--v-theme-primary), 0.35);
+}
+
+.homework-block--highlighted {
+  border-color: rgba(var(--v-theme-primary), 0.6);
+  box-shadow: 0 0 0 1px rgba(var(--v-theme-primary), 0.35);
+}
+
+.homework-block-title {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  color: rgb(var(--v-theme-primary));
+}
+
+.homework-block-text {
+  white-space: pre-line;
+  font-size: calc(var(--fs-base) * var(--card-font-scale, 1));
+  line-height: 1.6;
+  color: rgb(var(--v-theme-on-surface));
 }
 
 </style>

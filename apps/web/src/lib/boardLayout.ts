@@ -30,6 +30,8 @@ export const EXTRA_KEY_LIST = Object.values(EXTRA_KEYS)
 export const TIME_CARD_KEY = 'time-card'
 export const HITOKOTO_CARD_KEY = 'hitokoto-card'
 export const ATTENDANCE_CARD_KEY = 'attendance-card'
+/** 大作业卡的 key：所有科目作业收在这一张卡里，不再按科目拆卡 */
+export const HOMEWORK_GROUP_KEY = 'homework-group'
 
 export const FONT_SCALE_MIN = 0.6
 export const FONT_SCALE_MAX = 1.8

@@ -717,18 +717,20 @@ import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
 import HitokotoCard from '@/components/HitokotoCard.vue'
 import ConciseExamCard from '@/components/home/ConciseExamCard.vue'
-import type { GridItem } from '@/types/board'
+import type { GridItem, HomeworkBlock } from '@/types/board'
 import { boardDrag, beginBoardDrag, cancelBoardDrag, draggedRecently } from '@/lib/boardDrag'
 import {
   EXTRA_KEYS,
   ATTENDANCE_CARD_KEY,
   HITOKOTO_CARD_KEY,
+  HOMEWORK_GROUP_KEY,
   TIME_CARD_KEY,
   addCardToLayout,
   addExtra,
   boardLayout,
   cardVisible,
   hasExtra,
+  removeCardFromLayout,
   resetBoardLayout,
   sortByLayout,
   type ExtraKind,
@@ -1699,19 +1701,19 @@ const sortedItems = computed<GridItem[]>(() => {
     }
   }
 
-  for (const subject of board.subjects) {
-    if (!cardVisible(subject.id, true)) continue
-    const record = homeworkBySubject.value[subject.id]
-    if (!record) continue
-    const lineCount = record.content.split('\n').filter((line) => line.trim()).length
-    items.push({
-      key: subject.id,
-      name: subject.name,
-      type: 'homework',
-      content: record.content,
-      order: subject.sortIndex,
-      rowSpan: 100 + lineCount * 24,
-    })
+  // 所有科目作业收进一张大卡，不再按科目拆成一张张卡片；大卡被移除时科目一起收起
+  const subjectEntries: Array<{ key: string; order: number; block: HomeworkBlock }> = []
+  if (cardVisible(HOMEWORK_GROUP_KEY, true)) {
+    for (const subject of board.subjects) {
+      if (!cardVisible(subject.id, true)) continue
+      const record = homeworkBySubject.value[subject.id]
+      if (!record) continue
+      subjectEntries.push({
+        key: subject.id,
+        order: subject.sortIndex,
+        block: { id: subject.id, name: subject.name, content: record.content },
+      })
+    }
   }
 
   for (const card of filledCustomCards.value) {
@@ -1746,7 +1748,38 @@ const sortedItems = computed<GridItem[]>(() => {
   }
 
   // 本机布局优先：用户拖过的顺序按 layout.order 排，没拖过的保持上面的自然顺序
-  return sortByLayout(items.sort((a, b) => a.order - b.order))
+  const sorted = sortByLayout(items.sort((a, b) => a.order - b.order))
+  if (subjectEntries.length === 0) return sorted
+
+  // 一张大卡内部按科目的自然顺序排（语文/数学/英语…），不参与看板的拖拽槽位
+  const blocks = subjectEntries.map((entry) => entry.block)
+  const groupItem: GridItem = {
+    key: HOMEWORK_GROUP_KEY,
+    name: '作业',
+    type: 'homework-group',
+    order: 0,
+    blocks,
+  }
+
+  // 大卡插在哪：用户拖过大卡就按大卡的槽位；否则沿用原来第一张科目卡的位置
+  const order = boardLayout.value.order
+  const slotOf = (key: string): number => {
+    const at = order.indexOf(key)
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at
+  }
+  const subjectKeys = new Set(blocks.map((block) => block.id))
+  const groupSlot = order.indexOf(HOMEWORK_GROUP_KEY)
+  const firstSubjectSlot = order.findIndex((key) => subjectKeys.has(key))
+  let insertAt: number
+  if (groupSlot >= 0) {
+    insertAt = sorted.filter((item) => slotOf(item.key) < groupSlot).length
+  } else if (firstSubjectSlot >= 0) {
+    insertAt = sorted.filter((item) => slotOf(item.key) < firstSubjectSlot).length
+  } else {
+    const minOrder = Math.min(...subjectEntries.map((entry) => entry.order))
+    insertAt = sorted.filter((item) => item.order < minOrder).length
+  }
+  return [...sorted.slice(0, insertAt), groupItem, ...sorted.slice(insertAt)]
 })
 
 /** 当前看板上所有卡片的 key（拖拽排序 / 组件库放置时需要完整名单） */
@@ -1908,16 +1941,6 @@ const ghostStyle = computed(() => ({
   transform: 'translate(' + (boardDrag.x + 12) + 'px, ' + (boardDrag.y + 12) + 'px)',
 }))
 
-/** 组件库里的「作业卡片」不是现成的卡片，而是打开现有的作业编辑弹窗 */
-function openHomeworkLibraryEntry(): void {
-  const first = board.subjects[0]
-  if (first) {
-    openEditorById(first.id)
-    return
-  }
-  notify('还没有科目，请先在班级设置里添加科目', 'warning')
-}
-
 interface LibraryEntry {
   key: string
   label: string
@@ -1943,8 +1966,17 @@ const libraryEntries = computed<LibraryEntry[]>(() => {
       key: 'lib-homework',
       label: '作业卡片',
       icon: 'mdi-card-plus-outline',
-      added: true,
-      onTap: openHomeworkLibraryEntry,
+      added: cardVisible(HOMEWORK_GROUP_KEY, true),
+      // 所有科目共用这一张大卡：移除/恢复整张，不再逐科添加
+      onTap: () => {
+        if (cardVisible(HOMEWORK_GROUP_KEY, true)) {
+          removeCardFromLayout(HOMEWORK_GROUP_KEY)
+          notify('已从看板移除「作业卡片」，可在这里恢复')
+        } else {
+          addCardToLayout(HOMEWORK_GROUP_KEY, null, layoutKeys.value)
+          notify('已添加「作业卡片」')
+        }
+      },
     },
     {
       key: 'lib-time',
