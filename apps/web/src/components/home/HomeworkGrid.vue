@@ -15,7 +15,7 @@
         ref="items"
         :data-key="item.key"
         :data-card-key="item.key"
-        :style="{ order: item.order, '--card-font-scale': fontScaleOf(item.key) }"
+        :style="{ '--card-font-scale': fontScaleOf(item.key) }"
         class="grid-item"
         :class="{
           'is-editing': editMode,

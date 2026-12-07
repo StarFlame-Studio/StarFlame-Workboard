@@ -59,6 +59,8 @@ $glass-cards:
   '.pwa-install-card.v-card.v-card',
   '.wall-rail-time.v-card.v-card',
   '.wall-rail-hitokoto.v-card.v-card',
+  '.tool-card.v-card.v-card',
+  '.countdown-card.v-card.v-card',
   '.wall-card';
 
 @each $card in $glass-cards {
@@ -76,7 +78,8 @@ $glass-cards:
 html.ct-glass .home-actions .act.act,
 html.ct-glass .empty-buttons .empty-btn.empty-btn,
 html.ct-glass .empty-subjects .v-chip.v-chip,
-html.ct-glass .wall-foot .v-chip.v-chip {
+html.ct-glass .wall-foot .v-chip.v-chip,
+html.ct-glass .layout-edit-dock .act.act {
   --glass-blur: 12px;
   @include g.glass;
 }
@@ -86,7 +89,8 @@ html.ct-glass .wall-foot .v-chip.v-chip {
 html.ct-glass .home-actions .act .v-btn__underlay,
 html.ct-glass .empty-buttons .empty-btn .v-btn__underlay,
 html.ct-glass .empty-subjects .v-chip .v-chip__underlay,
-html.ct-glass .wall-foot .v-chip .v-chip__underlay {
+html.ct-glass .wall-foot .v-chip .v-chip__underlay,
+html.ct-glass .layout-edit-dock .act .v-btn__underlay {
   background: transparent !important;
   opacity: 0 !important;
 }
@@ -143,7 +147,8 @@ html.ct-glass .wall-notice.notice-urgent.v-card.v-card {
 html.ct-glass .home-actions .act.act:hover,
 html.ct-glass .empty-buttons .empty-btn.empty-btn:hover,
 html.ct-glass .empty-subjects .v-chip.v-chip:hover,
-html.ct-glass .wall-foot .v-chip.v-chip:hover {
+html.ct-glass .wall-foot .v-chip.v-chip:hover,
+html.ct-glass .layout-edit-dock .act.act:hover {
   box-shadow: var(--glass-shadow) !important;
 }
 
@@ -166,6 +171,8 @@ html.ct-glass.sf-scrolling {
   .theme-intro-card.v-card.v-card,
   .tutorial-card.v-card.v-card,
   .pwa-install-card.v-card.v-card,
+  .tool-card.v-card.v-card,
+  .countdown-card.v-card.v-card,
   .wall-rail-time.v-card.v-card,
   .wall-rail-hitokoto.v-card.v-card,
   .wall-card {

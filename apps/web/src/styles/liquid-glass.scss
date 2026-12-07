@@ -124,6 +124,8 @@ $lg-cards:
   '.wall-rail-time.v-card.v-card',
   '.wall-rail-hitokoto.v-card.v-card',
   '.wall-rail-exam.v-card.v-card',
+  '.tool-card.v-card.v-card',
+  '.countdown-card.v-card.v-card',
   '.wall-card.wall-card',
   '.wall-att.wall-att';
 
@@ -135,7 +137,8 @@ $lg-pills:
   '.home-actions .act.act',
   '.empty-buttons .empty-btn.empty-btn',
   '.empty-subjects .v-chip.v-chip',
-  '.wall-foot .v-chip.v-chip';
+  '.wall-foot .v-chip.v-chip',
+  '.layout-edit-dock .act.act';
 
 @each $card in $lg-cards {
   html.ct-liquid #{$card} {
@@ -182,7 +185,8 @@ html.ct-liquid .board-corner-badge {
 html.ct-liquid .home-actions .act .v-btn__underlay,
 html.ct-liquid .empty-buttons .empty-btn .v-btn__underlay,
 html.ct-liquid .empty-subjects .v-chip .v-chip__underlay,
-html.ct-liquid .wall-foot .v-chip .v-chip__underlay {
+html.ct-liquid .wall-foot .v-chip .v-chip__underlay,
+html.ct-liquid .layout-edit-dock .act .v-btn__underlay {
   background: transparent !important;
   opacity: 0 !important;
 }
