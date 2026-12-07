@@ -47,6 +47,11 @@ export const SETTING_DEFS: SettingDef[] = [
   //   · 饱和度略提，把透过来的背景颜色补回来
   // 之后又单独把暗色卡片提亮了一档：霜层底色（在 liquidGlassSettings 里）从近黑抬到暖灰，
   // 高光/描边/厚度/内晕各加一点 —— 见后面几个「（暗色）」项的数值。
+  // 渲染方式排在最前：它决定折射层用 SVG 位移滤镜还是 WebGL 实时画布，
+  // 与下面的数值参数正交，所以由 LiquidGlass.vue 直接读、不进 liquidGlassSettings 的数值表。
+  { key: 'liquid.renderer', title: '折射渲染方式', icon: 'mdi-cube-outline', type: 'select', default: 'svg', local: true,
+    desc: '本机设置；SVG 位移兼容性好、耗电低，WebGL 实时折射更接近真实玻璃但更吃显卡',
+    options: [{ title: 'SVG 位移', value: 'svg' }, { title: 'WebGL 折射', value: 'webgl' }] },
   num('liquid.distortionScale', '折射强度', -70, -400, -40, 10, 'mdi-magnify-scan', '位移贴图缩放；绝对值越大弯折越强，默认 -70'),
   num('liquid.borderWidth', '折射带宽度', 0.05, 0.02, 0.3, 0.01, 'mdi-border-outside', '贴边折射带占短边的比例（再 ×0.5），默认 0.05'),
   num('liquid.refractBlur', '贴图柔化', 2.8, 0, 12, 0.5, 'mdi-blur', '位移贴图的高斯 σ；过大边缘会发雾，默认 2.8'),

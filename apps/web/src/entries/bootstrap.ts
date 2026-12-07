@@ -1,4 +1,5 @@
 import { createApp, h, type Component } from 'vue'
+import { LIQUID_RENDERER_KEY } from '@/lib/liquidGlassSettings'
 import { createPinia } from 'pinia'
 import { VApp } from 'vuetify/components'
 import vuetify from '@/plugins/vuetify'
@@ -81,7 +82,10 @@ function migrateLiquidGlassDefaults(): void {
     if (localStorage.getItem(key) === LIQUID_DEFAULTS_VERSION) return
     for (let i = localStorage.length - 1; i >= 0; i -= 1) {
       const name = localStorage.key(i)
-      if (name && name.startsWith('sf.setting.liquid.')) localStorage.removeItem(name)
+      if (!name || !name.startsWith('sf.setting.liquid.')) continue
+      // 渲染方式（liquid.renderer）不是数值参数，用户选过就该保留，别被这次清理带走
+      if (name === 'sf.setting.' + LIQUID_RENDERER_KEY) continue
+      localStorage.removeItem(name)
     }
     localStorage.setItem(key, LIQUID_DEFAULTS_VERSION)
     // localSettings 在模块加载时就快照过一份，清完要让响应式值重新读一次

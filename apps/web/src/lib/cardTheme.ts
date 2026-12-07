@@ -13,7 +13,7 @@
  */
 import { ref } from 'vue'
 import { localSettings } from './localSettings'
-import { applyLiquidGlassConfig, readLiquidGlassConfig } from './liquidGlassSettings'
+import { applyLiquidGlassSettings } from './liquidGlassSettings'
 
 export type CardThemeMode = 'default' | 'glass' | 'liquid'
 
@@ -47,7 +47,7 @@ export function cardThemeSetting(settings: Record<string, unknown> | undefined |
  */
 export function applyStoredCardTheme(): void {
   applyCardTheme(cardThemeSetting(localSettings.value))
-  applyLiquidGlassConfig(readLiquidGlassConfig(localSettings.value))
+  applyLiquidGlassSettings(localSettings.value)
 }
 
 export function applyCardTheme(mode: CardThemeMode): void {
