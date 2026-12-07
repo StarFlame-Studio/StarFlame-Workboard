@@ -589,7 +589,7 @@ onBeforeUnmount(() => {
 
 .tutorial-card.is-compact .tutorial-body {
   margin: 8px 0 10px;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   line-height: 1.7;
   max-height: 34vh;
   overflow-y: auto;

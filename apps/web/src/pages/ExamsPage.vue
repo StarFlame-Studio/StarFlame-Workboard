@@ -359,14 +359,14 @@ onMounted(loadConfigs)
 <style scoped>
 .exam-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
 .exam-section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
-.exam-section-heading h2 { font-size: 1.1rem; }
-.exam-section-heading span, .exam-details span, .exam-empty p { color: var(--text-2); font-size: 0.85rem; }
+.exam-section-heading h2 { font-size: var(--fs-xl); }
+.exam-section-heading span, .exam-details span, .exam-empty p { color: var(--text-2); font-size: var(--fs-md); }
 .exam-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .exam-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-card-sub); }
 .exam-row-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-xs); background: var(--brand-soft); color: var(--text-2); }
 .exam-details { min-width: 0; overflow-wrap: anywhere; }
-.exam-details h3, .exam-empty h3 { font-size: 1rem; }
-.exam-details p { margin: 2px 0; color: var(--text-2); font-size: 0.87rem; }
+.exam-details h3, .exam-empty h3 { font-size: var(--fs-lg); }
+.exam-details p { margin: 2px 0; color: var(--text-2); font-size: var(--fs-md); }
 .exam-open { min-height: 44px; }
 .exam-empty { display: grid; justify-items: center; gap: 7px; padding: 26px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); text-align: center; }
 .exam-empty .v-icon { color: var(--text-2); }

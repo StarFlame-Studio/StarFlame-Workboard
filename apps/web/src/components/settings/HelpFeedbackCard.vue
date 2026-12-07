@@ -295,14 +295,14 @@ onMounted(() => {
   align-items: center;
   gap: 6px;
   margin: 0 0 10px;
-  font-size: 0.95rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text-1);
 }
 
 .hf-hint {
   margin: 0 0 12px;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.6);
 }
@@ -317,7 +317,7 @@ onMounted(() => {
 }
 
 .hf-faq-title {
-  font-size: 0.88rem;
+  font-size: var(--fs-md);
   min-height: 44px;
 }
 
@@ -328,7 +328,7 @@ onMounted(() => {
   border-radius: 6px;
   background: rgba(var(--v-theme-primary), 0.12);
   color: rgb(var(--v-theme-primary));
-  font-size: 0.68rem;
+  font-size: var(--fs-2xs);
   line-height: 1.6;
 }
 
@@ -338,7 +338,7 @@ onMounted(() => {
 
 .hf-answer {
   margin: 0 0 6px;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.75;
   color: rgba(var(--v-theme-on-surface), 0.8);
 }
@@ -366,14 +366,14 @@ onMounted(() => {
 }
 
 .hf-meta {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
 .hf-empty {
   margin: 0;
   padding: 10px 2px;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
@@ -403,12 +403,12 @@ onMounted(() => {
   border-radius: 6px;
   background: rgba(var(--v-theme-info), 0.14);
   color: rgb(var(--v-theme-info));
-  font-size: 0.66rem;
+  font-size: var(--fs-2xs);
   line-height: 1.6;
 }
 
 .hf-item-time {
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   color: rgba(var(--v-theme-on-surface), 0.5);
 }
 
@@ -418,7 +418,7 @@ onMounted(() => {
 
 .hf-item-content {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
@@ -435,14 +435,14 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.72rem;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   color: rgb(var(--v-theme-primary));
 }
 
 .hf-reply-text {
   margin: 4px 0 0;
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.65;
   white-space: pre-wrap;
   word-break: break-word;
@@ -457,18 +457,18 @@ onMounted(() => {
 }
 
 .hf-logs :deep(.v-switch .v-label) {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
 }
 
 /* 日志体积提示跟随开关走，弱化到说明文字一级 */
 .hf-logs-meta {
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   color: rgba(var(--v-theme-on-surface), 0.55);
 }
 
 .hf-logs-hint {
   margin: 2px 0 12px;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   color: rgba(var(--v-theme-on-surface), 0.5);
 }

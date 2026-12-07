@@ -81,6 +81,34 @@
   --data-max: 1480px;
   --page-pad: 16px;
 
+  /* 字号阶梯：全站只允许用这一组值，避免出现 12.5 / 13.5 / 13.76 这类零碎字号。
+     最小可读字号 11px（角标、进度条刻度），正文 15px。
+     注意：桌面端 html.ui-scale-desktop 会整体 zoom 1.15，视觉上再放大一档。 */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-base: 15px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+  --fs-2xl: 22px;
+  --fs-3xl: 28px;
+
+  /* 行高：标题收紧、正文放松 */
+  --lh-tight: 1.2;
+  --lh-snug: 1.35;
+  --lh-body: 1.55;
+
+  /* 间距阶梯（4 的倍数） */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 28px;
+  --sp-8: 32px;
+
   /* 动效 */
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);

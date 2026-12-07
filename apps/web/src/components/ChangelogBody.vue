@@ -98,7 +98,7 @@ const areas = computed(() => changelogAreas(props.entry))
 }
 
 .is-compact .cl-items {
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   line-height: 1.8;
 }
 
@@ -107,7 +107,7 @@ const areas = computed(() => changelogAreas(props.entry))
 }
 
 .is-compact .cl-area-title {
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
 }
 
 .cl-empty {

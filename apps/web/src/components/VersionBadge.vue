@@ -410,7 +410,7 @@ async function doRollback(version: string): Promise<void> {
   .version-badge {
     left: 10px;
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    font-size: 10px;
+    font-size: var(--fs-2xs);
     padding: 1px 6px;
     opacity: 0.55;
   }

@@ -111,7 +111,7 @@ body {
 
 .mono {
   font-family: 'SFMono-Regular', 'JetBrains Mono', Consolas, monospace;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -187,7 +187,7 @@ body {
 }
 
 .v-btn--size-small {
-  font-size: 12.5px !important;
+  font-size: var(--fs-xs) !important;
 }
 
 .v-btn--icon {
@@ -373,18 +373,24 @@ body {
   font-weight: 600 !important;
 }
 
+/* 最小号胶囊：Vuetify 默认 10px（0.625rem），中文标签读不清，抬到 11px 并放宽高度 */
+.v-chip.v-chip--size-x-small {
+  font-size: var(--fs-2xs);
+  --v-chip-height: 22px;
+}
+
 /* ------------------------------ 表格 ------------------------------ */
 
 .v-table {
   background: transparent !important;
   --v-table-header-height: 44px;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
 }
 
 .v-table > .v-table__wrapper > table > thead > tr > th {
   background: var(--bg-card-sub) !important;
   color: var(--text-3) !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-xs) !important;
   font-weight: 600 !important;
   letter-spacing: 0 !important;
   border-bottom: 1px solid var(--border) !important;
@@ -394,7 +400,7 @@ body {
 .v-table > .v-table__wrapper > table > tbody > tr > td {
   color: var(--text-2);
   border-bottom: 1px solid var(--border) !important;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
 }
 
 .v-table > .v-table__wrapper > table > tbody > tr:last-child > td {
@@ -411,7 +417,7 @@ body {
 
 .v-data-table-footer {
   color: var(--text-3);
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
 }
 
 /* ------------------------------ 标签页 ------------------------------ */
@@ -455,7 +461,7 @@ body {
 
 .v-tooltip > .v-overlay__content {
   border-radius: var(--r-xs) !important;
-  font-size: 12.5px !important;
+  font-size: var(--fs-xs) !important;
   background: rgba(40, 32, 26, 0.94) !important;
 }
 

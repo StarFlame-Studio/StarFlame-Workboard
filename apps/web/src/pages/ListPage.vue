@@ -283,8 +283,8 @@ onMounted(async () => {
 .roster-layout { display: grid; grid-template-columns: minmax(250px, 0.88fr) minmax(0, 1.55fr); gap: 16px; align-items: start; }
 .roster-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
 .roster-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 14px; }
-.roster-heading h2 { min-width: 0; overflow-wrap: anywhere; font-size: 1.1rem; }
-.roster-heading span, .roster-empty { color: var(--text-2); font-size: 0.85rem; }
+.roster-heading h2 { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-xl); }
+.roster-heading span, .roster-empty { color: var(--text-2); font-size: var(--fs-md); }
 .roster-lists { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .roster-lists li { display: flex; align-items: center; gap: 2px; padding-inline-end: 4px; border: 1px solid var(--border); border-radius: var(--r-xs); }
 .roster-lists li.is-selected { border-color: color-mix(in srgb, var(--brand-2) 42%, var(--border-strong)); background: var(--brand-soft); }

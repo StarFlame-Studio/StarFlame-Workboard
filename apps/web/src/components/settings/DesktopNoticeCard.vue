@@ -180,7 +180,7 @@ async function previewSystem(): Promise<void> {
   display: block;
   margin-top: 2px;
   color: rgba(var(--v-theme-on-surface), 0.66);
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   white-space: normal;
 }
@@ -197,7 +197,7 @@ async function previewSystem(): Promise<void> {
   gap: 6px;
   margin-bottom: 10px;
   color: rgba(var(--v-theme-on-surface), 0.82);
-  font-size: 0.95rem;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
@@ -224,7 +224,7 @@ async function previewSystem(): Promise<void> {
   gap: 6px;
   margin: 10px 0 0;
   color: rgba(var(--v-theme-on-surface), 0.62);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.55;
 }
 </style>

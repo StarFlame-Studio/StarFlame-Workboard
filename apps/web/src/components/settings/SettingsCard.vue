@@ -49,7 +49,7 @@ withDefaults(
 }
 
 .settings-card-title {
-  font-size: 1.05rem;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text-1);
   line-height: 1.4;
