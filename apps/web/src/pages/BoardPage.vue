@@ -294,21 +294,24 @@
         @toggle-fullscreen="toggleFullscreen"
       />
 
-      <theme-intro-card
-        v-if="showThemeIntroCard"
-        class="mt-4"
-        @close="closeThemeIntroCard"
-        @open-settings="openThemeSettings"
-      />
+      <!-- 与上方通知条 / 作业卡同一条左右基线：统一收进 8px 内边距容器 -->
+      <div class="board-aux">
+        <theme-intro-card
+          v-if="showThemeIntroCard"
+          class="mt-4"
+          @close="closeThemeIntroCard"
+          @open-settings="openThemeSettings"
+        />
 
-      <tutorial-card
-        class="mt-4"
-        @advanced="openAdvancedChooser"
-        @basic="startTutorial"
-        @teacher-login="teacherLoginOpen = true"
-      />
+        <tutorial-card
+          class="mt-4"
+          @advanced="openAdvancedChooser"
+          @basic="startTutorial"
+          @teacher-login="teacherLoginOpen = true"
+        />
 
-      <pwa-install-card v-if="!isDesktop && !hidePwaCardSetting" />
+        <pwa-install-card v-if="!isDesktop && !hidePwaCardSetting" />
+      </div>
     </v-container>
   </template>
 
@@ -378,21 +381,24 @@
         @toggle-fullscreen="toggleFullscreen"
       />
 
-      <theme-intro-card
-        v-if="showThemeIntroCard"
-        class="mt-4"
-        @close="closeThemeIntroCard"
-        @open-settings="openThemeSettings"
-      />
+      <!-- 与上方通知条 / 作业卡同一条左右基线：统一收进 8px 内边距容器 -->
+      <div class="board-aux">
+        <theme-intro-card
+          v-if="showThemeIntroCard"
+          class="mt-4"
+          @close="closeThemeIntroCard"
+          @open-settings="openThemeSettings"
+        />
 
-      <tutorial-card
-        class="mt-4"
-        @advanced="openAdvancedChooser"
-        @basic="startTutorial"
-        @teacher-login="teacherLoginOpen = true"
-      />
+        <tutorial-card
+          class="mt-4"
+          @advanced="openAdvancedChooser"
+          @basic="startTutorial"
+          @teacher-login="teacherLoginOpen = true"
+        />
 
-      <pwa-install-card v-if="!isDesktop && !hidePwaCardSetting" />
+        <pwa-install-card v-if="!isDesktop && !hidePwaCardSetting" />
+      </div>
     </v-container>
 
     <attendance-sidebar
@@ -2609,7 +2615,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-3, #8a8078);
   letter-spacing: .04em;
@@ -2680,6 +2686,12 @@ onBeforeUnmount(() => {
   gap: 8px 16px;
   padding-inline: 8px;
   margin-bottom: 8px;
+}
+
+/* 首屏以下的三张大卡（卡片主题 / 使用教程 / 安装应用）原本没有左右内边距，
+   比上方通知条与作业卡外扩约 9px，导致同一行栅格左右边缘参差。 */
+.board-aux {
+  padding-inline: 8px;
 }
 
 .notice-grid>.notice-card:only-child {

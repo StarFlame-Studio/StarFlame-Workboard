@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
 }
 
 .date-line {
-  font-size: clamp(0.66rem, 3.4cqw, 0.95rem);
+  font-size: clamp(var(--fs-xs), 3.4cqw, var(--fs-base));
   opacity: 0.75;
   margin-top: 10px;
   white-space: nowrap;
@@ -449,7 +449,7 @@ onBeforeUnmount(() => {
 }
 
 .tool-badge-time {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.01em;
@@ -467,13 +467,14 @@ onBeforeUnmount(() => {
 }
 
 .school-label {
-  font-size: clamp(0.6rem, 2.8cqw, 0.78rem);
+  /* 最小 11px：原来在窄卡上会缩到 9.6px，几乎读不清 */
+  font-size: clamp(var(--fs-2xs), 2.8cqw, var(--fs-sm));
   opacity: 0.65;
   white-space: nowrap;
 }
 
 .school-countdown {
-  font-size: clamp(0.9rem, 4.6cqw, 1.4rem);
+  font-size: clamp(var(--fs-base), 4.6cqw, var(--fs-2xl));
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
@@ -490,7 +491,8 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   width: 100%;
   margin-top: 4px;
-  font-size: clamp(0.56rem, 2.4cqw, 0.7rem);
+  /* 进度条两侧的起止时间：原先会缩到 9px，放到 11px 保底 */
+  font-size: clamp(var(--fs-2xs), 2.4cqw, var(--fs-xs));
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
 }
@@ -503,7 +505,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: clamp(0.52rem, 2.1cqw, 0.66rem);
+  font-size: clamp(var(--fs-2xs), 2.1cqw, var(--fs-xs));
   color: rgba(var(--v-theme-warning), 0.9);
   opacity: 0.9;
 }
@@ -527,7 +529,7 @@ onBeforeUnmount(() => {
 
   .date-line {
     margin-top: 6px;
-    font-size: clamp(0.8rem, 4cqw, 1rem);
+    font-size: clamp(var(--fs-sm), 4cqw, var(--fs-lg));
     font-weight: 500;
     opacity: 0.82;
   }
@@ -549,12 +551,12 @@ onBeforeUnmount(() => {
   }
 
   .school-label {
-    font-size: 0.6rem;
+    font-size: var(--fs-2xs);
     letter-spacing: 0.02em;
   }
 
   .school-countdown {
-    font-size: 0.95rem;
+    font-size: var(--fs-base);
     font-weight: 600;
     margin-top: 0;
   }
@@ -564,7 +566,7 @@ onBeforeUnmount(() => {
   }
 
   .school-meta {
-    font-size: 0.56rem;
+    font-size: var(--fs-2xs);
     margin-top: 2px;
   }
 
