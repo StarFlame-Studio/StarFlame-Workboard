@@ -423,7 +423,8 @@ onBeforeUnmount(() => {
   gap: 1px;
   padding: 0;
   cursor: pointer;
-  color: rgb(var(--v-theme-primary));
+  /* 11px 数字角标：亮色 primary 在 12% 品牌浅底上只有 3.00，改用加深档 4.72 */
+  color: var(--brand-text);
   border: 1px solid rgba(var(--v-theme-primary), 0.45);
   background: rgba(var(--v-theme-primary), 0.12);
   transition:
@@ -437,13 +438,15 @@ onBeforeUnmount(() => {
 }
 
 .tool-badge.is-urgent {
-  color: rgb(var(--v-theme-warning));
+  /* 亮色 warning(#e08a00) 在 14% 浅底上只有 2.36，加深档 4.68 */
+  color: var(--warning-text);
   border-color: rgba(var(--v-theme-warning), 0.5);
   background: rgba(var(--v-theme-warning), 0.14);
 }
 
 .tool-badge.is-stopwatch {
-  color: rgb(var(--v-theme-info));
+  /* 亮色 info(#2f7fd1) 在 12% 浅底上只有 3.49，加深档 4.50 */
+  color: var(--info-text);
   border-color: rgba(var(--v-theme-info), 0.45);
   background: rgba(var(--v-theme-info), 0.12);
 }

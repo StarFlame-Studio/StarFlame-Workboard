@@ -77,7 +77,7 @@ onMounted(() => {
 .tutorial-sub {
   white-space: normal !important;
   line-height: 1.5;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding-bottom: 0;
 }
 .tutorial-actions :deep(.v-btn) {

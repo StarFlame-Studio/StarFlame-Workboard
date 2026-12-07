@@ -262,7 +262,7 @@ async function doRollback(version: string): Promise<void> {
   background: color-mix(in srgb, var(--bg-card, #fff) 66%, transparent);
   color: var(--text-3, #8a8078);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1.6;
@@ -309,7 +309,7 @@ async function doRollback(version: string): Promise<void> {
 }
 
 .current-version {
-  font-size: 22px;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -317,7 +317,7 @@ async function doRollback(version: string): Promise<void> {
 .current-title {
   margin: 10px 0 0;
   color: var(--text-1, #211d19);
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 700;
   line-height: 1.6;
 }
@@ -325,7 +325,7 @@ async function doRollback(version: string): Promise<void> {
 .current-summary {
   margin: 8px 0 0;
   color: var(--text-2, #4a423c);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.7;
 }
 
@@ -340,7 +340,7 @@ async function doRollback(version: string): Promise<void> {
 .update-hint {
   margin: 8px 0 0;
   color: var(--text-3, #8a8078);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   word-break: break-all;
 }
@@ -353,13 +353,13 @@ async function doRollback(version: string): Promise<void> {
 }
 
 .history-title {
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 700;
 }
 
 .history-count {
   color: var(--text-3, #8a8078);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .history-panels {
@@ -375,19 +375,19 @@ async function doRollback(version: string): Promise<void> {
 }
 
 .panel-version {
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 700;
 }
 
 .panel-date {
   color: var(--text-3, #8a8078);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .panel-title-text {
   margin: 4px 0 0;
   color: var(--text-1, #211d19);
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 700;
   line-height: 1.6;
 }
@@ -395,13 +395,13 @@ async function doRollback(version: string): Promise<void> {
 .panel-summary {
   margin: 0;
   color: var(--text-3, #8a8078);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.7;
 }
 
 .build-hint {
   color: var(--text-3, #8a8078);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* 移动端：徽标固定在左下角（贴边、避让安全区）。

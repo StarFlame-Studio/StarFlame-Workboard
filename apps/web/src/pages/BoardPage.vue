@@ -146,6 +146,35 @@
       <v-btn v-else-if="noticeSupported" class="act-notify mr-2" data-tutorial-anchor="notice-entry" prepend-icon="mdi-chat" variant="tonal" @click="openNoticeDialog">发送通知</v-btn>
       <v-btn v-if="noticeSupported" aria-label="通知" icon="mdi-bell" title="通知" variant="text" @click="noticeDrawer = true" />
       <v-btn aria-label="设置" icon="mdi-cog" title="设置" variant="text" @click="go('settings')" />
+      <!-- 教师端回首页：放在最右，比其它图标按钮更显眼（tonal 底 + 文字） -->
+      <v-tooltip v-if="isTeacherDevice" text="返回教师端首页" location="bottom">
+        <template #activator="{ props }">
+          <v-btn
+            v-if="compact"
+            v-bind="props"
+            aria-label="返回首页"
+            class="act-home ml-1"
+            data-tutorial-anchor="home-entry"
+            icon="mdi-home"
+            title="返回首页"
+            variant="tonal"
+            @click="go('home')"
+          />
+          <v-btn
+            v-else
+            v-bind="props"
+            aria-label="返回首页"
+            class="act-home ml-2"
+            data-tutorial-anchor="home-entry"
+            prepend-icon="mdi-home"
+            title="返回首页"
+            variant="tonal"
+            @click="go('home')"
+          >
+            返回首页
+          </v-btn>
+        </template>
+      </v-tooltip>
     </template>
   </v-app-bar>
 
@@ -625,7 +654,7 @@ import { localSettings, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
 import { applyLiquidGlassSettings } from '@/lib/liquidGlassSettings'
 
-import { navigate, navigateWithQuery, type PageName } from '@/lib/nav'
+import { ROUTES, navigate, navigateWithQuery, teacherHomeVisited, type PageName } from '@/lib/nav'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import HomeworkGrid from '@/components/home/HomeworkGrid.vue'
@@ -1166,10 +1195,19 @@ const isReadOnly = computed(() => Boolean(session.device?.isReadOnly))
 const noticeSupported = computed(() => !isReadOnly.value && ds.mode !== 'local')
 // 是否为「一体机」授权设备：只有它才享受弹窗、整屏展示与语音朗读
 const isTerminalDevice = computed(() => session.role === 'terminal')
+// 教师码登录的设备：顶栏多一个回教师端首页的入口
+const isTeacherDevice = computed(() => session.role === 'teacher')
+// 学生 / 家长 / 游客只看看板：不显示「随机点名」和「列表」入口（一体机与老师保持原样）
+const isViewerRole = computed(
+  () => session.role === 'student' || session.role === 'parent' || session.role === 'guest',
+)
 // 随机点名入口常显：只有班级设置里明确关闭时才隐藏（花名册为空时由弹窗内部提示）
 const randomPickerFeature = computed(() => boolSetting(settings.value, 'randomPicker.enabled', true))
 const randomPickerEnabled = computed(
-  () => randomPickerFeature.value && boolSetting(settings.value, 'display.showRandomButton', true),
+  () =>
+    !isViewerRole.value &&
+    randomPickerFeature.value &&
+    boolSetting(settings.value, 'display.showRandomButton', true),
 )
 const studentNames = computed(() => board.students.map((item) => item.name))
 
@@ -1282,7 +1320,9 @@ const showFullscreenButtonSetting = computed(() =>
 const showExamButtonSetting = computed(() =>
   boolSetting(settings.value, 'display.showExamScheduleButton', true),
 )
-const showListCardSetting = computed(() => boolSetting(settings.value, 'display.showListCard', true))
+const showListCardSetting = computed(
+  () => !isViewerRole.value && boolSetting(settings.value, 'display.showListCard', true),
+)
 const showQuickToolsSetting = computed(() =>
   boolSetting(settings.value, 'display.showQuickTools', true),
 )
@@ -2227,6 +2267,12 @@ function onBeforeInstall(event: Event): void {
 }
 
 onMounted(async () => {
+  // 教师码登录的设备：本次会话还没逛过教师端首页时，先把根地址送到 /home。
+  // 从首页点「查看 / 布置作业」进来后已标记，不会再被弹回去。
+  if (session.role === 'teacher' && !teacherHomeVisited()) {
+    window.location.replace(ROUTES.home)
+    return
+  }
   syncIsMobile()
   unlockAudioOnFirstGesture()
   window.addEventListener('resize', syncIsMobile)
@@ -2347,7 +2393,7 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   border-radius: 8px;
   color: var(--text-3, rgba(0, 0, 0, .45));
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
   text-decoration: none;
   background: color-mix(in srgb,var(--bg-card, #fff) 72%,transparent);
@@ -2363,7 +2409,7 @@ onBeforeUnmount(() => {
   .icp-beian {
     right: 6px;
     bottom: 2px;
-    font-size: 11px;
+    font-size: var(--fs-2xs);
   }
 }
 
@@ -2374,7 +2420,7 @@ onBeforeUnmount(() => {
 .load-fail-detail {
   margin-top: 8px;
   color: var(--text-3, rgba(0, 0, 0, .45));
-  font-size: 13px;
+  font-size: var(--fs-sm);
   word-break: break-all;
 }
 
@@ -2422,7 +2468,8 @@ onBeforeUnmount(() => {
   min-width: 0!important;
   display: flex;
   align-items: center;
-  font-size: 17px!important;
+  /* 归到字号阶梯 --fs-xl(18px)，原 17px 是阶梯外的孤值 */
+  font-size: var(--fs-xl)!important;
   font-weight: 700!important;
   letter-spacing: 0!important;
 }
@@ -2466,7 +2513,7 @@ onBeforeUnmount(() => {
 
 @media(max-width:600px) {
   .board-title {
-    font-size: 15px!important;
+    font-size: var(--fs-base)!important;
   }
 
   /* 窄屏也保留品牌标识，只是缩小一号，避免顶栏左侧空掉 */
@@ -2630,13 +2677,13 @@ onBeforeUnmount(() => {
 }
 
 .wall-att-num strong {
-  font-size: 26px;
+  font-size: var(--fs-display);
   font-weight: 700;
   line-height: 1.1;
 }
 
 .wall-att-num span {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-3, #8a8078);
 }
 
@@ -2644,7 +2691,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 10px;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .wall-main {
@@ -2667,7 +2714,7 @@ onBeforeUnmount(() => {
 }
 
 .wall-notice .wall-notice-title {
-  font-size: 15px;
+  font-size: var(--fs-base);
 }
 
 @media(max-width:900px) {
@@ -2731,7 +2778,7 @@ onBeforeUnmount(() => {
 .wall-notice-text {
   margin-left: 10px;
   opacity: .85;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .wall-grid {
@@ -2785,7 +2832,7 @@ onBeforeUnmount(() => {
 }
 
 .wall-name {
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 700;
   letter-spacing: .02em;
 }
@@ -2816,7 +2863,7 @@ onBeforeUnmount(() => {
 
 .wall-placeholder {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .wall-foot {
@@ -2828,7 +2875,7 @@ onBeforeUnmount(() => {
 }
 
 .wall-foot-label {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3, #8a8078);
   letter-spacing: .04em;
 }
@@ -2858,7 +2905,7 @@ onBeforeUnmount(() => {
 
 .latency-text {
   min-width: 44px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
   text-align: left;

@@ -15,7 +15,7 @@
     <v-alert v-if="success" closable density="comfortable" type="success" variant="tonal" @click:close="success = ''">{{ success }}</v-alert>
 
     <section class="exam-panel" aria-labelledby="exam-config-title" :aria-busy="loading">
-      <header class="exam-section-heading">
+      <header class="panel-heading">
         <h2 id="exam-config-title">考试配置</h2>
         <span v-if="!loading">{{ configs.length }} 个配置</span>
       </header>
@@ -24,7 +24,7 @@
         <li v-for="config in configs" :key="config.id">
           <span class="exam-row-icon" aria-hidden="true"><v-icon icon="mdi-calendar-text" size="21" /></span>
           <div class="exam-details">
-            <h3>{{ config.examName || '配置 ' + config.id }}</h3>
+            <h3 class="panel-subheading">{{ config.examName || '配置 ' + config.id }}</h3>
             <p v-if="config.message">{{ config.message }}</p>
             <span>{{ config.examInfos.length }} 堂考试<span v-if="config.room"> · {{ config.room }}</span></span>
           </div>
@@ -41,11 +41,11 @@
       </ul>
       <div v-else-if="!error" class="exam-empty">
         <v-icon aria-hidden="true" icon="mdi-calendar-blank" size="32" />
-        <h3>还没有考试配置</h3>
+        <h3 class="panel-subheading">还没有考试配置</h3>
         <p>新建一份配置，或导入已有的 JSON 配置。</p>
       </div>
       <div v-else class="exam-empty">
-        <h3>暂时无法加载考试配置</h3>
+        <h3 class="panel-subheading">暂时无法加载考试配置</h3>
         <v-btn prepend-icon="mdi-refresh" variant="text" @click="loadConfigs">重新加载</v-btn>
       </div>
     </section>
@@ -358,14 +358,11 @@ onMounted(loadConfigs)
 
 <style scoped>
 .exam-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
-.exam-section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 12px; }
-.exam-section-heading h2 { font-size: var(--fs-xl); }
-.exam-section-heading span, .exam-details span, .exam-empty p { color: var(--text-2); font-size: var(--fs-md); }
+.exam-details span, .exam-empty p { color: var(--text-2); font-size: var(--fs-md); }
 .exam-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .exam-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-card-sub); }
 .exam-row-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--r-xs); background: var(--brand-soft); color: var(--text-2); }
 .exam-details { min-width: 0; overflow-wrap: anywhere; }
-.exam-details h3, .exam-empty h3 { font-size: var(--fs-lg); }
 .exam-details p { margin: 2px 0; color: var(--text-2); font-size: var(--fs-md); }
 .exam-open { min-height: 44px; }
 .exam-empty { display: grid; justify-items: center; gap: 7px; padding: 26px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); text-align: center; }

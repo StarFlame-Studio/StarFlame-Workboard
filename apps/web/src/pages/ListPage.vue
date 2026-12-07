@@ -11,7 +11,7 @@
 
     <div class="roster-layout">
       <section class="roster-panel" aria-labelledby="lists-title">
-        <header class="roster-heading">
+        <header class="panel-heading">
           <h2 id="lists-title">名单列表</h2>
           <span v-if="lists.length">{{ lists.length }} 个名单</span>
         </header>
@@ -34,7 +34,7 @@
       </section>
 
       <section class="roster-panel" aria-labelledby="students-title" :aria-busy="loading">
-        <header class="roster-heading">
+        <header class="panel-heading">
           <h2 id="students-title">{{ activeListName }}</h2>
           <span v-if="!loading">{{ students.length }} 位学生</span>
         </header>
@@ -282,9 +282,7 @@ onMounted(async () => {
 <style scoped>
 .roster-layout { display: grid; grid-template-columns: minmax(250px, 0.88fr) minmax(0, 1.55fr); gap: 16px; align-items: start; }
 .roster-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
-.roster-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin-bottom: 14px; }
-.roster-heading h2 { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-xl); }
-.roster-heading span, .roster-empty { color: var(--text-2); font-size: var(--fs-md); }
+.roster-empty { color: var(--text-2); font-size: var(--fs-md); }
 .roster-lists { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .roster-lists li { display: flex; align-items: center; gap: 2px; padding-inline-end: 4px; border: 1px solid var(--border); border-radius: var(--r-xs); }
 .roster-lists li.is-selected { border-color: color-mix(in srgb, var(--brand-2) 42%, var(--border-strong)); background: var(--brand-soft); }

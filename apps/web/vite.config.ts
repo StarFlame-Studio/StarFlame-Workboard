@@ -80,6 +80,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: resolve(root, 'index.html'),
+        home: resolve(root, 'home.html'),
         welcome: resolve(root, 'welcome.html'),
         bind: resolve(root, 'bind.html'),
         settings: resolve(root, 'settings.html'),

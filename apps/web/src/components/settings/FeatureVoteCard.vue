@@ -323,7 +323,7 @@ onMounted(() => {
 
 .fv-rank-top {
   background: rgba(var(--v-theme-primary), 0.16);
-  color: rgb(var(--v-theme-primary));
+  color: var(--brand-text);
 }
 
 .fv-body {

@@ -33,13 +33,14 @@ const STATUS_URL = STATUS_PAGE_URL
 }
 
 .status-btn {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   letter-spacing: 0;
   opacity: 0.85;
 }
 
 .status-hint {
-  font-size: 12px;
-  color: rgba(var(--v-theme-on-surface), 0.5);
+  font-size: var(--fs-xs);
+  /* 0.5 在亮色下只有 3.31；0.6 达 4.50 */
+  color: rgba(var(--v-theme-on-surface), 0.62);
 }
 </style>

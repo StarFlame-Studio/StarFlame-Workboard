@@ -16,7 +16,7 @@ body {
   margin: 0;
   font-family: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui,
     -apple-system, 'Segoe UI', sans-serif;
-  font-size: 15px;
+  font-size: var(--fs-base);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -72,11 +72,59 @@ body {
 
 /* ------------------------------ 排版工具类 ------------------------------ */
 
+/* 页内分区标题：全站统一一条，不用浏览器默认 h2 的上下外边距与字重。
+ * 三个内页（考试 / 名单 / 模板）的 <section> 头部长相必须一致，
+ * 所以把它放在全局，而不是各页 scoped 里各写一份。 */
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+}
+
+.panel-heading h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* 标题与说明包在同一层 div 里的写法（模板页）：让 div 自身不参与 baseline 对齐 */
+.panel-heading > div {
+  min-width: 0;
+}
+
+.panel-heading p,
+.panel-heading span {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+.panel-heading p {
+  flex: 1 1 100%;
+}
+
+/* 面板里的三级标题（列表项名）也统一去外边距，避免卡片内出现浏览器默认的 1em 空隙 */
+.panel-subheading {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  line-height: 1.35;
+}
+
 .section-title {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text-1);
   padding: 0 4px;
@@ -88,7 +136,7 @@ body {
 
 .section-title__extra {
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 400;
   color: var(--text-3);
 }
@@ -132,7 +180,7 @@ body {
 }
 
 .v-card-title {
-  font-size: 15px !important;
+  font-size: var(--fs-base) !important;
   font-weight: 700 !important;
   letter-spacing: 0 !important;
   color: var(--text-1);
@@ -215,6 +263,17 @@ body {
   --sf-accent-warning: #985e00;
   --sf-accent-error: #be3c40;
   --sf-accent-info: #286db4;
+}
+
+/* 暗色主题的语义色本身够亮（实测 5.3–6.3），只需与亮色同名的变量占位，
+   免得组件里的 var(--sf-accent-x, fallback) 在暗色下退回 fallback 造成两套色 */
+.v-theme--dark {
+  --sf-accent-primary: #ff8a1f;
+  --sf-accent-secondary: #9b8f83;
+  --sf-accent-success: #4ec486;
+  --sf-accent-warning: #f0a83a;
+  --sf-accent-error: #ff6b6f;
+  --sf-accent-info: #6aa9e9;
 }
 
 .v-theme--light :is(.v-btn, .v-chip, .v-alert, .v-list-item).text-primary {
@@ -312,19 +371,19 @@ body {
 }
 
 .v-label {
-  font-size: 13px !important;
+  font-size: var(--fs-sm) !important;
   color: var(--text-3) !important;
 }
 
 .v-messages__message {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 
 /* 输入框内文字 */
 .v-field input,
 .v-field textarea {
-  font-size: 14.5px;
+  font-size: var(--fs-md);
 }
 
 /* ------------------------------ 选择器 / 弹层 ------------------------------ */
@@ -346,11 +405,13 @@ body {
 
 .v-list-item--active {
   background: var(--brand-soft) !important;
-  color: var(--brand-2) !important;
+  color: var(--brand-text) !important;
 }
 
 .v-list-item--active .v-list-item-title {
-  color: var(--brand-2) !important;
+  /* 必须显式覆盖子元素：Vuetify 的 active 色由 --v-theme-primary 落到标题上，
+     只改 .v-list-item 自身不会生效（实测 3.95 不达标就是漏了这一层） */
+  color: var(--brand-text) !important;
   font-weight: 600;
 }
 
@@ -430,7 +491,7 @@ body {
   text-transform: none !important;
   letter-spacing: 0 !important;
   font-weight: 600 !important;
-  font-size: 14px !important;
+  font-size: var(--fs-md) !important;
   border-radius: var(--r-pill) !important;
   color: var(--text-3) !important;
   transition: background-color 0.18s var(--ease), color 0.18s var(--ease),
@@ -444,7 +505,7 @@ body {
 
 .v-tab--selected {
   background: var(--brand-soft) !important;
-  color: var(--brand-2) !important;
+  color: var(--brand-text) !important;
 }
 
 .v-tab.v-btn--active .v-tab__slider,
@@ -493,7 +554,7 @@ body {
   padding: 42px 16px;
   text-align: center;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 
 .skeleton {
@@ -543,4 +604,79 @@ body {
   .v-btn:active {
     transform: none !important;
   }
+}
+
+/* ============================================================
+   Vuetify 排版类收敛到本站字号阶梯
+   Vuetify 的 .text-* 自带 font-family:"Roboto"、字号 1.25rem/2.125rem 等
+   与 tokens.css 的 --fs-* 阶梯不一致，且拉丁字母/数字会走 Roboto、
+   中文走系统字体，同一行里出现两种字形。这里统一：
+   字体跟随 body，字距归零（Material 的字距是按拉丁字母调的，中文不需要），
+   字号落回阶梯。.text-h4 作为弹窗大标题保留展示级，但收进 --fs-3xl。
+   ============================================================ */
+.text-h4,
+.text-h5,
+.text-h6,
+.text-subtitle-1,
+.text-subtitle-2,
+.text-body-1,
+.text-body-2,
+.text-caption,
+.text-overline,
+.text-button,
+.v-toolbar-title {
+  font-family: inherit;
+}
+
+.text-h4,
+.text-h5,
+.text-h6,
+.text-subtitle-1,
+.text-subtitle-2,
+.text-body-1,
+.text-body-2,
+.text-caption,
+.text-overline {
+  letter-spacing: 0 !important;
+}
+
+/* .v-card-title 已在上面单独压成 --fs-base，这里排除，避免卡片标题被抬大 */
+.text-h4 {
+  font-size: var(--fs-3xl) !important;
+}
+
+.text-h5 {
+  font-size: var(--fs-2xl) !important;
+}
+
+.text-h6:not(.v-card-title) {
+  font-size: var(--fs-xl) !important;
+}
+
+.text-overline {
+  font-size: var(--fs-2xs) !important;
+}
+
+.v-toolbar-title {
+  font-size: var(--fs-xl);
+}
+
+/* text-medium-emphasis 默认 0.6 不透明度：亮色 on-surface #1f1b18 在卡片底 #faf8f6 上
+   只有 4.42（AA 正文要求 4.5），全站 121 处在用。亮色提到 0.64（白底 5.14 / 卡片底 5.02），
+   暗色 0.6 已有 6.19，不动。 */
+/* Vuetify 自己也生成一条 .v-theme--light { --v-medium-emphasis-opacity: 0.6 }，
+   且注入顺序在 base.css 之后，同特异度下会盖掉这里，所以加 !important 锁定。 */
+html .v-theme--light,
+.v-theme--light {
+  --v-medium-emphasis-opacity: 0.64 !important;
+}
+
+/* Vuetify 的 .text-grey 是 #9e9e9e（白底 2.68），空状态/占位文案用它等于看不清。
+   改用本站三级文字色：亮 #736a64（5.28）、暗 #9b8f83（5.35）。 */
+.v-theme--light .text-grey {
+  color: var(--text-3) !important;
+}
+
+.v-theme--dark .text-grey {
+  color: var(--text-3) !important;
 }

@@ -107,6 +107,41 @@
       </v-card>
     </v-dialog>
 
+    <!-- 首次进入本地模式：创建本地班级 -->
+    <v-dialog v-model="localClassOpen" max-width="460" persistent>
+      <v-card>
+        <v-card-title class="text-h6 d-flex align-center">
+          <v-icon class="mr-2" color="success" icon="mdi-harddisk" />
+          创建本地班级
+        </v-card-title>
+        <v-card-text>
+          <p class="text-body-2 text-medium-emphasis mb-4">
+            这是这台设备第一次使用本地模式。请先给班级起个名字，看板会用它显示班级名称。
+          </p>
+          <v-text-field
+            v-model="localClassName"
+            autofocus
+            counter="30"
+            density="comfortable"
+            hide-details="auto"
+            label="班级名称"
+            maxlength="30"
+            placeholder="例如：三年二班"
+            variant="outlined"
+            @keyup.enter="submitLocalClass"
+          />
+          <v-alert v-if="localClassError" class="mt-3" density="compact" type="error" variant="tonal">
+            {{ localClassError }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions class="pa-4">
+          <v-spacer />
+          <v-btn variant="text" @click="localClassOpen = false">取消</v-btn>
+          <v-btn color="success" variant="elevated" @click="submitLocalClass">创建并进入</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <!-- 版本信息 -->
     <v-dialog v-model="aboutOpen" max-width="420">
       <v-card>
@@ -137,32 +172,14 @@ import logoUrl from '@/assets/logo.svg'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
 import { apiBase, getData } from '@/lib/api'
+import { ADMIN_PANEL_URL } from '@/lib/adminPanel'
 import { appVersion, loadAppVersion } from '@/lib/appVersion'
 import { navigate, ROUTES } from '@/lib/nav'
-import { captureSnapshot, ensureLocalBoard, setMode } from '@/lib/dataSource'
+import { captureSnapshot, createLocalClass, ensureLocalBoard, hasLocalClass, setMode } from '@/lib/dataSource'
 import { isDesktop } from '@/lib/platform'
 
 /** 桌面端下载页（与网页端同源部署，目录 /desktop/） */
 const DOWNLOAD_PAGE_URL = '/desktop/'
-/**
- * 后台管理面板：与 API 同族域名（zyapi.* → zyadmin.*）。
- * 部署到别的域名时用 VITE_ADMIN_URL 覆盖。
- */
-const ADMIN_PANEL_URL = (() => {
-  const override = import.meta.env.VITE_ADMIN_URL as string | undefined
-  if (override) return override
-  try {
-    const url = new URL(apiBase)
-    if (url.hostname.startsWith('zyapi.')) {
-      url.hostname = `zyadmin.${url.hostname.slice('zyapi.'.length)}`
-      url.pathname = '/'
-      return url.origin
-    }
-  } catch {
-    /* 开发环境 apiBase 是相对路径，退到生产域名 */
-  }
-  return 'https://zyadmin.yanhuoyiyou.cn'
-})()
 /** 桌面端应用内不再提示下载自己 */
 const showDesktopCard = computed(() => !isDesktop)
 
@@ -173,6 +190,9 @@ const tokenInput = ref('')
 const tokenError = ref('')
 const tokenLoading = ref(false)
 const aboutOpen = ref(false)
+const localClassOpen = ref(false)
+const localClassName = ref('')
+const localClassError = ref('')
 const snack = reactive({ show: false, text: '', color: 'success' })
 
 const hasToken = computed(() => Boolean(localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)))
@@ -180,11 +200,31 @@ const hasToken = computed(() => Boolean(localStorage.getItem(DEVICE_TOKEN_STORAG
 /**
  * 进入本地模式：在线且已绑定设备时顺手抓一份最新快照；
  * 未登录 / 无网络 / 本机完全没有缓存时也能进——此时生成一份空白本地看板。
+ * 这台设备第一次进本地模式（没有任何本地班级）时，先让用户输入班级名称创建班级。
  */
 async function enterLocalMode(): Promise<void> {
   const canFetch = navigator.onLine && Boolean(localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY))
   const snapshot = canFetch ? await captureSnapshot() : null
+  if (!snapshot && !hasLocalClass()) {
+    localClassName.value = ''
+    localClassError.value = ''
+    localClassOpen.value = true
+    return
+  }
   if (!snapshot) ensureLocalBoard()
+  setMode('local')
+  navigate('board')
+}
+
+/** 首次进入本地模式：按输入的班级名建本地班级，随后进入看板 */
+function submitLocalClass(): void {
+  const name = localClassName.value.trim()
+  if (!name) {
+    localClassError.value = '请输入班级名称'
+    return
+  }
+  createLocalClass(name)
+  localClassOpen.value = false
   setMode('local')
   navigate('board')
 }

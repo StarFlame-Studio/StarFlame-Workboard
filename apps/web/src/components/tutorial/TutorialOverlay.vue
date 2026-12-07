@@ -524,21 +524,21 @@ onBeforeUnmount(() => {
 }
 
 .tutorial-title {
-  font-size: 17px;
+  font-size: var(--fs-xl);
   font-weight: 700;
   color: var(--text-1, #2b241f);
 }
 
 .tutorial-count {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
   color: var(--text-3, #9c9188);
 }
 
 .tutorial-body {
   margin: 10px 0 12px;
-  font-size: 15px;
+  font-size: var(--fs-base);
   line-height: 1.75;
   color: var(--text-2, #5b5049);
 }
@@ -552,7 +552,7 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   background: var(--brand-soft, #fff1e4);
   color: var(--brand-2, #f4511e);
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -584,7 +584,7 @@ onBeforeUnmount(() => {
 }
 
 .tutorial-card.is-compact .tutorial-title {
-  font-size: 15px;
+  font-size: var(--fs-base);
 }
 
 .tutorial-card.is-compact .tutorial-body {
@@ -598,17 +598,17 @@ onBeforeUnmount(() => {
 .tutorial-card.is-compact .tutorial-doing {
   margin-bottom: 10px;
   padding: 7px 10px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .tutorial-card.is-compact .tutorial-actions :deep(.v-btn) {
   height: 32px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 @media (max-width: 600px) {
   .tutorial-body {
-    font-size: 14px;
+    font-size: var(--fs-md);
   }
 }
 

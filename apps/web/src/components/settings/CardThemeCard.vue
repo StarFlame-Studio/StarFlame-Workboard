@@ -256,14 +256,14 @@ function resetAll(): void {
   display: block;
   margin-top: 8px;
   color: var(--text-1);
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
 .ct-hint {
   margin: 14px 0 0;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.7;
 }
 
@@ -289,7 +289,7 @@ function resetAll(): void {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: var(--text-2);
 }

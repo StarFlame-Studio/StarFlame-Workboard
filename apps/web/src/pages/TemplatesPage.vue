@@ -18,7 +18,7 @@
       </div>
 
       <section class="template-panel" aria-labelledby="template-actions">
-        <header class="template-section">
+        <header class="panel-heading">
           <div><h2 id="template-actions">快捷操作</h2><p>为作业编辑弹窗设置常用按钮。</p></div>
         </header>
         <v-text-field
@@ -33,7 +33,7 @@
       </section>
 
       <section class="template-panel" aria-labelledby="subject-books-title">
-        <header class="template-section">
+        <header class="panel-heading">
           <div><h2 id="subject-books-title">分科目课本</h2><p>仅在编辑该科目的作业时显示。</p></div>
           <div class="template-controls">
             <v-select v-model="currentSubject" density="compact" hide-details :items="subjectOptions" label="科目" variant="outlined" />
@@ -50,7 +50,7 @@
       </section>
 
       <section class="template-panel" aria-labelledby="common-books-title">
-        <header class="template-section">
+        <header class="panel-heading">
           <div><h2 id="common-books-title">通用课本</h2><p>在所有科目的作业编辑弹窗中显示。</p></div>
           <v-btn prepend-icon="mdi-plus" variant="tonal" @click="addBook(commonBooks)">添加课本</v-btn>
         </header>
@@ -64,7 +64,7 @@
       </section>
 
       <section class="template-panel" aria-labelledby="template-prompts">
-        <header class="template-section">
+        <header class="panel-heading">
           <div><h2 id="template-prompts">保存提示语</h2><p>分别设置自动保存和手动保存时显示的说明。</p></div>
         </header>
         <div class="prompt-fields">
@@ -270,11 +270,8 @@ onMounted(load)
 
 <style scoped>
 .template-guide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--bg-card-sub); color: var(--text-2); font-size: var(--fs-md); line-height: 1.55; }
-.template-guide .v-btn, .template-section .v-btn { min-height: 44px; }
+.template-guide .v-btn, .panel-heading .v-btn { min-height: 44px; }
 .template-panel { min-width: 0; padding: clamp(14px, 3vw, 22px); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--bg-card); }
-.template-section { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-.template-section h2 { font-size: var(--fs-xl); }
-.template-section p { margin-top: 3px; color: var(--text-2); font-size: var(--fs-md); }
 .template-controls { display: grid; grid-template-columns: minmax(110px, 172px) auto; gap: 8px; align-items: center; }
 .template-empty { padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-xs); background: var(--bg-card-sub); color: var(--text-2); font-size: var(--fs-md); text-align: center; }
 .book-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: 6px 10px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-xs); background: var(--bg-card-sub); }

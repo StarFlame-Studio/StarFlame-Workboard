@@ -274,11 +274,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .mode-select {
   max-width: 220px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .update-btn {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   letter-spacing: 0;
 }
 
@@ -312,8 +312,14 @@ onBeforeUnmount(() => {
 }
 
 .about-link {
-  color: rgb(var(--v-theme-primary));
+  /* 行内链接是 13px 正文，亮色 primary(#f4511e) 在白底只有 3.48；用加深档 */
+  color: var(--brand-text);
   text-decoration: none;
+  /* 原来 display:inline，实测行高只有 18px，手机 15px，点击区过小；
+     抬到 24px 同时不撑高表格行 */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .about-link:hover {
   text-decoration: underline;

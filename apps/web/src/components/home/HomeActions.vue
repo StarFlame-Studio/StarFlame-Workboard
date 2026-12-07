@@ -109,7 +109,7 @@ defineEmits<{
   padding-inline: 20px !important;
   border-radius: 999px !important;
   box-shadow: none !important;
-  font-size: 15px;
+  font-size: var(--fs-base);
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -124,12 +124,14 @@ defineEmits<{
 
 .home-actions .act-upload {
   background: rgba(229, 72, 77, 0.16) !important;
-  color: #e5484d !important;
+  /* 下面 7 个按钮文字都是 15px 正文：亮色原色叠在自身 14~16% 浅底上只有 2.7~4.0，
+     全部换成加深档（实测 4.5~5.6）；暗色原色已达标，个别不到 4.5 的单独提亮 */
+  color: #b02f33 !important;
 }
 
 .home-actions .act-sync {
   background: rgba(46, 158, 99, 0.14) !important;
-  color: #2e9e63 !important;
+  color: #237a4c !important;
 }
 
 .home-actions .act-full {
@@ -139,32 +141,33 @@ defineEmits<{
 
 .home-actions .act-random {
   background: rgba(201, 128, 31, 0.16) !important;
-  color: #c9801f !important;
+  color: #985e00 !important;
 }
 
 .home-actions .act-exam {
   background: rgba(180, 85, 46, 0.16) !important;
-  color: #b4552e !important;
+  color: #a8451f !important;
 }
 
 .home-actions .act-list {
   background: rgba(244, 81, 30, 0.14) !important;
-  color: var(--brand-2, #f4511e) !important;
+  color: var(--brand-text, #bc3e17) !important;
 }
 
 .home-actions .act-transfer {
   background: rgba(47, 127, 209, 0.14) !important;
-  color: #2f7fd1 !important;
+  color: #286db4 !important;
 }
 
 .home-actions .act-test {
   background: rgba(122, 108, 216, 0.16) !important;
-  color: #7a6cd8 !important;
+  color: #5b4cc0 !important;
 }
 
+.v-theme--dark .home-actions .act-upload { color: #ff6b6f !important; }
 .v-theme--dark .home-actions .act-sync { color: #5ec38d !important; }
 .v-theme--dark .home-actions .act-random { color: #e0a049 !important; }
-.v-theme--dark .home-actions .act-exam { color: #d2794f !important; }
+.v-theme--dark .home-actions .act-exam { color: #e08a5f !important; }
 .v-theme--dark .home-actions .act-full { background: var(--bg-card-sub) !important; color: var(--text-2) !important; }
 .v-theme--dark .home-actions .act-list { color: #ff8a5c !important; }
 .v-theme--dark .home-actions .act-transfer { color: #86bcf5 !important; }

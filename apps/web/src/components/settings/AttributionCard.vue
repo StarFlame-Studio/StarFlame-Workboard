@@ -41,13 +41,15 @@ import SettingsCard from '@/components/settings/SettingsCard.vue'
 
 .attribution-text {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.75;
   color: var(--text-2, #4a423a);
 }
 
 .attribution-text b {
-  color: var(--sf-primary, #e2683c);
+  /* --sf-primary 在全站都没有定义，实际一直在用 fallback #e2683c（白底 3.34）；
+     改用已定义的加深品牌文字色 */
+  color: var(--brand-text, #bc3e17);
   font-weight: 700;
 }
 
@@ -60,7 +62,7 @@ import SettingsCard from '@/components/settings/SettingsCard.vue'
 
 @media (max-width: 700px) {
   .attribution-text {
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 }
 </style>

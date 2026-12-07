@@ -181,13 +181,13 @@ watch(
 }
 .cred-value {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 18px;
+  font-size: var(--fs-xl);
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 .link-text {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
   word-break: break-all;
   opacity: 0.85;

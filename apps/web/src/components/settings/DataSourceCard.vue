@@ -154,6 +154,62 @@
       </v-card>
     </v-dialog>
 
+    <v-dialog v-model="loginOpen" max-width="460" persistent>
+      <v-card>
+        <v-card-title class="text-h6 d-flex align-center">
+          <v-icon class="mr-2" color="primary" icon="mdi-cloud-check-outline" />
+          登录并切回星焰作业板API
+        </v-card-title>
+        <v-card-text>
+          <p class="text-body-2 mb-4">
+            这是本设备第一次从本地模式切回在线模式。请填写班级码、授权码和设备名称，登录成功后才会切换数据源。
+          </p>
+          <v-text-field
+            v-model="loginClassCode"
+            autocomplete="off"
+            autocapitalize="off"
+            class="mb-2"
+            density="comfortable"
+            label="班级码"
+            placeholder="例如 xingyan-2026"
+            prepend-inner-icon="mdi-key-variant"
+            :spellcheck="false"
+            variant="outlined"
+          />
+          <v-text-field
+            v-model="loginAccessCode"
+            autocomplete="off"
+            autocapitalize="off"
+            class="mb-2"
+            density="comfortable"
+            label="授权码"
+            prepend-inner-icon="mdi-key-chain-variant"
+            :spellcheck="false"
+            variant="outlined"
+          />
+          <v-text-field
+            v-model="loginDeviceName"
+            autocomplete="off"
+            counter="64"
+            density="comfortable"
+            label="设备名称"
+            maxlength="64"
+            placeholder="例如 高二(18)班一体机"
+            prepend-inner-icon="mdi-monitor"
+            variant="outlined"
+            @keyup.enter="submitLogin"
+          />
+          <v-alert v-if="loginError" class="mt-2" density="compact" type="error" variant="tonal">
+            {{ loginError }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-btn variant="text" @click="cancelLogin">取消</v-btn>
+          <v-btn :loading="loggingIn" color="primary" variant="elevated" @click="submitLogin">登录并切换</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-snackbar v-model="snack.show" :color="snack.color" timeout="2400">{{ snack.text }}</v-snackbar>
   </settings-group>
 </template>
@@ -176,7 +232,9 @@ import {
   setMode,
 } from '@/lib/dataSource'
 import { getClassCache } from '@/lib/localCache'
+import { navigate } from '@/lib/nav'
 import { offlineUi, retryNow } from '@/lib/offline'
+import { randomUuid } from '@/lib/uuid'
 import { useSessionStore } from '@/stores/session'
 import SettingsGroup from '@/components/settings/SettingGroup.vue'
 import DeviceBindingReset from '@/components/settings/DeviceBindingReset.vue'
@@ -217,6 +275,104 @@ const syncing = ref(false)
 const switching = ref(false)
 const confirmOpen = ref(false)
 const snapshotAt = ref('未缓存')
+
+// ---- 首次从本地模式切回在线：必须先登录 ----
+const UUID_KEY = 'sf.deviceUuid'
+const NAME_KEY = 'sf.deviceName'
+
+const loginOpen = ref(false)
+const loginClassCode = ref('')
+const loginAccessCode = ref('')
+const loginDeviceName = ref('')
+const loginError = ref('')
+const loggingIn = ref(false)
+/** 登录成功后怎么切：flush 立即同步 / discard 丢弃 / confirm 先让用户选 */
+let afterLogin: 'flush' | 'discard' | 'confirm' = 'flush'
+/** 本次会话刚完成首次登录：切换完成后需要整页跳转，让在线数据重新加载 */
+let justLoggedIn = false
+
+function ensureUuid(): string {
+  let uuid = localStorage.getItem(UUID_KEY)
+  if (!uuid) {
+    uuid = randomUuid()
+    localStorage.setItem(UUID_KEY, uuid)
+  }
+  return uuid
+}
+
+/** 本机还没有设备令牌 = 这台设备从没登录过在线班级 */
+function needsLogin(): boolean {
+  try {
+    return !localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)
+  } catch {
+    return true
+  }
+}
+
+function openLogin(next: 'flush' | 'discard' | 'confirm'): void {
+  afterLogin = next
+  loginError.value = ''
+  if (!loginDeviceName.value) {
+    try {
+      loginDeviceName.value = localStorage.getItem(NAME_KEY) ?? ''
+    } catch {
+      // 隐私模式下忽略
+    }
+  }
+  loginOpen.value = true
+}
+
+function cancelLogin(): void {
+  loginOpen.value = false
+  currentProvider.value = modeToProvider(ds.mode)
+}
+
+async function submitLogin(): Promise<void> {
+  if (loggingIn.value) return
+  const classCode = loginClassCode.value.trim()
+  const accessCode = loginAccessCode.value.trim()
+  const deviceName = loginDeviceName.value.trim()
+  if (!classCode || !accessCode || !deviceName) {
+    loginError.value = '班级码、授权码和设备名称都必须填写'
+    return
+  }
+  if (classCode.length < 4 || !/^[\x21-\x7E]+$/.test(classCode)) {
+    loginError.value = '班级码至少 4 位，且只能使用字母、数字与符号（不含空格）'
+    return
+  }
+  if (accessCode.length < 6 || !/^[\x21-\x7E]+$/.test(accessCode)) {
+    loginError.value = '授权码至少 6 位，且只能使用字母、数字与符号（不含空格）'
+    return
+  }
+  loggingIn.value = true
+  loginError.value = ''
+  try {
+    const result = await session.login(classCode, accessCode, ensureUuid(), deviceName)
+    const finalName = result?.device?.name ?? ''
+    if (finalName) {
+      loginDeviceName.value = finalName
+      try {
+        localStorage.setItem(NAME_KEY, finalName)
+      } catch {
+        // 隐私模式下忽略
+      }
+    }
+    loginOpen.value = false
+    justLoggedIn = true
+    if (afterLogin === 'confirm') {
+      confirmOpen.value = true
+      return
+    }
+    await switchToApi(afterLogin === 'discard')
+    // 首次登录成功：整页跳到看板，让在线数据重新加载（教师设备先进首页）
+    navigate(result?.role === 'teacher' ? 'home' : 'board')
+  } catch (e) {
+    // 登录失败：保持在本地模式，把服务端原因留在弹窗里
+    loginError.value = e instanceof Error ? e.message : '登录失败，请检查班级码与授权码'
+  } finally {
+    loggingIn.value = false
+  }
+}
 
 /** 断网自动切换的当前状态文案 */
 const offlineTone = computed(() => {
@@ -335,6 +491,10 @@ function reloadData(): void {
 
 function onSelect(value: string): void {
   if (switching.value || value === currentProvider.value) return
+  if (value === PROVIDER_API && needsLogin()) {
+    openLogin(ds.pending > 0 ? 'confirm' : 'flush')
+    return
+  }
   if (value === PROVIDER_API && ds.pending > 0) {
     confirmOpen.value = true
     return
@@ -401,12 +561,24 @@ async function switchToApi(discard: boolean): Promise<void> {
   }
 }
 
-function flushThenSwitch(): void {
-  void switchToApi(false)
+async function flushThenSwitch(): Promise<void> {
+  if (needsLogin()) {
+    confirmOpen.value = false
+    openLogin('flush')
+    return
+  }
+  await switchToApi(false)
+  if (justLoggedIn) navigate(session.role === 'teacher' ? 'home' : 'board')
 }
 
-function discardThenSwitch(): void {
-  void switchToApi(true)
+async function discardThenSwitch(): Promise<void> {
+  if (needsLogin()) {
+    confirmOpen.value = false
+    openLogin('discard')
+    return
+  }
+  await switchToApi(true)
+  if (justLoggedIn) navigate(session.role === 'teacher' ? 'home' : 'board')
 }
 
 function cancelSwitch(): void {
@@ -491,20 +663,20 @@ onMounted(() => {
 .device-info-row dt {
   color: rgb(var(--v-theme-on-surface));
   opacity: 0.6;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 
 .device-info-row dd {
   margin: 0;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   overflow-wrap: anywhere;
 }
 
 .device-info-url {
   font-family: var(--sf-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* 极窄屏：标签在上、值在下，避免长接口地址挤压左列 */

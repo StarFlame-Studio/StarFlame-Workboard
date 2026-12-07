@@ -108,7 +108,7 @@ async function submit(): Promise<void> {
 }
 
 .notice-reply__title {
-  font-size: 14px;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--text-1, inherit);
 }
@@ -130,13 +130,13 @@ async function submit(): Promise<void> {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-3, rgba(128, 128, 128, 0.9));
   margin-bottom: 2px;
 }
 
 .notice-reply__text {
-  font-size: 14px;
+  font-size: var(--fs-md);
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
@@ -154,7 +154,7 @@ async function submit(): Promise<void> {
 }
 
 .notice-reply__error {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: rgb(var(--v-theme-error));
 }
 </style>

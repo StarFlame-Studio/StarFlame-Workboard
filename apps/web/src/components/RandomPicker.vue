@@ -15,7 +15,7 @@
           <div class="d-flex align-center justify-center mb-8">
             <v-btn :disabled="count <= 1" color="primary" icon="mdi-minus" size="large" variant="tonal" @click="count > 1 && count--" />
             <div class="mx-8" style="min-width: 90px">
-              <span class="num" style="font-size: 56px; font-weight: 700; line-height: 1">{{ count }}</span>
+              <span class="num picker-count">{{ count }}</span>
               <span class="ml-1 text-body-1">人</span>
             </div>
             <v-btn :disabled="count >= maxCount" color="primary" icon="mdi-plus" size="large" variant="tonal" @click="count < maxCount && count++" />
@@ -279,8 +279,14 @@ function close(): void {
 </script>
 
 <style scoped>
+.picker-count {
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
 .result-chip {
-  font-size: 22px;
+  font-size: var(--fs-2xl);
   padding: 0 20px;
   height: 56px;
 }

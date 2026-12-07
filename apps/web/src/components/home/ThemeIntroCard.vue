@@ -82,7 +82,7 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 .theme-sub {
   white-space: normal !important;
   line-height: 1.5;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   padding-bottom: 0;
 }
 .theme-options {
@@ -101,7 +101,7 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
   background: transparent;
   color: inherit;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   transition: transform 0.16s ease, border-color 0.16s ease;
 }
