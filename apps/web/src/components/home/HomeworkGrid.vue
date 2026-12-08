@@ -79,7 +79,7 @@
             'cursor-pointer': !isEditingDisabled,
           }"
           border
-          class="glow-track grid-item-inner"
+          class="glow-track grid-item-inner attendance-card"
           @click="handleCardClick('attendance')"
           @mousemove="handleMouseMove"
           @touchmove="handleTouchMove"
@@ -879,6 +879,19 @@ function handleTouchMove(event: TouchEvent): void {
   font-size: calc(var(--fs-base) * var(--card-font-scale, 1));
   line-height: 1.6;
   color: rgb(var(--v-theme-on-surface));
+}
+
+/* 出勤卡片是内联在网格里的 v-card，标题与数字也要跟着单卡字号缩放走 */
+.attendance-card :deep(.v-card-title) {
+  font-size: calc(var(--fs-lg) * var(--card-font-scale, 1)) !important;
+}
+
+.attendance-card :deep(.text-h6) {
+  font-size: calc(var(--fs-2xl) * var(--card-font-scale, 1)) !important;
+}
+
+.attendance-card :deep(.v-card-text) {
+  font-size: calc(var(--fs-sm) * var(--card-font-scale, 1));
 }
 
 </style>

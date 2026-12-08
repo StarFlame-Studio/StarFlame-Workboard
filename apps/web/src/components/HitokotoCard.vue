@@ -36,14 +36,15 @@ let timer: number | undefined
 let requestSeq = 0
 
 const contentStyle = computed(() => ({
-  fontSize: fontSize.value * HITOKOTO_FONT_RATIO + 'px',
+  // 乘上卡片自己的字号缩放（--card-font-scale 由看板网格项下发）
+  fontSize: `calc(${fontSize.value * HITOKOTO_FONT_RATIO}px * var(--card-font-scale, 1))`,
   whiteSpace: 'pre-wrap' as const,
   lineHeight: '1.6',
   textAlign: 'left' as const,
 }))
 
 const authorStyle = computed(() => ({
-  fontSize: fontSize.value * HITOKOTO_FONT_RATIO * AUTHOR_FONT_RATIO + 'px',
+  fontSize: `calc(${fontSize.value * HITOKOTO_FONT_RATIO * AUTHOR_FONT_RATIO}px * var(--card-font-scale, 1))`,
   textAlign: 'left' as const,
 }))
 

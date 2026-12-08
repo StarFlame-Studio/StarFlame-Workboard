@@ -255,7 +255,7 @@ onBeforeUnmount(() => {
 
 .time-display {
   /* 以卡片宽度等比缩放，宽屏时尽量撑满左侧空间，窄时自动缩小，永不溢出 */
-  font-size: clamp(1.5rem, 15cqw, 4.6rem);
+  font-size: calc(clamp(1.5rem, 15cqw, 4.6rem) * var(--card-font-scale, 1));
   font-weight: 500;
   line-height: 1.05;
   letter-spacing: -0.02em;
@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
 }
 
 .date-line {
-  font-size: clamp(var(--fs-xs), 3.4cqw, var(--fs-base));
+  font-size: calc(clamp(var(--fs-xs), 3.4cqw, var(--fs-base)) * var(--card-font-scale, 1));
   opacity: 0.75;
   margin-top: 10px;
   white-space: nowrap;
@@ -359,7 +359,7 @@ onBeforeUnmount(() => {
 }
 
 .school-countdown {
-  font-size: clamp(var(--fs-base), 4.6cqw, var(--fs-2xl));
+  font-size: calc(clamp(var(--fs-base), 4.6cqw, var(--fs-2xl)) * var(--card-font-scale, 1));
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
@@ -408,13 +408,13 @@ onBeforeUnmount(() => {
 
   /* —— 第一板块：放大 —— */
   .time-display {
-    font-size: clamp(2.2rem, 26cqw, 3.6rem);
+    font-size: calc(clamp(2.2rem, 26cqw, 3.6rem) * var(--card-font-scale, 1));
     line-height: 1;
   }
 
   .date-line {
     margin-top: 6px;
-    font-size: clamp(var(--fs-sm), 4cqw, var(--fs-lg));
+    font-size: calc(clamp(var(--fs-sm), 4cqw, var(--fs-lg)) * var(--card-font-scale, 1));
     font-weight: 500;
     opacity: 0.82;
   }
@@ -441,7 +441,7 @@ onBeforeUnmount(() => {
   }
 
   .school-countdown {
-    font-size: var(--fs-base);
+    font-size: calc(var(--fs-base) * var(--card-font-scale, 1));
     font-weight: 600;
     margin-top: 0;
   }

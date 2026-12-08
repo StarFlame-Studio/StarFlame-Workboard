@@ -71,7 +71,7 @@ function reset(): void {
 }
 
 .tool-value {
-  font-size: clamp(2rem, 16cqw, var(--fs-hero));
+  font-size: calc(clamp(2rem, 16cqw, var(--fs-hero)) * var(--card-font-scale, 1));
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;

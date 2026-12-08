@@ -80,7 +80,14 @@ function applyPreset(seconds: number): void {
 }
 
 function toggle(): void {
-  if (running.value) pauseTimer()
+  if (running.value) {
+    pauseTimer()
+    return
+  }
+  // 快捷卡片的「开始」必须自己上膛：预设/重置后 armed=false，
+  // 直接调无参 startTimer() 会被 lib 里的未上膛判断挡掉，表现为点了没反应。
+  const timer = timeTools.timer
+  if (!timer.armed || timer.remainingMs <= 0) startTimer(timer.durationMs)
   else startTimer()
 }
 
@@ -113,7 +120,7 @@ function reset(): void {
 }
 
 .tool-value {
-  font-size: clamp(2rem, 16cqw, var(--fs-hero));
+  font-size: calc(clamp(2rem, 16cqw, var(--fs-hero)) * var(--card-font-scale, 1));
   font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;

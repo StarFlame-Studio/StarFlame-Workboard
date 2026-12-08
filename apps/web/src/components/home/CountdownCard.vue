@@ -82,12 +82,12 @@ onBeforeUnmount(() => {
 }
 
 .countdown-label {
-  font-size: var(--fs-sm);
+  font-size: calc(var(--fs-sm) * var(--card-font-scale, 1));
   opacity: 0.65;
 }
 
 .countdown-value {
-  font-size: clamp(1.6rem, 13cqw, 3rem);
+  font-size: calc(clamp(1.6rem, 13cqw, 3rem) * var(--card-font-scale, 1));
   font-weight: 700;
   line-height: 1.2;
   margin-top: 2px;
@@ -98,7 +98,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   width: 100%;
-  font-size: var(--fs-xs);
+  font-size: calc(var(--fs-xs) * var(--card-font-scale, 1));
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
 }
