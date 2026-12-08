@@ -1,0 +1,73 @@
+<!--
+  桌面端常驻悬浮球设置：总开关 + 菜单项多选。
+  默认关闭；开启后主进程在屏幕边缘常驻一个小球，点开是扇形菜单。
+-->
+<template>
+  <v-card class="settings-card" rounded="lg" variant="outlined">
+    <v-card-title class="d-flex align-center">
+      <v-icon class="mr-2" color="primary">mdi-circle</v-icon>
+      桌面悬浮球
+      <v-spacer />
+      <v-switch
+        :model-value="config.enabled"
+        color="primary"
+        density="compact"
+        hide-details
+        inset
+        @update:model-value="onToggle"
+      />
+    </v-card-title>
+    <v-card-text>
+      <p class="text-body-2 text-medium-emphasis mb-3">
+        开启后屏幕边缘常驻一个星焰图标，点一下展开菜单；可拖动，松手自动贴边。默认关闭。
+      </p>
+
+      <div class="text-subtitle-2 mb-2">菜单功能</div>
+      <div class="d-flex flex-wrap ga-2">
+        <v-chip
+          v-for="option in FLOATING_MENU_OPTIONS"
+          :key="option.id"
+          :prepend-icon="option.icon"
+          :color="config.items.includes(option.id) ? 'primary' : undefined"
+          :variant="config.items.includes(option.id) ? 'flat' : 'outlined'"
+          @click="toggleItem(option.id)"
+        >
+          {{ option.label }}
+        </v-chip>
+      </div>
+      <p class="text-caption text-medium-emphasis mt-2">
+        「布置作业」会先列科目，选中后在屏幕中间弹出对应科目的作业窗。
+      </p>
+    </v-card-text>
+  </v-card>
+</template>
+
+<script setup lang="ts">
+import {
+  FLOATING_MENU_OPTIONS,
+  floatingMenuConfig,
+  setFloatingEnabled,
+  setFloatingMenuItems,
+  type FloatingMenuItemId,
+} from '@/lib/desktopFloating'
+
+const config = floatingMenuConfig
+
+function onToggle(value: unknown): void {
+  setFloatingEnabled(Boolean(value))
+}
+
+function toggleItem(id: FloatingMenuItemId): void {
+  const items = config.value.items.includes(id)
+    ? config.value.items.filter((item) => item !== id)
+    : [...config.value.items, id]
+  setFloatingMenuItems(items)
+}
+
+</script>
+
+<style scoped>
+.settings-card {
+  margin-bottom: 16px;
+}
+</style>

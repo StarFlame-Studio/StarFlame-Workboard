@@ -15,6 +15,7 @@ import VersionBadge from '@/components/VersionBadge.vue'
 import UpdateNoticeDialog from '@/components/UpdateNoticeDialog.vue'
 import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
+import { initDesktopFloating } from '@/lib/desktopFloating'
 import { initSilentUpdatePreference } from '@/lib/updatePreference'
 import { initScrollPerf } from '@/lib/scrollPerf'
 import { loadReleaseNotes } from '@/lib/changelogStore'
@@ -211,6 +212,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
   }
 
   app.mount('#app')
+
+  // 桌面端常驻悬浮球：推送开关配置并接住它发来的菜单动作
+  try {
+    initDesktopFloating()
+  } catch (err) {
+    console.error('[boot] 桌面悬浮球初始化失败：', err)
+  }
 
   // 全站常驻心跳：后台的「在线」判据是最近 3 分钟内有活动，
   // 只靠看板页挂载时发一次会让休眠/切网/重连后的设备长期显示离线

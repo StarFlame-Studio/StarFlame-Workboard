@@ -223,6 +223,7 @@
         <!-- 通知铃声与桌面通知 -->
         <template v-else-if="activeTab === 'notification' && !noticeUnsupported">
           <desktop-notice-card v-if="isDesktop" :model="settings" @save="saveAll" @update="onSettingUpdate" />
+          <desktop-floating-card v-if="isDesktop" />
           <notification-sound-card :model="settings" @save="saveAll" @update="onSettingUpdate" />
         </template>
 
@@ -322,6 +323,7 @@ import BackgroundSettingsCard from '@/components/settings/BackgroundSettingsCard
 import CardThemeCard from '@/components/settings/CardThemeCard.vue'
 import NotificationSoundCard from '@/components/settings/NotificationSoundCard.vue'
 import DesktopNoticeCard from '@/components/settings/DesktopNoticeCard.vue'
+import DesktopFloatingCard from '@/components/settings/DesktopFloatingCard.vue'
 import HitokotoSettingsCard from '@/components/settings/HitokotoSettingsCard.vue'
 import FormSkeleton from '@/components/skeleton/FormSkeleton.vue'
 import { syncUpdateSchedule } from '@/lib/updateScheduleSync'

@@ -34,6 +34,20 @@ const api = {
     popup: (payload: unknown) => ipcRenderer.invoke('sf:notice:popup', payload) as Promise<boolean>,
     hide: () => ipcRenderer.invoke('sf:notice:popup:hide') as Promise<boolean>,
   },
+  floating: {
+    /** 设置页开关与菜单项：enabled 控制悬浮球是否常驻 */
+    configure: (config: { enabled: boolean; items: string[] }) =>
+      ipcRenderer.invoke('sf:floating:configure', config) as Promise<boolean>,
+    /** 把科目清单交给主进程，悬浮球的「布置作业」用它列科目 */
+    setSubjects: (subjects: Array<{ id: string; name: string }>) =>
+      ipcRenderer.invoke('sf:floating:subjects', subjects) as Promise<boolean>,
+    /** 悬浮球点了菜单项：网页端负责打开对应界面 */
+    onAction: (cb: (payload: { kind: string; subjectId?: string }) => void) => {
+      const handler = (_e: unknown, payload: { kind: string; subjectId?: string }): void => cb(payload)
+      ipcRenderer.on('sf:floating:action', handler)
+      return () => ipcRenderer.removeListener('sf:floating:action', handler)
+    },
+  },
   cache: {
     read: (key: string) => ipcRenderer.invoke('sf:cache:read', key),
     write: (key: string, value: unknown) => ipcRenderer.invoke('sf:cache:write', key, value),

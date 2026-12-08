@@ -674,6 +674,8 @@
     <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
   </a>
 
+  <!-- 桌面悬浮球「计时器 / 秒表」直接打开的全屏页 -->
+  <TimeCardFullscreen v-model="showTimeTools" :initial-mode="timeToolsMode" />
 </template>
 
 <script setup lang="ts">
@@ -741,6 +743,8 @@ import AttendanceManagementDialog from '@/components/attendance/AttendanceManage
 import HomeworkEditDialog from '@/components/HomeworkEditDialog.vue'
 import FloatingToolbar from '@/components/FloatingToolbar.vue'
 import RandomPicker from '@/components/RandomPicker.vue'
+import TimeCardFullscreen from '@/components/TimeCardFullscreen.vue'
+import { pushFloatingSubjects, setFloatingActionHandler, type FloatingAction } from '@/lib/desktopFloating'
 import PwaInstallCard from '@/components/PwaInstallCard.vue'
 import UrgentNotificationDialog from '@/components/UrgentNotificationDialog.vue'
 import TutorialPromptDialog from '@/components/tutorial/TutorialPromptDialog.vue'
@@ -1131,6 +1135,7 @@ function handleFreshNotices(): void {
 let refreshTimer: number | undefined
 let stopRealtime: (() => void) | undefined
 let stopStatus: (() => void) | undefined
+let stopFloatingWatch: (() => void) | undefined
 const realtimeOnline = ref(false)
 const latency = ref<number | null>(null)
 let stopLatency: (() => void) | undefined
@@ -2320,6 +2325,29 @@ function openRandomPicker(): void {
   randomOpen.value = true
 }
 
+// ---------- 桌面端常驻悬浮球 ----------
+const showTimeTools = ref(false)
+const timeToolsMode = ref<'timer' | 'stopwatch'>('timer')
+
+function handleFloatingAction(action: FloatingAction): void {
+  if (action.kind === 'homework' && action.subjectId) {
+    void openEditorById(action.subjectId)
+    return
+  }
+  if (action.kind === 'random') {
+    openRandomPicker()
+    return
+  }
+  if (action.kind === 'timer' || action.kind === 'stopwatch') {
+    timeToolsMode.value = action.kind
+    showTimeTools.value = true
+  }
+}
+
+function syncFloatingSubjects(): void {
+  pushFloatingSubjects(board.subjects.map((subject) => ({ id: subject.id, name: subject.name })))
+}
+
 /** 打开发送通知（教程里的「点一下发送通知」；三个入口共用） */
 function openNoticeDialog(): void {
   if (!noticeSupported.value) {
@@ -2520,6 +2548,13 @@ onMounted(async () => {
     })()
   }, AUTO_DATE_INTERVAL)
   await applyPendingSettingsRefresh()
+  // 桌面端常驻悬浮球：接住菜单动作，并把科目清单同步给它
+  setFloatingActionHandler(handleFloatingAction)
+  syncFloatingSubjects()
+  stopFloatingWatch = watch(
+    () => board.subjects.map((subject) => subject.id + subject.name).join('|'),
+    syncFloatingSubjects,
+  )
   // 教程等看板数据到位后再问，避免弹窗压着骨架屏
   maybeAskTutorial()
   // 心跳由全局 presence 模块统一维持（页面可见期间每 45 秒一次），这里不再单独发送
@@ -2566,6 +2601,8 @@ onBeforeUnmount(() => {
   stopRealtime?.()
   stopStatus?.()
   stopLatency?.()
+  stopFloatingWatch?.()
+  setFloatingActionHandler(null)
   // 不断开实时连接：连接由全局持有，供其它页面与后台指令使用
   window.removeEventListener('resize', syncIsMobile)
   window.removeEventListener('beforeinstallprompt', onBeforeInstall)

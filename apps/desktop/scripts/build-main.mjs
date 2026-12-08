@@ -32,5 +32,6 @@ const shared = {
 
 await build({ ...shared, entryPoints: [resolve(import.meta.dirname, '../src/main/index.ts')], outfile: resolve(outBase, 'main/index.js') })
 await build({ ...shared, entryPoints: [resolve(import.meta.dirname, '../src/preload/index.ts')], outfile: resolve(outBase, 'preload/index.js') })
+await build({ ...shared, entryPoints: [resolve(import.meta.dirname, '../src/preload/floating.ts')], outfile: resolve(outBase, 'preload/floating.js') })
 await build({ ...shared, entryPoints: [resolve(import.meta.dirname, '../src/preload/updatePopup.ts')], outfile: resolve(outBase, 'preload/updatePopup.js') })
 console.log('[build-main] channel=' + channel + ' done')

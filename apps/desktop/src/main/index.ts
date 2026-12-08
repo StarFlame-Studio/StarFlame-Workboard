@@ -7,6 +7,7 @@ import { setupAutoUpdate } from './updater'
 import { loadUpdateSchedule } from './updateSchedule'
 import { runDevCapture } from './devcapture'
 import { createTray, destroyTray, showMainWindow } from './tray'
+import { destroyFloating, initFloating } from './floating'
 import { setQuitting } from './appState'
 
 const APP_USER_MODEL_ID = 'cn.yanhuoyiyou.starflame.workboard'
@@ -49,6 +50,7 @@ if (!gotLock) {
     detectStartupNotice()
     registerIpcHandlers()
     const win = await createMainWindow()
+    initFloating()
     createTray()
     // 先读上次落盘的作息表，更新器启动后闸门立即生效
     loadUpdateSchedule()
@@ -67,6 +69,7 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     setQuitting(true)
+    destroyFloating()
     destroyTray()
   })
 }
