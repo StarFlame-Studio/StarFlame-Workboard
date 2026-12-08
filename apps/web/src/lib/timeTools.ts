@@ -26,6 +26,8 @@ export interface StopwatchState {
   running: boolean
   startedAt: number | null
   elapsedMs: number
+  /** 每次计次时的累计毫秒数，按时间先后排列 */
+  laps: number[]
 }
 
 function blankTimer(durationMs = DEFAULT_TIMER_MS): TimerState {
@@ -52,7 +54,7 @@ export const timeTools = reactive({
   timer: blankTimer() as TimerState,
   /** 计时器页面里额外创建的计时器（与主计时器同时各自计时） */
   extraTimers: [] as TimerEntry[],
-  stopwatch: { running: false, startedAt: null, elapsedMs: 0 } as StopwatchState,
+  stopwatch: { running: false, startedAt: null, elapsedMs: 0, laps: [] } as StopwatchState,
 })
 
 /** 任意一个计时器的剩余毫秒数 */
@@ -160,7 +162,18 @@ export function resetStopwatch(): void {
   stopwatch.running = false
   stopwatch.startedAt = null
   stopwatch.elapsedMs = 0
+  stopwatch.laps = []
   timeTools.now = Date.now()
+}
+
+/** 记录一次计次（累计时间），重复点击同一时刻不会重复入列 */
+export function lapStopwatch(): void {
+  const stopwatch = timeTools.stopwatch
+  const elapsed = stopwatchElapsedMs()
+  if (elapsed <= 0) return
+  const last = stopwatch.laps[stopwatch.laps.length - 1]
+  if (last !== undefined && elapsed - last < 50) return
+  stopwatch.laps.push(elapsed)
 }
 
 function pad(value: number): string {
@@ -248,6 +261,9 @@ function load(): void {
       timeTools.stopwatch.running = Boolean(stopwatch.running)
       timeTools.stopwatch.startedAt = typeof stopwatch.startedAt === 'number' ? stopwatch.startedAt : null
       timeTools.stopwatch.elapsedMs = num(stopwatch.elapsedMs, 0)
+      timeTools.stopwatch.laps = Array.isArray(stopwatch.laps)
+        ? stopwatch.laps.filter((lap: unknown) => typeof lap === 'number' && Number.isFinite(lap) && lap >= 0)
+        : []
     }
   } catch {
     // 数据损坏时按默认值继续

@@ -111,7 +111,23 @@
             variant="elevated"
             @click="toggleStopwatch"
           />
+          <v-btn
+            class="ml-3"
+            :disabled="!stopwatchRunning"
+            icon="mdi-flag-plus"
+            size="large"
+            variant="tonal"
+            title="计次"
+            @click="lapStopwatch"
+          />
           <v-btn class="ml-3" :disabled="stopwatchRunning" icon="mdi-restart" size="large" variant="tonal" @click="resetStopwatch" />
+        </div>
+        <div v-if="stopwatchLaps.length" class="fs-lap-list">
+          <div v-for="lap in stopwatchLaps" :key="lap.index" class="fs-lap-row">
+            <span class="fs-lap-index">第 {{ lap.index }} 圈</span>
+            <span class="fs-lap-seg num">{{ lap.segText }}</span>
+            <span class="fs-lap-total num">{{ lap.totalText }}</span>
+          </div>
         </div>
         <div v-if="stopwatchRunning" class="text-caption text-medium-emphasis mt-4">
           关闭页面后仍在后台继续计时
@@ -141,6 +157,7 @@ import { serverNow, startTimeSync } from '@/lib/serverTime'
 import {
   createTimer,
   formatClock,
+  lapStopwatch,
   pauseStopwatch,
   pauseTimerOf,
   removeTimer,
@@ -288,6 +305,20 @@ function removeRow(row: TimerRow): void {
 // ---------- 秒表 ----------
 const stopwatchRunning = computed(() => timeTools.stopwatch.running)
 const stopwatchText = computed(() => formatClock(stopwatchElapsedMs(), true))
+/** 倒序展示：最新一圈在最上面；每圈显示本段用时与累计用时 */
+const stopwatchLaps = computed(() => {
+  const laps = timeTools.stopwatch.laps
+  return laps
+    .map((total, i) => {
+      const prev = i > 0 ? laps[i - 1] : 0
+      return {
+        index: i + 1,
+        segText: formatClock(total - prev, true),
+        totalText: formatClock(total, true),
+      }
+    })
+    .reverse()
+})
 
 function toggleStopwatch(): void {
   if (stopwatchRunning.value) pauseStopwatch()
@@ -473,6 +504,46 @@ onBeforeUnmount(() => {
   font-weight: 300;
   line-height: 1;
   letter-spacing: -0.02em;
+}
+
+.fs-lap-list {
+  width: min(92vw, 560px);
+  max-height: 28vh;
+  overflow-y: auto;
+  margin-top: 2.6vh;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fs-lap-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.fs-lap-index {
+  flex: 0 0 auto;
+  min-width: 5.5em;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+  font-size: 0.9rem;
+}
+
+.fs-lap-seg {
+  flex: 1 1 auto;
+  text-align: right;
+  font-size: 1.05rem;
+}
+
+.fs-lap-total {
+  flex: 0 0 auto;
+  min-width: 6.5em;
+  text-align: right;
+  color: rgba(var(--v-theme-on-surface), 0.65);
+  font-size: 0.95rem;
 }
 
 .fs-actions {
