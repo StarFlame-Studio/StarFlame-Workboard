@@ -15,7 +15,7 @@ function readCorner(): BadgeCorner {
   } catch {
     // 隐私模式下 localStorage 不可用，落到默认值
   }
-  return 'top-right'
+  return 'top-left'
 }
 
 /** 最小化停靠位置（设置里可改） */

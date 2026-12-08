@@ -69,7 +69,7 @@ import { badgeCorner, setBadgeCorner, type BadgeCorner } from '@/lib/timeToolsBa
 const config = floatingMenuConfig
 
 const CORNER_OPTIONS: Array<{ id: BadgeCorner; label: string }> = [
-  { id: 'top-left', label: '左上角' },
+  { id: 'top-left', label: '左上角（默认）' },
   { id: 'top-right', label: '右上角' },
   { id: 'bottom-left', label: '左下角' },
   { id: 'bottom-right', label: '右下角' },
