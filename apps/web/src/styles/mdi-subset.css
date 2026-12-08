@@ -855,3 +855,6 @@
 .mdi-white-balance-sunny::before {
   content: "\F05A8";
 }
+.mdi-window-minimize::before {
+  content: "\F05B0";
+}

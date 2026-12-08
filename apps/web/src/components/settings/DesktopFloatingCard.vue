@@ -38,6 +38,20 @@
       <p class="text-caption text-medium-emphasis mt-2">
         「布置作业」会先列科目，选中后在屏幕中间弹出对应科目的作业窗。
       </p>
+
+      <v-divider class="my-4" />
+      <div class="text-subtitle-2 mb-2">计时器/秒表最小化位置</div>
+      <div class="d-flex flex-wrap ga-2">
+        <v-chip
+          v-for="corner in CORNER_OPTIONS"
+          :key="corner.id"
+          :color="badgeCorner === corner.id ? 'primary' : undefined"
+          :variant="badgeCorner === corner.id ? 'flat' : 'outlined'"
+          @click="setBadgeCorner(corner.id)"
+        >
+          {{ corner.label }}
+        </v-chip>
+      </div>
     </v-card-text>
   </v-card>
 </template>
@@ -50,8 +64,16 @@ import {
   setFloatingMenuItems,
   type FloatingMenuItemId,
 } from '@/lib/desktopFloating'
+import { badgeCorner, setBadgeCorner, type BadgeCorner } from '@/lib/timeToolsBadge'
 
 const config = floatingMenuConfig
+
+const CORNER_OPTIONS: Array<{ id: BadgeCorner; label: string }> = [
+  { id: 'top-left', label: '左上角' },
+  { id: 'top-right', label: '右上角' },
+  { id: 'bottom-left', label: '左下角' },
+  { id: 'bottom-right', label: '右下角' },
+]
 
 function onToggle(value: unknown): void {
   setFloatingEnabled(Boolean(value))

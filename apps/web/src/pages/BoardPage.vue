@@ -674,8 +674,14 @@
     <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
   </a>
 
-  <!-- 桌面悬浮球「计时器 / 秒表」直接打开的全屏页 -->
-  <TimeCardFullscreen v-model="showTimeTools" :initial-mode="timeToolsMode" />
+  <!-- 桌面悬浮球「计时器 / 秒表」：弹窗形态，最小化后变成角落浮标 -->
+  <TimeCardFullscreen
+    v-model="showTimeTools"
+    compact
+    :initial-mode="timeToolsMode"
+    @minimize="onToolsMinimize"
+  />
+  <TimeToolsBadge @restore="restoreTools" />
 </template>
 
 <script setup lang="ts">
@@ -744,6 +750,9 @@ import HomeworkEditDialog from '@/components/HomeworkEditDialog.vue'
 import FloatingToolbar from '@/components/FloatingToolbar.vue'
 import RandomPicker from '@/components/RandomPicker.vue'
 import TimeCardFullscreen from '@/components/TimeCardFullscreen.vue'
+import TimeToolsBadge from '@/components/TimeToolsBadge.vue'
+import { timeTools } from '@/lib/timeTools'
+import { minimizeToBadge, restoreFromBadge } from '@/lib/timeToolsBadge'
 import { pushFloatingSubjects, setFloatingActionHandler, type FloatingAction } from '@/lib/desktopFloating'
 import PwaInstallCard from '@/components/PwaInstallCard.vue'
 import UrgentNotificationDialog from '@/components/UrgentNotificationDialog.vue'
@@ -2346,6 +2355,25 @@ function handleFloatingAction(action: FloatingAction): void {
 
 function syncFloatingSubjects(): void {
   pushFloatingSubjects(board.subjects.map((subject) => ({ id: subject.id, name: subject.name })))
+}
+
+/** 悬浮球菜单打开的计时器/秒表弹窗：最小化到角落（位置在设置里选） */
+function onToolsMinimize(payload: { kind: 'timer'; timerId: string } | { kind: 'stopwatch' }): void {
+  showTimeTools.value = false
+  if (payload.kind === 'stopwatch') {
+    minimizeToBadge({ kind: 'stopwatch' })
+    return
+  }
+  const timer =
+    payload.timerId === 'primary'
+      ? timeTools.timer
+      : timeTools.extraTimers.find((entry) => entry.id === payload.timerId)
+  if (timer) minimizeToBadge({ kind: 'timer', timer })
+}
+
+function restoreTools(): void {
+  restoreFromBadge()
+  showTimeTools.value = true
 }
 
 /** 打开发送通知（教程里的「点一下发送通知」；三个入口共用） */

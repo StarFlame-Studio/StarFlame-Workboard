@@ -1,6 +1,6 @@
 <template>
-  <v-dialog v-model="visible" fullscreen>
-    <div class="fs-root" @click.self="visible = false">
+  <v-dialog v-model="visible" :fullscreen="!compact" :max-width="compact ? 560 : undefined">
+    <div :class="['fs-root', { 'fs-root--compact': compact }]" @click.self="visible = false">
       <div class="fs-tabs">
         <v-btn
           v-for="tab in tabs"
@@ -85,6 +85,14 @@
             />
             <v-btn class="ml-2" icon="mdi-restart" variant="tonal" @click="resetRow(row)" />
             <v-btn
+              v-if="compact && row.timer.running"
+              class="ml-2"
+              icon="mdi-window-minimize"
+              title="最小化到角落"
+              variant="text"
+              @click="minimizeRow(row)"
+            />
+            <v-btn
               v-if="!row.primary || timerRows.length > 1"
               class="ml-2"
               icon="mdi-delete-outline"
@@ -121,6 +129,15 @@
             @click="lapStopwatch"
           />
           <v-btn class="ml-3" :disabled="stopwatchRunning" icon="mdi-restart" size="large" variant="tonal" @click="resetStopwatch" />
+          <v-btn
+            v-if="compact && stopwatchRunning"
+            class="ml-3"
+            icon="mdi-window-minimize"
+            size="large"
+            title="最小化到角落"
+            variant="tonal"
+            @click="emit('minimize', { kind: 'stopwatch' })"
+          />
         </div>
         <div v-if="stopwatchLaps.length" class="fs-lap-list">
           <div v-for="lap in stopwatchLaps" :key="lap.index" class="fs-lap-row">
@@ -173,12 +190,23 @@ import {
 
 type Mode = 'clock' | 'timer' | 'stopwatch'
 
-const props = withDefaults(defineProps<{ modelValue: boolean; clock12h?: boolean; initialMode?: Mode }>(), {
+const props = withDefaults(
+  defineProps<{ modelValue: boolean; clock12h?: boolean; initialMode?: Mode; compact?: boolean }>(),
+  {
   clock12h: false,
   initialMode: 'clock',
-})
+    compact: false,
+  },
+)
 
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  minimize: [payload: { kind: 'timer'; timerId: string } | { kind: 'stopwatch' }]
+}>()
+
+function minimizeRow(row: { id: string }): void {
+  emit('minimize', { kind: 'timer', timerId: row.id })
+}
 
 const visible = computed({
   get: () => props.modelValue,
@@ -559,5 +587,79 @@ onBeforeUnmount(() => {
   right: 24px;
   bottom: 84px;
   width: 240px;
+}
+
+/* ===== 弹窗（compact）形态：卡片尺寸自适应，字号收小 ===== */
+.fs-root--compact {
+  position: relative;
+  inset: auto;
+  height: auto;
+  min-height: 0;
+  max-height: 86vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 16px 8px 16px;
+  justify-content: flex-start;
+}
+
+.fs-root--compact .fs-tabs {
+  position: static;
+  padding-top: 0;
+}
+
+.fs-root--compact .fs-clock {
+  font-size: clamp(40px, 9vw, 64px);
+}
+
+.fs-root--compact .fs-stopwatch {
+  font-size: clamp(40px, 10vw, 64px);
+}
+
+.fs-root--compact .fs-timer-page {
+  padding: 12px 8px 8px;
+  gap: 14px;
+  overflow: visible;
+}
+
+.fs-root--compact .fs-timer-row-time {
+  font-size: 22px;
+  min-width: 5ch;
+}
+
+.fs-root--compact .fs-timer-list {
+  width: 100%;
+}
+
+.fs-root--compact .fs-timer-row {
+  padding: 8px 10px;
+}
+
+.fs-root--compact .fs-unit-value {
+  font-size: clamp(30px, 6vw, 46px);
+}
+
+.fs-root--compact .fs-timer {
+  gap: 6px;
+}
+
+.fs-root--compact .fs-timer-editor {
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+.fs-root--compact .fs-lap-list {
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.fs-root--compact .fs-actions {
+  position: static;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.fs-root--compact .fs-settings {
+  right: 12px;
+  bottom: 64px;
 }
 </style>
