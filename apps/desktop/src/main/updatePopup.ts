@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import { UPDATE_PAGE_HTML } from './updatePage'
+import { getMainWindow } from './window'
+import { getSavedNoticePosition } from './noticePopup'
 import type { UpdateStatus } from './updater'
 
 /**
@@ -55,18 +57,36 @@ let hideTimer: NodeJS.Timeout | null = null
 let lastPayload: RenderedUpdate | null = null
 let silentAuto = true
 
+/**
+ * 更新悬浮窗停靠位置跟随「通知悬浮窗的显示位置」设置。
+ *
+ * 位置来自网页端设置，通知窗每次弹出时会把它落盘到 notice-popup.json；
+ * 主窗口所在的显示器工作区、2K/4K 缩放和通知窗用同一套算法，保证两扇窗叠在同一个角。
+ */
 function computeBounds(): { x: number; y: number; width: number; height: number } {
-  const display = screen.getPrimaryDisplay()
-  const area = display.workArea
-  const scale = Math.min(
-    MAX_SCALE,
-    Math.max(MIN_SCALE, Math.min(area.width / SCALE_BASE_WIDTH, area.height / SCALE_BASE_HEIGHT) * SCALE_BOOST),
-  )
-  const width = Math.round(WIDTH * scale)
-  const height = Math.round(HEIGHT * scale)
+  const position = getSavedNoticePosition()
+  const main = getMainWindow()
+  let area = screen.getPrimaryDisplay().workArea
+  try {
+    area = main ? screen.getDisplayMatching(main.getBounds()).workArea : screen.getPrimaryDisplay().workArea
+  } catch {
+    // 取不到显示器就沿用主显示器
+  }
+  const ratio = Math.max(area.width / SCALE_BASE_WIDTH, area.height / SCALE_BASE_HEIGHT)
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(ratio * SCALE_BOOST * 100) / 100))
+  const width = Math.ceil(WIDTH * scale)
+  const height = Math.ceil(HEIGHT * scale)
   const margin = Math.round(MARGIN * scale)
-  // 默认右上角，与通知悬浮窗的「右上」保持一致
-  return { x: area.x + area.width - width - margin, y: area.y + margin, width, height }
+  const left = position === 'top-left' || position === 'bottom-left'
+  const top = position === 'top-left' || position === 'top-right'
+  const x = left ? area.x + margin : area.x + area.width - width - margin
+  const y = top ? area.y + margin : area.y + area.height - height - margin
+  return {
+    x: Math.max(area.x, Math.round(x)),
+    y: Math.max(area.y, Math.round(y)),
+    width,
+    height,
+  }
 }
 
 function ensureWindow(): BrowserWindow {
@@ -228,6 +248,17 @@ export function showUpdatePopup(status: UpdateStatus, silent = silentAuto): void
 export function hideUpdatePopup(): void {
   clearHideTimer()
   if (popupWindow && !popupWindow.isDestroyed()) popupWindow.hide()
+}
+
+/** 通知悬浮窗位置设置变化后，把正在显示的更新窗挪到同一个角 */
+export function reflowUpdatePopup(): void {
+  if (!popupWindow || popupWindow.isDestroyed() || !popupWindow.isVisible()) return
+  const bounds = computeBounds()
+  try {
+    popupWindow.setBounds(bounds)
+  } catch {
+    // 忽略
+  }
 }
 
 export function destroyUpdatePopup(): void {

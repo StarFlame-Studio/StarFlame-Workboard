@@ -11,9 +11,9 @@ import { registerUpdateScheduleIpc } from './updateSchedule'
 import { destroyTray, hasTray, showMainWindow } from './tray'
 import { setQuitting } from './appState'
 import { uninstallSelf } from './uninstall'
-import { registerNoticePopupIpc } from './noticePopup'
+import { reflowNoticePopup, registerNoticePopupIpc, setNoticePosition } from './noticePopup'
 import { registerSystemVolumeIpc } from './systemVolume'
-import { hideUpdatePopup, registerUpdatePopupIpc, setUpdatePopupActions } from './updatePopup'
+import { hideUpdatePopup, reflowUpdatePopup, registerUpdatePopupIpc, setUpdatePopupActions } from './updatePopup'
 
 const MAX_CACHE_BYTES = 4 * 1024 * 1024
 const EXTRA_HOSTS = ['starflameleap.com', 'yanhuoyiyou.cn']
@@ -41,6 +41,15 @@ function withWindow<T>(fn: (win: NonNullable<ReturnType<typeof getMainWindow>>) 
 
 export function registerIpcHandlers(): void {
   registerNoticePopupIpc()
+  // 通知悬浮窗位置：网页端设置变化时同步过来，更新悬浮窗跟随同一位置
+  ipcMain.handle('sf:notice:position', (_event, position: unknown) => {
+    const ok = setNoticePosition(position)
+    if (ok) {
+      reflowNoticePopup()
+      reflowUpdatePopup()
+    }
+    return ok
+  })
   registerSystemVolumeIpc()
   registerUpdatePopupIpc()
   setUpdatePopupActions({

@@ -7,6 +7,9 @@
  * 网页端没有 Electron 桥，悬浮窗不可用，统一退回系统通知（保持原有行为）。
  */
 import type { NoticePopupPosition } from './platform/desktop'
+import { watch } from 'vue'
+import { isDesktop } from './platform'
+import { localSettings } from './localSettings'
 
 export type { NoticePopupPosition }
 
@@ -93,4 +96,34 @@ export function resolveNoticePopupPosition(
   position: NoticePopupPosition,
 ): NoticePopupPosition {
   return isNoticePositionBlocked(position, modes) ? DEFAULT_NOTICE_POPUP_POSITION : position
+}
+
+/**
+ * 把「通知悬浮窗位置」同步给桌面主进程。
+ *
+ * 更新悬浮窗是主进程自己创建的常驻小窗，读不到网页的 localStorage；
+ * 网页端在启动时、以及悬浮窗位置/显示方式变化时主动推过去，
+ * 让更新提示和通知弹在同一个角落。
+ */
+export function initNoticePositionSync(): void {
+  if (!isDesktop) return
+  const push = (): void => {
+    const modes = normalizeNoticeDisplayModes(localSettings.value[NOTICE_DISPLAY_MODES_KEY])
+    const position = resolveNoticePopupPosition(
+      modes,
+      normalizeNoticePopupPosition(localSettings.value[NOTICE_POPUP_POSITION_KEY]),
+    )
+    try {
+      // 旧版主进程没有 setPosition：可选链兜底，不影响页面
+      void window.sfDesktop?.notice?.setPosition?.(position)
+    } catch {
+      // 忽略
+    }
+  }
+  push()
+  watch(
+    () => [localSettings.value[NOTICE_POPUP_POSITION_KEY], localSettings.value[NOTICE_DISPLAY_MODES_KEY]],
+    push,
+    { deep: true },
+  )
 }

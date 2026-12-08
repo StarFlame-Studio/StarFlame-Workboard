@@ -33,6 +33,8 @@ const api = {
   notice: {
     popup: (payload: unknown) => ipcRenderer.invoke('sf:notice:popup', payload) as Promise<boolean>,
     hide: () => ipcRenderer.invoke('sf:notice:popup:hide') as Promise<boolean>,
+    // 让更新悬浮窗等常驻窗口跟随「通知悬浮窗位置」设置
+    setPosition: (position: unknown) => ipcRenderer.invoke('sf:notice:position', position) as Promise<boolean>,
   },
   floating: {
     /** 设置页开关与菜单项：enabled 控制悬浮球是否常驻 */

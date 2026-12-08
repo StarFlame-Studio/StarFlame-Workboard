@@ -17,6 +17,7 @@ import UpdateProgressDialog from '@/components/UpdateProgressDialog.vue'
 import { initDataSource } from '@/lib/dataSource'
 import { initDesktopFloating } from '@/lib/desktopFloating'
 import { initSilentUpdatePreference } from '@/lib/updatePreference'
+import { initNoticePositionSync } from '@/lib/noticeDisplay'
 import { initScrollPerf } from '@/lib/scrollPerf'
 import { loadReleaseNotes } from '@/lib/changelogStore'
 import { installDiagnostics } from '@/lib/diagnostics'
@@ -173,6 +174,13 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     initSilentUpdatePreference()
   } catch (err) {
     console.error('[boot] 同步静默更新开关失败：', err)
+  }
+
+  // 桌面端：把「通知悬浮窗位置」同步给主进程，更新悬浮窗跟随同一角落
+  try {
+    initNoticePositionSync()
+  } catch (err) {
+    console.error('[boot] 同步通知悬浮窗位置失败：', err)
   }
 
   // 挂载前先套用上次的主题与卡片材质，避免闪一帧默认色

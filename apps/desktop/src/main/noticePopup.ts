@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { getMainWindow } from './window'
 import { NOTICE_PAGE_HTML } from './noticePage'
+import { readJson, writeJson } from './store'
 
 /**
  * 桌面端内置悬浮通知窗。
@@ -65,6 +66,35 @@ const MAX_DURATION = 60000
 const QUEUE_GAP_MS = 320
 
 const POSITIONS: NoticePopupPosition[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+const POSITION_FILE = 'notice-popup.json'
+const DEFAULT_POSITION: NoticePopupPosition = 'top-right'
+
+/**
+ * 通知悬浮窗上次用的角落。
+ *
+ * 网页端「通知显示设置」里的悬浮窗位置只存在浏览器 localStorage 里，主进程这边
+ * 每次弹通知时都把位置带过来。这里顺手落盘一份，让更新悬浮窗（用户没有配网页端
+ * 位置时）也能跟随通知悬浮窗的显示位置，而不是写死右上角。
+ */
+export function getSavedNoticePosition(): NoticePopupPosition {
+  try {
+    const saved = readJson<{ position?: unknown }>(POSITION_FILE, {})
+    const value = saved?.position
+    return typeof value === 'string' && (POSITIONS as string[]).includes(value)
+      ? (value as NoticePopupPosition)
+      : DEFAULT_POSITION
+  } catch {
+    return DEFAULT_POSITION
+  }
+}
+
+/** 记住通知悬浮窗位置；返回传入值是否合法 */
+export function setNoticePosition(value: unknown): boolean {
+  if (typeof value !== 'string' || !(POSITIONS as string[]).includes(value)) return false
+  if (value !== getSavedNoticePosition()) writeJson(POSITION_FILE, { position: value })
+  if (current && current.position !== value) current = { ...current, position: value as NoticePopupPosition }
+  return true
+}
 
 /** 悬浮窗页面：透明背景 + 一张玻璃卡片，内容由 __render 写入，避免拼接 HTML 注入 */
 let popupWindow: BrowserWindow | null = null
@@ -84,7 +114,7 @@ function clampText(value: unknown, max: number): string {
 function pickPosition(value: unknown): NoticePopupPosition {
   return typeof value === 'string' && (POSITIONS as string[]).includes(value)
     ? (value as NoticePopupPosition)
-    : 'top-right'
+    : getSavedNoticePosition()
 }
 
 function pickDuration(value: unknown, urgent: boolean): number {
@@ -334,6 +364,8 @@ function enqueue(notice: RenderedNotice): void {
 /** 被网页端调用：展示一条通知；preview 用于设置页试显示 */
 export function showNoticePopup(raw: unknown): boolean {
   const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  // 网页端每次都把当前生效的位置带过来，顺手记住供更新悬浮窗跟随
+  if (source.position !== undefined) setNoticePosition(source.position)
   const notice = normalizeNotice(source)
   const preview = source.preview === true
   try {
@@ -366,6 +398,17 @@ export function hideNoticePopup(): boolean {
   current = null
   if (popupWindow && !popupWindow.isDestroyed()) popupWindow.hide()
   return true
+}
+
+/** 位置设置变化后，把正在显示的通知窗挪到新位置 */
+export function reflowNoticePopup(): void {
+  if (!current || !popupWindow || popupWindow.isDestroyed() || !popupWindow.isVisible()) return
+  const bounds = computeBounds(current.position)
+  try {
+    popupWindow.setBounds({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })
+  } catch {
+    // 忽略
+  }
 }
 
 export function closeNoticePopup(): void {

@@ -145,6 +145,8 @@ export interface SfDesktopBridge {
     popup(payload: SfNoticePopupPayload): Promise<boolean>
     /** 收起悬浮窗并清空排队中的通知 */
     hide(): Promise<boolean>
+    /** 把「悬浮窗位置」同步给主进程：更新悬浮窗等常驻窗口跟随同一个角落 */
+    setPosition(position: NoticePopupPosition): Promise<boolean>
   }
   /** 桌面常驻悬浮球（新版主进程提供；旧版主进程为 undefined） */
   floating?: {
