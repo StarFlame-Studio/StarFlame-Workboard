@@ -17,28 +17,46 @@ export interface TimerState {
   finishedAt: number | null
 }
 
+/** 倒计时页面里可以同时存在多个计时器，每个带一个固定 id */
+export interface TimerEntry extends TimerState {
+  id: string
+}
+
 export interface StopwatchState {
   running: boolean
   startedAt: number | null
   elapsedMs: number
 }
 
-export const timeTools = reactive({
-  /** 全局心跳，驱动所有时间显示 */
-  now: Date.now(),
-  timer: {
+function blankTimer(durationMs = DEFAULT_TIMER_MS): TimerState {
+  return {
     running: false,
     armed: false,
     endAt: null,
-    remainingMs: DEFAULT_TIMER_MS,
-    durationMs: DEFAULT_TIMER_MS,
+    remainingMs: durationMs,
+    durationMs,
     finishedAt: null,
-  } as TimerState,
+  }
+}
+
+let timerSeq = 0
+function newTimerId(): string {
+  timerSeq += 1
+  return 't' + Date.now().toString(36) + '-' + timerSeq
+}
+
+export const timeTools = reactive({
+  /** 全局心跳，驱动所有时间显示 */
+  now: Date.now(),
+  /** 主计时器：看板上的计时器卡片、角标显示的都是它 */
+  timer: blankTimer() as TimerState,
+  /** 计时器页面里额外创建的计时器（与主计时器同时各自计时） */
+  extraTimers: [] as TimerEntry[],
   stopwatch: { running: false, startedAt: null, elapsedMs: 0 } as StopwatchState,
 })
 
-export function timerRemainingMs(): number {
-  const timer = timeTools.timer
+/** 任意一个计时器的剩余毫秒数 */
+export function timerRemainingOf(timer: TimerState): number {
   if (timer.running && timer.endAt !== null) return Math.max(0, timer.endAt - timeTools.now)
   return Math.max(0, timer.remainingMs)
 }
@@ -51,8 +69,8 @@ export function stopwatchElapsedMs(): number {
   return Math.max(0, stopwatch.elapsedMs)
 }
 
-export function startTimer(durationMs?: number): void {
-  const timer = timeTools.timer
+/** 开始任意一个计时器；传入 durationMs 时先按新时长上膛 */
+export function startTimerOf(timer: TimerState, durationMs?: number): void {
   if (timer.running) return
   if (typeof durationMs === 'number') {
     const ms = Math.max(0, Math.round(durationMs))
@@ -67,17 +85,15 @@ export function startTimer(durationMs?: number): void {
   timeTools.now = Date.now()
 }
 
-export function pauseTimer(): void {
-  const timer = timeTools.timer
+export function pauseTimerOf(timer: TimerState): void {
   if (!timer.running) return
-  timer.remainingMs = timerRemainingMs()
+  timer.remainingMs = timerRemainingOf(timer)
   timer.running = false
   timer.endAt = null
   timeTools.now = Date.now()
 }
 
-export function resetTimer(durationMs = DEFAULT_TIMER_MS): void {
-  const timer = timeTools.timer
+export function resetTimerOf(timer: TimerState, durationMs = DEFAULT_TIMER_MS): void {
   const ms = Math.max(0, Math.round(durationMs))
   timer.running = false
   timer.armed = false
@@ -86,6 +102,40 @@ export function resetTimer(durationMs = DEFAULT_TIMER_MS): void {
   timer.remainingMs = ms
   timer.finishedAt = null
   timeTools.now = Date.now()
+}
+
+/** 在计时器页面新建一个独立计时器并立刻开始 */
+export function createTimer(durationMs: number): TimerEntry {
+  const ms = Math.max(1000, Math.round(durationMs))
+  const entry: TimerEntry = { id: newTimerId(), ...blankTimer(ms), armed: true }
+  entry.running = true
+  entry.endAt = Date.now() + ms
+  timeTools.extraTimers.push(entry)
+  timeTools.now = Date.now()
+  return entry
+}
+
+/** 删除一个额外计时器（主计时器不能删，只能重置） */
+export function removeTimer(id: string): void {
+  const at = timeTools.extraTimers.findIndex((entry) => entry.id === id)
+  if (at >= 0) timeTools.extraTimers.splice(at, 1)
+}
+
+// ---------- 主计时器的兼容入口（看板卡片、编辑模式等仍用这几个） ----------
+export function timerRemainingMs(): number {
+  return timerRemainingOf(timeTools.timer)
+}
+
+export function startTimer(durationMs?: number): void {
+  startTimerOf(timeTools.timer, durationMs)
+}
+
+export function pauseTimer(): void {
+  pauseTimerOf(timeTools.timer)
+}
+
+export function resetTimer(durationMs = DEFAULT_TIMER_MS): void {
+  resetTimerOf(timeTools.timer, durationMs)
 }
 
 export function startStopwatch(): void {
@@ -141,14 +191,19 @@ interface StoredShape {
   v: number
   timer: TimerState
   stopwatch: StopwatchState
+  extraTimers?: TimerState[]
 }
 
 function save(): void {
   try {
     const payload: StoredShape = {
-      v: 1,
+      v: 2,
       timer: { ...timeTools.timer },
       stopwatch: { ...timeTools.stopwatch },
+      extraTimers: timeTools.extraTimers.map((entry) => {
+        const { id: _id, ...rest } = entry
+        return { ...rest }
+      }),
     }
     localStorage.setItem(TIME_TOOLS_KEY, JSON.stringify(payload))
   } catch {
@@ -158,6 +213,15 @@ function save(): void {
 
 function num(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function applyStoredTimer(target: TimerState, stored: Partial<TimerState>): void {
+  target.running = Boolean(stored.running)
+  target.armed = Boolean(stored.armed)
+  target.endAt = typeof stored.endAt === 'number' ? stored.endAt : null
+  target.durationMs = num(stored.durationMs, DEFAULT_TIMER_MS)
+  target.remainingMs = num(stored.remainingMs, target.durationMs)
+  target.finishedAt = typeof stored.finishedAt === 'number' ? stored.finishedAt : null
 }
 
 function load(): void {
@@ -170,14 +234,14 @@ function load(): void {
   if (!raw) return
   try {
     const parsed = JSON.parse(raw) as Partial<StoredShape>
-    const timer = parsed.timer
-    if (timer) {
-      timeTools.timer.running = Boolean(timer.running)
-      timeTools.timer.armed = Boolean(timer.armed)
-      timeTools.timer.endAt = typeof timer.endAt === 'number' ? timer.endAt : null
-      timeTools.timer.durationMs = num(timer.durationMs, DEFAULT_TIMER_MS)
-      timeTools.timer.remainingMs = num(timer.remainingMs, timeTools.timer.durationMs)
-      timeTools.timer.finishedAt = typeof timer.finishedAt === 'number' ? timer.finishedAt : null
+    if (parsed.timer) applyStoredTimer(timeTools.timer, parsed.timer)
+    if (Array.isArray(parsed.extraTimers)) {
+      for (const stored of parsed.extraTimers) {
+        if (!stored || typeof stored !== 'object') continue
+        const entry: TimerEntry = { id: newTimerId(), ...blankTimer() }
+        applyStoredTimer(entry, stored)
+        timeTools.extraTimers.push(entry)
+      }
     }
     const stopwatch = parsed.stopwatch
     if (stopwatch) {
@@ -191,8 +255,7 @@ function load(): void {
 }
 
 /** 计时到点：停止并提示 */
-function finishTimer(): void {
-  const timer = timeTools.timer
+function finishTimer(timer: TimerState): void {
   timer.finishedAt = timer.endAt ?? Date.now()
   timer.running = false
   timer.armed = true
@@ -206,24 +269,28 @@ function finishTimer(): void {
   save()
 }
 
+/** 所有计时器（主 + 额外），到点后各自收尾 */
+function allTimers(): TimerState[] {
+  return [timeTools.timer, ...timeTools.extraTimers]
+}
+
 function tick(): void {
   const now = Date.now()
   timeTools.now = now
-  if (timeTools.timer.running && timeTools.timer.endAt !== null && timeTools.timer.endAt <= now) {
-    finishTimer()
+  for (const timer of allTimers()) {
+    if (timer.running && timer.endAt !== null && timer.endAt <= now) finishTimer(timer)
   }
 }
 
 load()
 // 页面关闭期间到点的倒计时，恢复后立刻判定
-if (timeTools.timer.running && timeTools.timer.endAt !== null && timeTools.timer.endAt <= Date.now()) {
-  finishTimer()
-} else {
-  timeTools.now = Date.now()
+for (const timer of allTimers()) {
+  if (timer.running && timer.endAt !== null && timer.endAt <= Date.now()) finishTimer(timer)
 }
+timeTools.now = Date.now()
 
 watch(
-  () => [timeTools.timer, timeTools.stopwatch],
+  () => [timeTools.timer, timeTools.stopwatch, timeTools.extraTimers],
   () => save(),
   { deep: true },
 )

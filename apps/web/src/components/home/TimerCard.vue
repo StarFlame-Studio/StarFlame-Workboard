@@ -6,7 +6,7 @@
   倒计时是同一份数据，所以这里开起的计时，页面上所有地方都能看到角标。
 -->
 <template>
-  <v-card border class="tool-card glow-track" elevation="2" rounded="xl">
+  <v-card border class="tool-card is-clickable glow-track" elevation="2" rounded="xl" @click="openPage">
     <LiquidGlass />
     <v-card-title class="tool-head">
       <v-icon class="mr-2" color="primary" size="small">mdi-timer-outline</v-icon>
@@ -18,7 +18,7 @@
     <v-card-text class="tool-body">
       <div class="tool-value num" :class="{ 'is-done': finished, 'is-running': running }">{{ text }}</div>
 
-      <div v-if="!locked" class="tool-presets">
+      <div v-if="!locked" class="tool-presets" @click.stop>
         <v-btn
           v-for="preset in presets"
           :key="preset.seconds"
@@ -30,7 +30,7 @@
         </v-btn>
       </div>
 
-      <div class="tool-controls">
+      <div class="tool-controls" @click.stop>
         <v-btn
           :color="running ? 'error' : 'primary'"
           :prepend-icon="running ? 'mdi-pause' : 'mdi-play'"
@@ -44,11 +44,14 @@
       </div>
     </v-card-text>
   </v-card>
+
+  <TimeCardFullscreen v-model="showPage" initial-mode="timer" />
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import TimeCardFullscreen from '@/components/TimeCardFullscreen.vue'
 import {
   formatClock,
   pauseTimer,
@@ -65,6 +68,11 @@ const armed = computed(() => timeTools.timer.armed)
 const locked = computed(() => running.value || armed.value)
 const finished = computed(() => timeTools.timer.finishedAt !== null)
 const text = computed(() => formatClock(timerRemainingMs()))
+
+const showPage = ref(false)
+function openPage(): void {
+  showPage.value = true
+}
 
 const presets = [
   { label: '1 分钟', seconds: 60 },
@@ -100,6 +108,10 @@ function reset(): void {
 .tool-card {
   container-type: inline-size;
   overflow: hidden;
+}
+
+.tool-card.is-clickable {
+  cursor: pointer;
 }
 
 .tool-head {

@@ -28,45 +28,74 @@
         </div>
       </div>
 
-      <!-- 倒计时 -->
-      <div v-else-if="mode === 'timer'" class="fs-center">
-        <div class="fs-timer">
-          <div v-for="unit in timerUnits" :key="unit.key" class="fs-unit">
-            <v-btn :disabled="timerLocked" icon="mdi-chevron-up" variant="text" @click="adjust(unit.key, 1)" />
-            <div class="num fs-unit-value">{{ unit.display }}</div>
-            <v-btn :disabled="timerLocked" icon="mdi-chevron-down" variant="text" @click="adjust(unit.key, -1)" />
-            <div class="text-caption text-medium-emphasis">{{ unit.label }}</div>
+      <!-- 倒计时：可同时创建多个，各自独立计时 -->
+      <div v-else-if="mode === 'timer'" class="fs-timer-page">
+        <div class="fs-timer-editor">
+          <div class="fs-timer">
+            <div v-for="unit in draftUnits" :key="unit.key" class="fs-unit">
+              <v-btn icon="mdi-chevron-up" variant="text" @click="adjustDraft(unit.key, 1)" />
+              <div class="num fs-unit-value">{{ unit.display }}</div>
+              <v-btn icon="mdi-chevron-down" variant="text" @click="adjustDraft(unit.key, -1)" />
+              <div class="text-caption text-medium-emphasis">{{ unit.label }}</div>
+            </div>
+          </div>
+
+          <div class="fs-presets">
+            <v-btn
+              v-for="preset in presets"
+              :key="preset.seconds"
+              size="small"
+              variant="tonal"
+              @click="applyPreset(preset.seconds)"
+            >
+              {{ preset.label }}
+            </v-btn>
+          </div>
+
+          <div class="fs-controls">
+            <v-btn
+              color="primary"
+              :prepend-icon="draftMs > 0 ? 'mdi-play' : 'mdi-plus'"
+              size="large"
+              variant="elevated"
+              @click="createFromDraft"
+            >
+              新建并开始
+            </v-btn>
           </div>
         </div>
 
-        <div v-if="!timerLocked" class="fs-presets">
-          <v-btn
-            v-for="preset in presets"
-            :key="preset.seconds"
-            size="small"
-            variant="tonal"
-            @click="applyPreset(preset.seconds)"
-          >
-            {{ preset.label }}
-          </v-btn>
+        <div class="fs-timer-list">
+          <div v-for="row in timerRows" :key="row.id" class="fs-timer-row">
+            <div class="fs-timer-row-time num" :class="{ 'is-done': row.timer.finishedAt !== null }">
+              {{ formatClock(timerRemainingOf(row.timer)) }}
+            </div>
+            <div class="fs-timer-row-meta">
+              <v-chip v-if="row.timer.finishedAt !== null" color="error" size="x-small" variant="tonal">时间到</v-chip>
+              <v-chip v-else-if="row.timer.running" color="success" size="x-small" variant="tonal">进行中</v-chip>
+              <v-chip v-else-if="row.timer.armed" size="x-small" variant="tonal">已暂停</v-chip>
+              <v-chip v-else size="x-small" variant="text">待开始</v-chip>
+            </div>
+            <v-spacer />
+            <v-btn
+              :color="row.timer.running ? 'error' : 'primary'"
+              :icon="row.timer.running ? 'mdi-pause' : 'mdi-play'"
+              variant="tonal"
+              @click="toggleRow(row)"
+            />
+            <v-btn class="ml-2" icon="mdi-restart" variant="tonal" @click="resetRow(row)" />
+            <v-btn
+              v-if="!row.primary || timerRows.length > 1"
+              class="ml-2"
+              icon="mdi-delete-outline"
+              variant="text"
+              @click="removeRow(row)"
+            />
+          </div>
         </div>
 
-        <div class="fs-controls">
-          <v-btn
-            :color="timerRunning ? 'error' : 'primary'"
-            :prepend-icon="timerRunning ? 'mdi-pause' : 'mdi-play'"
-            size="x-large"
-            variant="elevated"
-            @click="toggleTimer"
-          >
-            {{ timerRunning ? '暂停' : timerArmed ? '继续' : '开始' }}
-          </v-btn>
-          <v-btn class="ml-3" icon="mdi-restart" size="large" variant="tonal" @click="resetTimerClick" />
-        </div>
-
-        <div v-if="timerFinished" class="text-h5 text-error mt-6">时间到</div>
-        <div v-else-if="timerRunning" class="text-caption text-medium-emphasis mt-4">
-          关闭页面后仍在后台继续计时
+        <div class="text-caption text-medium-emphasis">
+          可以同时创建多个计时器；关闭页面后仍在后台继续计时
         </div>
       </div>
 
@@ -110,16 +139,19 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { serverNow, startTimeSync } from '@/lib/serverTime'
 import {
+  createTimer,
   formatClock,
   pauseStopwatch,
-  pauseTimer,
+  pauseTimerOf,
+  removeTimer,
   resetStopwatch,
-  resetTimer,
+  resetTimerOf,
   startStopwatch,
-  startTimer,
+  startTimerOf,
   stopwatchElapsedMs,
   timeTools,
-  timerRemainingMs,
+  timerRemainingOf,
+  type TimerState,
 } from '@/lib/timeTools'
 
 type Mode = 'clock' | 'timer' | 'stopwatch'
@@ -165,19 +197,12 @@ const clock = computed(() => {
   }
 })
 
-// ---------- 倒计时 ----------
-const timer = reactive({ hours: 0, minutes: 5, seconds: 0 })
+// ---------- 倒计时（可同时存在多个） ----------
+const draft = reactive({ hours: 0, minutes: 5, seconds: 0 })
+const draftMs = computed(() => (draft.hours * 3600 + draft.minutes * 60 + draft.seconds) * 1000)
 
-const timerRunning = computed(() => timeTools.timer.running)
-/** 已开始（运行中或暂停）后禁止直接改数字，需先重置 */
-const timerArmed = computed(() => timeTools.timer.armed)
-const timerLocked = computed(() => timerRunning.value || timerArmed.value)
-const timerFinished = computed(() => timeTools.timer.finishedAt !== null)
-
-const inputMs = (): number => (timer.hours * 3600 + timer.minutes * 60 + timer.seconds) * 1000
-
-const timerUnits = computed(() => {
-  const seconds = Math.round((timerArmed.value ? timerRemainingMs() : inputMs()) / 1000)
+const draftUnits = computed(() => {
+  const seconds = Math.round(draftMs.value / 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
   return [
     { key: 'hours' as const, label: '时', display: pad(Math.floor(seconds / 3600)) },
@@ -197,35 +222,67 @@ const presets = [
 ]
 
 function applyPreset(seconds: number): void {
-  timer.hours = Math.floor(seconds / 3600)
-  timer.minutes = Math.floor((seconds % 3600) / 60)
-  timer.seconds = seconds % 60
+  draft.hours = Math.floor(seconds / 3600)
+  draft.minutes = Math.floor((seconds % 3600) / 60)
+  draft.seconds = seconds % 60
 }
 
-function adjust(key: 'hours' | 'minutes' | 'seconds', delta: number): void {
-  if (timerLocked.value) return
+function adjustDraft(key: 'hours' | 'minutes' | 'seconds', delta: number): void {
   const max = key === 'hours' ? 23 : 59
-  const value = timer[key] + delta
-  timer[key] = value < 0 ? max : value > max ? 0 : value
+  const value = draft[key] + delta
+  draft[key] = value < 0 ? max : value > max ? 0 : value
 }
 
-function toggleTimer(): void {
-  if (timerRunning.value) {
-    pauseTimer()
-    return
-  }
-  if (timerArmed.value) {
-    startTimer()
-    return
-  }
-  if (inputMs() > 0) startTimer(inputMs())
+interface TimerRow {
+  id: string
+  primary: boolean
+  timer: TimerState
 }
 
-function resetTimerClick(): void {
-  timer.hours = 0
-  timer.minutes = 5
-  timer.seconds = 0
-  resetTimer(5 * 60 * 1000)
+const timerRows = computed<TimerRow[]>(() => [
+  { id: 'primary', primary: true, timer: timeTools.timer },
+  ...timeTools.extraTimers.map((timer) => ({ id: timer.id, primary: false, timer })),
+])
+
+function createFromDraft(): void {
+  if (draftMs.value <= 0) return
+  // 主计时器空闲时优先用主计时器，保证看板卡片与角标跟着走
+  const primary = timeTools.timer
+  if (!primary.running && !primary.armed) {
+    resetTimerOf(primary, draftMs.value)
+    startTimerOf(primary)
+    return
+  }
+  createTimer(draftMs.value)
+}
+
+function toggleRow(row: TimerRow): void {
+  const timer = row.timer
+  if (timer.running) {
+    pauseTimerOf(timer)
+    return
+  }
+  if (timer.armed) {
+    startTimerOf(timer)
+    return
+  }
+  startTimerOf(timer, timer.durationMs)
+}
+
+function resetRow(row: TimerRow): void {
+  resetTimerOf(row.timer, row.timer.durationMs)
+}
+
+function removeRow(row: TimerRow): void {
+  if (row.primary) {
+    // 主计时器不能删：用下一个计时器顶上，保持看板卡片有数据
+    const next = timeTools.extraTimers[0]
+    if (!next) return
+    Object.assign(timeTools.timer, { ...next, id: 'primary' })
+    removeTimer(next.id)
+    return
+  }
+  removeTimer(row.id)
 }
 
 // ---------- 秒表 ----------
@@ -240,7 +297,7 @@ function toggleStopwatch(): void {
 // ---------- 标签上的运行指示 ----------
 const tabDot = computed<Record<Mode, boolean>>(() => ({
   clock: false,
-  timer: timeTools.timer.running,
+  timer: timeTools.timer.running || timeTools.extraTimers.some((timer) => timer.running),
   stopwatch: timeTools.stopwatch.running,
 }))
 
@@ -357,6 +414,56 @@ onBeforeUnmount(() => {
 
 .fs-controls {
   margin-top: 5vh;
+  display: flex;
+  align-items: center;
+}
+
+.fs-timer-page {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.4vh;
+  padding: 72px 16px 96px;
+}
+
+.fs-timer-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fs-timer-list {
+  width: min(92vw, 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fs-timer-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.fs-timer-row-time {
+  font-size: 4.6vw;
+  min-width: 6ch;
+  font-weight: 300;
+  line-height: 1;
+  text-align: left;
+}
+
+.fs-timer-row-time.is-done {
+  color: #ff8a80;
+}
+
+.fs-timer-row-meta {
   display: flex;
   align-items: center;
 }
