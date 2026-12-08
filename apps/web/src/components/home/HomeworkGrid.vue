@@ -18,7 +18,6 @@
         :style="{ '--card-font-scale': fontScaleOf(item.key) }"
         class="grid-item"
         :class="{
-          'grid-item--group': item.type === 'homework-group',
           'is-editing': editMode,
           'is-dragging': editMode && boardDrag.moved && boardDrag.kind === 'card' && boardDrag.key === item.key,
           'is-drop-target': editMode && boardDrag.moved && boardDrag.overKey === item.key && boardDrag.key !== item.key,
@@ -104,43 +103,6 @@
             <div v-if="item.data.absent === 0 && item.data.late === 0" class="text-success text-center mt-2">
               全勤
             </div>
-          </v-card-text>
-        </v-card>
-
-        <v-card
-          v-else-if="item.type === 'homework-group'"
-          :class="{
-            'glow-highlight': highlightedCards[item.key],
-            'cursor-not-allowed': isEditingDisabled,
-          }"
-          border
-          class="glow-track grid-item-inner homework-frame-card"
-          rounded="xl"
-          @mousemove="handleMouseMove"
-          @touchmove="handleTouchMove"
-        >
-          <LiquidGlass />
-          <v-card-title class="sf-subject-title d-flex align-center">
-            <v-icon class="mr-2" color="primary" icon="mdi-book-open-variant" size="small" />
-            <span>作业</span>
-            <span class="homework-frame-count">{{ item.blocks?.length ?? 0 }} 科</span>
-          </v-card-title>
-          <v-card-text class="sf-body homework-frame-body" :style="scaledContentStyle(item.key)">
-            <article
-              v-for="block in item.blocks"
-              :key="block.id"
-              class="homework-tile"
-              :class="{
-                'homework-tile--highlighted': highlightedCards[block.id],
-                'cursor-not-allowed': isEditingDisabled,
-                'cursor-pointer': !isEditingDisabled,
-              }"
-              @click="handleCardClick('dialog', block.id)"
-            >
-              <header class="homework-tile-head">{{ block.name }}</header>
-              <p class="homework-tile-text">{{ block.content || '暂无作业，点击添加' }}</p>
-            </article>
-            <div v-if="!item.blocks?.length" class="sf-body-empty">暂无作业，点击添加</div>
           </v-card-text>
         </v-card>
 
@@ -835,65 +797,6 @@ function handleTouchMove(event: TouchEvent): void {
   flex: none;
   font-size: var(--fs-base);
   font-weight: 600;
-}
-
-/* 作业区：最外层一整块大边框，里面每科一张小卡，字号统一由这一块的缩放决定 */
-.grid-item--group {
-  grid-column: 1 / -1;
-}
-
-.homework-frame-count {
-  margin-left: 10px;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: rgb(var(--v-theme-on-surface));
-  opacity: 0.55;
-}
-
-.homework-frame-body {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-  padding-top: 2px;
-}
-
-.homework-tile {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 96px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(var(--v-border-color), 0.14);
-  background: rgba(var(--v-theme-surface), 0.32);
-  text-align: left;
-  transition: background 0.18s ease, border-color 0.18s ease;
-}
-
-.homework-tile:hover {
-  background: rgba(var(--v-theme-surface), 0.55);
-  border-color: rgba(var(--v-theme-primary), 0.35);
-}
-
-.homework-tile--highlighted {
-  border-color: rgba(var(--v-theme-primary), 0.6);
-  box-shadow: 0 0 0 1px rgba(var(--v-theme-primary), 0.35);
-}
-
-.homework-tile-head {
-  font-size: calc(var(--fs-lg) * var(--card-font-scale, 1));
-  font-weight: 700;
-  color: rgb(var(--v-theme-primary));
-}
-
-.homework-tile-text {
-  margin: 0;
-  white-space: pre-line;
-  font-size: calc(var(--fs-base) * var(--card-font-scale, 1));
-  line-height: 1.6;
-  color: rgb(var(--v-theme-on-surface));
-  overflow-wrap: anywhere;
 }
 
 /* 出勤卡片是内联在网格里的 v-card，标题与数字也要跟着单卡字号缩放走 */
