@@ -783,6 +783,12 @@
 .mdi-theme-light-dark::before {
   content: "\F050E";
 }
+.mdi-thermometer-high::before {
+  content: "\F10C2";
+}
+.mdi-thermometer-low::before {
+  content: "\F10C3";
+}
 .mdi-thumb-up::before {
   content: "\F0513";
 }
@@ -843,11 +849,41 @@
 .mdi-vote-outline::before {
   content: "\F0A20";
 }
+.mdi-weather-cloudy::before {
+  content: "\F0590";
+}
+.mdi-weather-fog::before {
+  content: "\F0591";
+}
+.mdi-weather-hazy::before {
+  content: "\F0F30";
+}
+.mdi-weather-lightning-rainy::before {
+  content: "\F067E";
+}
 .mdi-weather-night::before {
   content: "\F0594";
 }
+.mdi-weather-night-partly-cloudy::before {
+  content: "\F0F31";
+}
+.mdi-weather-partly-cloudy::before {
+  content: "\F0595";
+}
+.mdi-weather-pouring::before {
+  content: "\F0596";
+}
+.mdi-weather-rainy::before {
+  content: "\F0597";
+}
+.mdi-weather-snowy::before {
+  content: "\F0598";
+}
 .mdi-weather-sunny::before {
   content: "\F0599";
+}
+.mdi-weather-windy::before {
+  content: "\F059D";
 }
 .mdi-web::before {
   content: "\F059F";

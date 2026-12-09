@@ -36,4 +36,10 @@ export const env = {
     bucket: process.env.QINIU_BUCKET ?? '',
     domain: process.env.QINIU_DOMAIN ?? 'oss.yanhuoyiyou.cn',
   },
+  // 和风天气：密钥只保存在服务端，前端一律走 /api/weather/now 代理
+  qweather: {
+    apiKey: process.env.QWEATHER_API_KEY ?? '',
+    apiHost: (process.env.QWEATHER_API_HOST ?? 'https://devapi.qweather.com').replace(/\/+$/, ''),
+    cacheTtlMs: Number(process.env.QWEATHER_CACHE_TTL_MS ?? 1_800_000),
+  },
 }
