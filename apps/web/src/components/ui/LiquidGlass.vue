@@ -96,7 +96,7 @@ function measureInset(): void {
     fallbackInset.value = { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 }
     return
   }
-  const inner = [...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined
+  const inner = findInner(wrapper)
   if (!inner) return
   const a = wrapper.getBoundingClientRect()
   const b = inner.getBoundingClientRect()
@@ -108,6 +108,11 @@ function measureInset(): void {
     width: Math.round(b.width),
     height: Math.round(b.height),
   }
+}
+
+/** 包装层里除玻璃层之外的第一个元素，就是真正要贴合的按钮 / chip */
+function findInner(wrapper: HTMLElement): HTMLElement | undefined {
+  return [...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined
 }
 
 const fallbackStyle = computed(() => {
@@ -138,6 +143,7 @@ function sync(): void {
 }
 
 let observer: ResizeObserver | null = null
+let innerObserver: ResizeObserver | null = null
 
 onMounted(() => {
   measure()
@@ -150,6 +156,14 @@ onMounted(() => {
     measureInset()
     requestRedraw()
   })
+  // 兜底二次测量：chip / btn 的 margin 由 Vuetify 间距类在首帧后才生效
+  // （margin-inline-* 是独立长手属性，只靠 margin:0 压不住），
+  // 首帧测到的 inset 可能把这段 margin 算进去，折射层就会整体偏移露出一道弧形鬼影。
+  window.setTimeout(() => {
+    measure()
+    measureInset()
+    requestRedraw()
+  }, 120)
   const host = hostRef.value?.parentElement
   if (host && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => {
@@ -158,6 +172,15 @@ onMounted(() => {
       requestRedraw()
     })
     observer.observe(host)
+    const wrapper = (hostRef.value ?? (fallbackRef.value?.$el as HTMLElement | undefined))?.parentElement
+    const inner = wrapper ? findInner(wrapper) : undefined
+    if (wrapper && inner) {
+      innerObserver = new ResizeObserver(() => {
+        measureInset()
+        requestRedraw()
+      })
+      innerObserver.observe(inner)
+    }
   }
 })
 
