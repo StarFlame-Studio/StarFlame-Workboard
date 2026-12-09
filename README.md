@@ -108,6 +108,10 @@ node scripts/build-bootstrap.mjs             # 统一引导下载安装器
 
 安装包不进入版本库，统一发布在各平台的发行版附件：
 
+每个版本的发行版附件同时包含三个通道（`win10-x64` / `win10-ia32` / `win7-ia32`）的
+安装包 `.exe` 与便携版 `.zip`，以及统一引导安装器 `StarflameWorkboard-Setup-<版本>-<构建号>.exe`；
+便携版与安装包同批构建、同批上传，不能只发布安装包。
+
 - GitHub Releases：<https://github.com/StarFlame-Studio/StarFlame-Workboard/releases>
 - Gitee 发行版：<https://gitee.com/starflame-studio/starflame-workboard/releases>
 - 官网下载页：<https://zy.starflameleap.com/desktop/>
