@@ -5,7 +5,7 @@ import { app, powerMonitor } from 'electron'
 import { autoUpdater, type UpdateInfo } from 'electron-updater'
 import { APP_VERSION_CODE } from './env'
 import { getMainWindow } from './window'
-import { showUpdatePopup } from './updatePopup'
+import { resetUpdatePopupDismissal, showUpdatePopup } from './updatePopup'
 import { readJson, writeJson } from './store'
 import { setQuitting } from './appState'
 import {
@@ -548,8 +548,10 @@ export function stopAutoUpdate(): void {
   pauseTimer = null
 }
 
-export async function checkForUpdates(): Promise<UpdateStatus> {
+export async function checkForUpdates(manual = false): Promise<UpdateStatus> {
   if (!app.isPackaged || checking || downloading || installStarted) return status
+  // 用户主动检查更新时，之前点过「稍后」的版本也应该重新提示
+  if (manual) resetUpdatePopupDismissal()
   checking = true
   try {
     await autoUpdater.checkForUpdates()
@@ -563,6 +565,7 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
 
 export async function downloadUpdate(): Promise<UpdateStatus> {
   // 手动点「下载更新」：不受静默开关限制
+  resetUpdatePopupDismissal()
   maybeDownload(status.version, true)
   return status
 }
@@ -570,6 +573,7 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
 /** 界面上手动点「立即安装」也走静默安装，保持行为一致 */
 export function installUpdate(): void {
   if (!app.isPackaged) return
+  resetUpdatePopupDismissal()
   // 用户手动点「立即安装」：上课时段也直接装
   scheduleInstall(status.version, true, true)
 }
@@ -580,6 +584,7 @@ export function installUpdate(): void {
  */
 export function startImmediateUpdate(): void {
   if (!app.isPackaged) return
+  resetUpdatePopupDismissal()
   immediateUpdate = true
   if (status.state === 'downloaded') {
     scheduleInstall(status.version, true, true)
