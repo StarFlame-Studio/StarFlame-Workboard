@@ -19,8 +19,21 @@
     </v-card-title>
     <v-card-text>
       <p class="text-body-2 text-medium-emphasis mb-3">
-        开启后屏幕边缘常驻一个星焰图标，点一下展开菜单；可拖动，松手自动贴边。默认关闭。
+        开启后屏幕边缘常驻一个星焰图标，点一下展开菜单；可拖动，松手自动贴边。默认显示在右下角、距屏幕底部约 1/4 屏高的位置。
       </p>
+
+      <div class="d-flex align-center ga-2 mb-3">
+        <v-btn
+          size="small"
+          variant="outlined"
+          prepend-icon="mdi-crosshairs-gps"
+          :disabled="!config.enabled"
+          @click="onReset"
+        >
+          重置悬浮球位置
+        </v-btn>
+        <span v-if="resetHint" class="text-caption text-medium-emphasis">已重置到默认位置</span>
+      </div>
 
       <div class="text-subtitle-2 mb-2">菜单功能</div>
       <div class="d-flex flex-wrap ga-2">
@@ -57,9 +70,11 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import {
   FLOATING_MENU_OPTIONS,
   floatingMenuConfig,
+  resetFloatingPosition,
   setFloatingEnabled,
   setFloatingMenuItems,
   type FloatingMenuItemId,
@@ -74,6 +89,18 @@ const CORNER_OPTIONS: Array<{ id: BadgeCorner; label: string }> = [
   { id: 'bottom-left', label: '左下角' },
   { id: 'bottom-right', label: '右下角' },
 ]
+
+const resetHint = ref(false)
+let resetHintTimer: number | undefined
+
+async function onReset(): Promise<void> {
+  if (!(await resetFloatingPosition())) return
+  resetHint.value = true
+  if (resetHintTimer) window.clearTimeout(resetHintTimer)
+  resetHintTimer = window.setTimeout(() => {
+    resetHint.value = false
+  }, 2200)
+}
 
 function onToggle(value: unknown): void {
   setFloatingEnabled(Boolean(value))

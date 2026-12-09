@@ -85,6 +85,14 @@ export function setFloatingMenuItems(items: FloatingMenuItemId[]): void {
   persist({ enabled: floatingMenuConfig.value.enabled, items: valid.length ? valid : [...DEFAULT_CONFIG.items] })
 }
 
+/** 设置页「重置悬浮球位置」：回到默认的右下角、距底边 1/4 屏高 */
+export async function resetFloatingPosition(): Promise<boolean> {
+  const bridge = desktopBridge ?? getDesktopBridge()
+  if (!bridge?.floating?.resetPosition) return false
+  await bridge.floating.resetPosition()
+  return true
+}
+
 /** 看板数据变化时把科目清单同步给悬浮球 */
 export function pushFloatingSubjects(subjects: Array<{ id: string; name: string }>): void {
   const bridge = desktopBridge ?? getDesktopBridge()

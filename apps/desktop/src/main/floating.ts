@@ -258,12 +258,23 @@ function clampCenter(center: { x: number; y: number }): { x: number; y: number }
   }
 }
 
+/**
+ * 默认位置：屏幕右下角、距底边 1/4 屏高（圆心落在 workArea 高度的 75% 处）。
+ * 首次开启或点「重置位置」时回到这里。
+ */
+function defaultAnchor(): { x: number; y: number } {
+  const wa = primaryArea()
+  return clampCenter({
+    x: wa.x + wa.width - (HALF + EDGE),
+    y: Math.round(wa.y + wa.height * 0.75),
+  })
+}
+
 function currentCenter(): { x: number; y: number } {
   if (anchor) return clampCenter(anchor)
   if (win && !win.isDestroyed() && !expanded) return clampCenter(centerOf(win.getBounds()))
-  const wa = primaryArea()
   if (typeof stored.x === 'number' && typeof stored.y === 'number') return clampCenter({ x: stored.x, y: stored.y })
-  return { x: wa.x + wa.width - 48, y: wa.y + wa.height - 48 }
+  return defaultAnchor()
 }
 
 function boundsFor(expandedNow: boolean): Electron.Rectangle {
@@ -431,6 +442,15 @@ function registerIpc(): void {
   ipcMain.handle('sf:floating:configure', (_e, config: { enabled?: boolean; items?: unknown }) => {
     applyConfig(config)
     return true
+  })
+  // 设置页「重置悬浮球位置」：回到默认的右下角、距底边 1/4 屏高
+  ipcMain.handle('sf:floating:reset-position', () => {
+    anchor = defaultAnchor()
+    expanded = false
+    if (win && !win.isDestroyed()) win.setBounds(boundsFor(false), false)
+    persist()
+    pushConfig()
+    return { corner: computeCorner(anchor.x, anchor.y), x: anchor.x, y: anchor.y }
   })
   ipcMain.handle('sf:floating:subjects', (_e, list: unknown) => {
     subjects = sanitizeSubjects(list)
