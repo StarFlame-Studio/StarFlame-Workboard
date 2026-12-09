@@ -26,6 +26,16 @@ import LiquidGlass from './LiquidGlass.vue'
   position: relative;
   display: inline-flex;
   flex: none;
+  /* 玻璃层（GlassSurface 的 svg）用 border-radius: inherit 取形状，
+     包装层必须是胶囊圆角，否则折射层会画成一块直角矩形，在照片壁纸下
+     就是胶囊四角露出来的竖直亮条。 */
+  border-radius: 999px;
+}
+
+/* 兜底：把折射层裁成胶囊形，位移滤镜的溢出不会漏到按钮外面 */
+html.ct-liquid .lg-pill .lg-layer {
+  border-radius: inherit;
+  clip-path: inset(0 round 999px);
 }
 
 /* 液态玻璃下把内补标签的外边距挪到包装层：
