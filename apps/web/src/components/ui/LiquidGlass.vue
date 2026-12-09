@@ -20,8 +20,8 @@
     v-else-if="active"
     ref="fallbackRef"
     class="lg-layer glass-layer"
-    width="100%"
-    height="100%"
+    :width="fallbackWidth"
+    :height="fallbackHeight"
     :background-opacity="0"
     :border-radius="radius"
     :blur="config.refractBlur"
@@ -45,11 +45,19 @@ import { registerGlass, requestRedraw, sceneFailed } from '@/lib/glassScene'
 import { liquidGlassConfig } from '@/lib/liquidGlassSettings'
 import GlassSurface from './GlassSurface.vue'
 
-const props = withDefaults(defineProps<{ radius?: number }>(), { radius: 22 })
+const props = withDefaults(defineProps<{ radius?: number; forceFallback?: boolean }>(), {
+  radius: 22,
+  forceFallback: false,
+})
 
 const active = computed(() => cardThemeMode.value === 'liquid')
-/** WebGL 不可用/丢失时才走逐卡 SVG */
-const useFallback = computed(() => sceneFailed.value)
+/**
+ * WebGL 不可用/丢失时才走逐卡 SVG。
+ * forceFallback：胶囊按钮（LiquidGlassPill）强制走逐卡 SVG —— 共享画布是按矩形
+ * 排布玻璃面再在着色器里裁圆角的，胶囊这种窄长圆角、左右两端正好是半圆的地方，
+ * 边缘折射会在右端收出一道月牙形暗斑；逐卡 SVG 用实际圆角算位移贴图，不会出这个问题。
+ */
+const useFallback = computed(() => props.forceFallback || sceneFailed.value)
 const config = liquidGlassConfig
 
 const hostRef = ref<HTMLElement | null>(null)
@@ -71,6 +79,15 @@ function measure(): void {
 
 /** 回退层的位置：胶囊模式下要躲开 chip 的外边距，和 WebGL 模式一样只盖住按钮本身 */
 const fallbackInset = ref({ top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 })
+
+/**
+ * 回退层尺寸必须用实测的 px 传给组件的 width/height prop：
+ * GlassSurface 的 containerStyle 会先铺 :style、再写自己的 width/height，
+ * 只把尺寸写在 :style 里会被 '100%' 覆盖，玻璃就按整个包装层铺开，
+ * 却又被 top/left 内缩，看起来就是「玻璃比胶囊大一圈、偏右下」（角标阴影错位就是这个）。
+ */
+const fallbackWidth = computed(() => (fallbackInset.value.width > 0 ? fallbackInset.value.width : '100%'))
+const fallbackHeight = computed(() => (fallbackInset.value.height > 0 ? fallbackInset.value.height : '100%'))
 
 function measureInset(): void {
   const self = (hostRef.value ?? (fallbackRef.value?.$el as HTMLElement | undefined)) ?? null
@@ -95,14 +112,11 @@ function measureInset(): void {
 
 const fallbackStyle = computed(() => {
   const i = fallbackInset.value
-  // 必须给显式尺寸：组件自带 width/height="100%"，
-  // 只设 inset 的话它仍按包装层满尺寸铺开，看起来就是「玻璃比按钮大一圈、偏下」
+  // 尺寸交给 fallbackWidth / fallbackHeight（走 prop），这里只负责偏移
   return {
     position: 'absolute' as const,
     top: i.top + 'px',
     left: i.left + 'px',
-    width: i.width > 0 ? i.width + 'px' : '100%',
-    height: i.height > 0 ? i.height + 'px' : '100%',
     zIndex: '0',
   }
 })
