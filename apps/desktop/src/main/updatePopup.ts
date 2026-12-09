@@ -25,8 +25,8 @@ const MIN_SCALE = 1
 const MAX_SCALE = 2.2
 /** 状态变成「安装中」后停留一会儿再收起，让用户看到「正在重启」 */
 const INSTALL_HIDE_MS = 2500
-/** 出错提示自动收起时间 */
-const ERROR_HIDE_MS = 20000
+/** 正常提示显示满 10 秒自动收起（后续进度更新不续期） */
+const AUTO_HIDE_MS = 10000
 
 export interface UpdatePopupActions {
   /** 立即更新（下载完顺手安装） */
@@ -66,6 +66,10 @@ let silentAuto = true
  */
 let dismissed = false
 let dismissedVersion: string | null = null
+/** 上一次真正显示过的状态，用来判断「下载完成」是不是刚刚到达 */
+let lastState = ''
+/** 自动收起过的版本：同版本的进度不再弹，但「下载完成可安装」要再提示一次 */
+let autoHiddenVersion: string | null = null
 let currentVersion: string | null = null
 /** 当前是否希望窗口可见：hide() 之后，尚未完成的 render 回调不允许再把它弹出来 */
 let wantVisible = false
@@ -222,18 +226,20 @@ function describe(status: UpdateStatus): RenderedUpdate | null {
         showNow: false,
         showLater: false,
       }
-    case 'error':
-      return {
-        ...base,
-        title: '检查更新失败',
-        body: status.message || '网络不稳定，稍后会自动重试。',
-        showNow: false,
-        showAuto: !silentAuto,
-        showLater: true,
-      }
     default:
+      // 检查更新失败（error）以及 idle/checking/not-available 都不弹悬浮窗
       return null
   }
+}
+
+/**
+ * 显示满 10 秒后自动收起，并把当前版本按「稍后」处理：
+ * 否则下载进度会立刻再把窗口弹出来，变成关了又开。
+ */
+function autoHideUpdatePopup(): void {
+  if (!popupWindow || popupWindow.isDestroyed() || !popupWindow.isVisible()) return
+  autoHiddenVersion = currentVersion
+  hideUpdatePopup()
 }
 
 /** 主进程每次状态变化都调用它；返回 null 的分支（idle/checking/not-available）会收起窗口 */
@@ -258,18 +264,28 @@ export function showUpdatePopup(status: UpdateStatus, silent = silentAuto): void
       return
     }
   }
-  clearHideTimer()
+  // 自动收起之后：同版本进度保持安静；但下载完成时再弹一次安装提示
+  if (autoHiddenVersion) {
+    const nextVersion = status.version || currentVersion
+    const readyToInstall = status.state === 'downloaded' && lastState !== 'downloaded'
+    if (!readyToInstall && nextVersion === autoHiddenVersion) {
+      hideUpdatePopup()
+      return
+    }
+    autoHiddenVersion = null
+  }
+  lastState = status.state
   wantVisible = true
   void render(payload).then(() => {
     const win = ensureWindow()
-    // render 是异步的：期间用户可能已经点了「稍后」，此时不能再把窗口弹回来
-    if (wantVisible && !win.isDestroyed() && !win.isVisible()) win.showInactive()
+    if (!wantVisible || win.isDestroyed()) return
+    // 只有新弹出的那一刻开始计时；之后的状态/进度更新不续期
+    if (!win.isVisible()) {
+      win.showInactive()
+      clearHideTimer()
+      hideTimer = setTimeout(autoHideUpdatePopup, status.state === 'installing' ? INSTALL_HIDE_MS : AUTO_HIDE_MS)
+    }
   })
-  if (status.state === 'installing') {
-    hideTimer = setTimeout(hideUpdatePopup, INSTALL_HIDE_MS)
-  } else if (status.state === 'error') {
-    hideTimer = setTimeout(hideUpdatePopup, ERROR_HIDE_MS)
-  }
 }
 
 export function hideUpdatePopup(): void {
@@ -289,6 +305,7 @@ export function dismissUpdatePopup(): void {
 export function resetUpdatePopupDismissal(): void {
   dismissed = false
   dismissedVersion = null
+  autoHiddenVersion = null
 }
 
 /** 通知悬浮窗位置设置变化后，把正在显示的更新窗挪到同一个角 */
