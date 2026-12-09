@@ -50,7 +50,7 @@ function buildMenu(): Menu {
           void downloadUpdate()
           return
         }
-        void checkForUpdates()
+        void checkForUpdates(true)
       },
     },
     { label: '退出', click: () => quitApp() },

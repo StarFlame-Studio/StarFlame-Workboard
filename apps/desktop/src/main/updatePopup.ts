@@ -58,6 +58,19 @@ let lastPayload: RenderedUpdate | null = null
 let silentAuto = true
 
 /**
+ * 用户点过「稍后」：同一个版本不再自动弹窗。
+ *
+ * 下载过程中 updater 每个进度都会 push 一次状态，如果只是 hide()，
+ * 下一条进度消息会立刻把窗口再弹出来，看起来就是「点了稍后关不掉」。
+ * 所以这里记住被忽略的版本，直到出现新版本或用户主动检查/更新才解除。
+ */
+let dismissed = false
+let dismissedVersion: string | null = null
+let currentVersion: string | null = null
+/** 当前是否希望窗口可见：hide() 之后，尚未完成的 render 回调不允许再把它弹出来 */
+let wantVisible = false
+
+/**
  * 更新悬浮窗停靠位置跟随「通知悬浮窗的显示位置」设置。
  *
  * 位置来自网页端设置，通知窗每次弹出时会把它落盘到 notice-popup.json；
@@ -228,15 +241,29 @@ export function showUpdatePopup(status: UpdateStatus, silent = silentAuto): void
   // 更新检查在 app ready 之后才启动；这里再兜一层，避免极早期调用创建窗口
   if (!app.isReady()) return
   silentAuto = silent
+  if (status.version) currentVersion = status.version
   const payload = describe(status)
   if (!payload) {
     hideUpdatePopup()
     return
   }
+  // 点过「稍后」的版本继续静默更新，但不再弹窗；只有换了新版本才重新提示
+  if (dismissed) {
+    const nextVersion = status.version || currentVersion
+    if (nextVersion && dismissedVersion && nextVersion !== dismissedVersion) {
+      dismissed = false
+      dismissedVersion = null
+    } else {
+      hideUpdatePopup()
+      return
+    }
+  }
   clearHideTimer()
+  wantVisible = true
   void render(payload).then(() => {
     const win = ensureWindow()
-    if (!win.isVisible()) win.showInactive()
+    // render 是异步的：期间用户可能已经点了「稍后」，此时不能再把窗口弹回来
+    if (wantVisible && !win.isDestroyed() && !win.isVisible()) win.showInactive()
   })
   if (status.state === 'installing') {
     hideTimer = setTimeout(hideUpdatePopup, INSTALL_HIDE_MS)
@@ -246,8 +273,22 @@ export function showUpdatePopup(status: UpdateStatus, silent = silentAuto): void
 }
 
 export function hideUpdatePopup(): void {
+  wantVisible = false
   clearHideTimer()
   if (popupWindow && !popupWindow.isDestroyed()) popupWindow.hide()
+}
+
+/** 用户点了「稍后」：隐藏窗口，并让同一个版本不再自动弹出 */
+export function dismissUpdatePopup(): void {
+  dismissed = true
+  dismissedVersion = currentVersion
+  hideUpdatePopup()
+}
+
+/** 用户主动检查/更新时调用：解除「稍后」的静默，允许重新提示 */
+export function resetUpdatePopupDismissal(): void {
+  dismissed = false
+  dismissedVersion = null
 }
 
 /** 通知悬浮窗位置设置变化后，把正在显示的更新窗挪到同一个角 */
@@ -277,7 +318,7 @@ export function registerUpdatePopupIpc(): void {
   ipcMain.on('sf:update:popup:action', (_event, name: unknown) => {
     const action = typeof name === 'string' ? name : ''
     if (action === 'later') {
-      hideUpdatePopup()
+      dismissUpdatePopup()
       actions?.later()
       return
     }

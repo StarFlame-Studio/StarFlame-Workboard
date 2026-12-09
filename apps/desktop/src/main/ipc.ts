@@ -222,7 +222,7 @@ export function registerIpcHandlers(): void {
   registerUpdateScheduleIpc()
 
   ipcMain.handle('sf:update:status', () => getUpdateStatus())
-  ipcMain.handle('sf:update:check', () => checkForUpdates())
+  ipcMain.handle('sf:update:check', () => checkForUpdates(true))
   ipcMain.handle('sf:update:download', () => downloadUpdate())
   ipcMain.handle('sf:update:now', () => { startImmediateUpdate(); return getUpdateStatus() })
   ipcMain.handle('sf:update:install', () => { installUpdate(); return true })
