@@ -671,7 +671,6 @@
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
   >
-      <LiquidGlass :radius="999" />
     <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
   </a>
 

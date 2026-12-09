@@ -11,7 +11,8 @@
 -->
 <template>
   <span class="lg-pill">
-    <LiquidGlass :radius="999" />
+    <!-- 胶囊强制走逐卡 SVG：共享画布的方形玻璃面在胶囊右端会留月牙暗斑 -->
+    <LiquidGlass :radius="999" force-fallback />
     <slot />
   </span>
 </template>
