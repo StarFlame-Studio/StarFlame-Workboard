@@ -375,6 +375,12 @@
 .mdi-content-save-cog-outline::before {
   content: "\F145C";
 }
+.mdi-crosshairs-gps::before {
+  content: "\F01A4";
+}
+.mdi-crosshairs-question::before {
+  content: "\F1136";
+}
 .mdi-cube-outline::before {
   content: "\F01A7";
 }
@@ -578,6 +584,9 @@
 }
 .mdi-magnify-scan::before {
   content: "\F1276";
+}
+.mdi-map-marker::before {
+  content: "\F034E";
 }
 .mdi-menu::before {
   content: "\F035C";

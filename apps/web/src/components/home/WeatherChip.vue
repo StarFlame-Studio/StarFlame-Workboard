@@ -2,56 +2,93 @@
   <v-chip
     v-if="data"
     class="weather-chip"
-    :prepend-icon="look.icon"
     size="small"
     :title="tooltip"
     variant="tonal"
-    @click="refresh"
+    @click="refresh(true)"
   >
-    {{ data.temp }}° {{ data.text }}
+    <v-icon class="mr-1" size="small" start>{{ look.icon }}</v-icon>
+    <span>{{ data.temp }}° {{ data.text }}</span>
+    <v-tooltip v-if="loc.hint.value" location="bottom" :text="loc.hint.value">
+      <template #activator="{ props }">
+        <v-icon v-bind="props" class="weather-hint ml-1" icon="mdi-crosshairs-question" size="x-small" />
+      </template>
+    </v-tooltip>
   </v-chip>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getData } from '@/lib/api'
 import { weatherLook, type WeatherNow } from '@/lib/weather'
+import { useWeatherLocation } from '@/lib/useWeatherLocation'
+import { WEATHER_LOCATION_EVENT, locationLabel } from '@/lib/weatherLocation'
 
-/** 默认北京；以后要按班级城市切换的话，改这里或由设置注入即可 */
-const LOCATION = '101010100'
 /** 与后端 30 分钟缓存错开：前端 15 分钟刷一次，既有新鲜度又不会多打上游 */
 const REFRESH_MS = 15 * 60 * 1000
 
+const loc = useWeatherLocation()
 const data = ref<WeatherNow | null>(null)
 let timer: number | undefined
+let lastLocationId = ''
+let loading = false
 
 const look = computed(() => weatherLook(data.value?.icon ?? '', false))
 const tooltip = computed(() => {
   if (!data.value) return '天气'
-  return [data.value.windDir, data.value.humidity ? '湿度 ' + data.value.humidity + '%' : ''].filter(Boolean).join(' · ')
+  return [
+    locationLabel(loc.location.value),
+    data.value.windDir,
+    data.value.humidity ? '湿度 ' + data.value.humidity + '%' : '',
+    loc.hint.value,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 })
 
-async function refresh(): Promise<void> {
+async function refresh(force = false): Promise<void> {
+  const id = loc.location.value.id
+  if (loading) return
+  if (!force && id === lastLocationId) return
+  loading = true
   try {
-    data.value = await getData<WeatherNow>('/weather/now', { location: LOCATION })
+    const result = await getData<WeatherNow>('/weather/now', { location: id })
+    data.value = result
+    lastLocationId = id
   } catch {
     // 本地模式 / 离线 / 上游不可用时整块隐藏，天气不影响看板可用性
+  } finally {
+    loading = false
   }
 }
 
-onMounted(() => {
-  void refresh()
-  timer = window.setInterval(() => void refresh(), REFRESH_MS)
+function onLocationChanged(): void {
+  void refresh(true)
+}
+
+// 用户在设置页改地区后，事件会让看板上的胶囊立刻换城市
+watch(() => loc.location.value.id, () => void refresh())
+
+onMounted(async () => {
+  await loc.resolve()
+  await refresh(true)
+  window.addEventListener(WEATHER_LOCATION_EVENT, onLocationChanged)
+  timer = window.setInterval(() => void refresh(true), REFRESH_MS)
 })
 
 onBeforeUnmount(() => {
   if (timer !== undefined) window.clearInterval(timer)
+  window.removeEventListener(WEATHER_LOCATION_EVENT, onLocationChanged)
 })
 </script>
 
 <style scoped>
 .weather-chip {
   cursor: pointer;
-  max-width: 180px;
+  max-width: 200px;
+}
+
+.weather-hint {
+  opacity: 0.7;
 }
 </style>

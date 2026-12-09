@@ -232,6 +232,11 @@
           <hitokoto-settings-card :model="settings" @save="flushSettings" @update="onSettingUpdate" />
         </template>
 
+        <!-- 天气地区（自动定位 / 手动搜索） -->
+        <template v-else-if="activeTab === 'weather'">
+          <weather-settings-card />
+        </template>
+
         <!-- 随机点名 -->
         <template v-else-if="activeTab === 'randomPicker'">
           <settings-card icon="mdi-cog" title="编辑设置">
@@ -325,6 +330,7 @@ import NotificationSoundCard from '@/components/settings/NotificationSoundCard.v
 import DesktopNoticeCard from '@/components/settings/DesktopNoticeCard.vue'
 import DesktopFloatingCard from '@/components/settings/DesktopFloatingCard.vue'
 import HitokotoSettingsCard from '@/components/settings/HitokotoSettingsCard.vue'
+import WeatherSettingsCard from '@/components/settings/WeatherSettingsCard.vue'
 import FormSkeleton from '@/components/skeleton/FormSkeleton.vue'
 import { syncUpdateSchedule } from '@/lib/updateScheduleSync'
 import { requestAdvancedTutorialMenu, requestBasicTutorial } from '@/lib/tutorial'
@@ -396,6 +402,7 @@ const tabGroups = [
     { title: '随机点名', icon: 'mdi-dice-multiple', value: 'randomPicker', hint: '抽取方式、人数与排除规则' },
     { title: '通知铃声', icon: 'mdi-bell-ring', value: 'notification', hint: '通知与紧急通知的声音' },
     { title: '一言', icon: 'mdi-comment-quote', value: 'hitokoto', hint: '一言来源与刷新频率' },
+    { title: '天气', icon: 'mdi-weather-partly-cloudy', value: 'weather', hint: '看板天气的自动定位与地区选择' },
   ] },
   { label: '数据与设备', items: [
     { title: '服务器', icon: 'mdi-server', value: 'server', hint: '数据来源与本地数据' },

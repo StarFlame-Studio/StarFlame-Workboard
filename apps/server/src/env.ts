@@ -40,6 +40,9 @@ export const env = {
   qweather: {
     apiKey: process.env.QWEATHER_API_KEY ?? '',
     apiHost: (process.env.QWEATHER_API_HOST ?? 'https://devapi.qweather.com').replace(/\/+$/, ''),
+    // GeoAPI：免费开发域名是 geoapi.qweather.com；专属 API Host 把 GeoAPI 挂在 /geo 前缀下
+    // （https://{专属host}/geo/v2/city/lookup）。留空时按 apiHost 自动推导，也可显式覆盖。
+    geoApiHost: (process.env.QWEATHER_GEO_API_HOST ?? '').replace(/\/+$/, ''),
     cacheTtlMs: Number(process.env.QWEATHER_CACHE_TTL_MS ?? 1_800_000),
   },
 }
