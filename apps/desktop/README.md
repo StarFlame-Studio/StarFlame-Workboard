@@ -105,9 +105,9 @@ node apps/desktop/scripts/pack.mjs win10-x64
 # /www/wwwroot/starflame-workboard-web/desktop/win10-x64/
 ```
 
-官网源站之外，GitHub 与 Gitee 的发行版附件也要**同批上传**：三通道的安装包 `.exe`、便携版 `.zip`，
-以及统一引导安装器 `StarflameWorkboard-Setup-<version>-<versionCode>.exe`。
-便携版不能只在官网源站提供，GitHub Releases 与 Gitee 发行版都必须能直接下载到对应的 zip。
+官网源站之外，GitHub 与 Gitee 的发行版附件也要**同批上传**：三通道的安装包 `.exe`、统一引导安装器
+`StarflameWorkboard-Setup-<version>-<versionCode>.exe`；**GitHub Release 还必须一并上传三通道便携版 `.zip`**，
+不能让便携版只在官网源站提供。Release 说明的安装包表同时列出便携版下载。
 
 NSIS 安装包内的 `nsis-require-win7.nsh` / `nsis-require-win10.nsh` 会在安装前校验系统版本，
 不满足时直接提示并中止，避免用户在错误系统上装出打不开的程序。
