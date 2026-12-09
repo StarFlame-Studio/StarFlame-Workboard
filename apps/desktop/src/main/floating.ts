@@ -39,6 +39,8 @@ let expanded = false
 let subjects: FloatingSubject[] = []
 let dragStart: { winX: number; winY: number; x: number; y: number } | null = null
 let stored: StoredFloating = { enabled: false, items: [...FLOATING_ITEMS] }
+/** 小球圆心（屏幕坐标）：展开/收起都围绕它换窗口，避免收起时跳到展开窗口的几何中心 */
+let anchor: { x: number; y: number } | null = null
 
 const iconSvg = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA53A"/><stop offset="1" stop-color="#F4511E"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="#1A1310"/><path fill="url(#sfg)" d="M18 14c.8 5.8 2.8 7.8 8.6 8.6-5.8.8-7.8 2.8-8.6 8.6-.8-5.8-2.8-7.8-8.6-8.6 5.8-.8 7.8-2.8 8.6-8.6z"/><rect x="29" y="20" width="25" height="6" rx="3" fill="url(#sfg)"/><rect x="17" y="34" width="37" height="6" rx="3" fill="#F7E9DC" opacity=".58"/><rect x="17" y="44" width="21" height="6" rx="3" fill="#F7E9DC" opacity=".3"/></svg>`
 
@@ -69,7 +71,7 @@ body.open .arc-btn{opacity:1;transform:scale(1);pointer-events:auto}
 <div id="subjects"></div>
 <div id="empty">还没有科目</div>
 <script>
-const ORB=56,GAP=8,SIZE=380,R=126
+const ORB=56,GAP=8,SIZE=380,R=205
 const LEGEND={board:['▦','作业看板'],homework:['✎','布置作业'],random:['⟳','随机点名'],timer:['⏱','计时器'],stopwatch:['⏲','秒表']}
 const ARC={lt:0,rt:90,rb:180,lb:270}
 const api=window.sfFloating
@@ -79,9 +81,16 @@ const emptyEl=document.getElementById('empty')
 let corner='lt',items=[],subjects=[],expanded=false,subjectsOpen=false
 let dragging=false,moved=false,startX=0,startY=0
 
+// 收起态窗口只有 64×64，展开态是 380×380：小球位置必须按窗口实际尺寸算。
+// 之前固定拿 SIZE(380) 计算，收起时小球被排到 316px 处，整颗都在小窗可视区之外（看起来就是「没有悬浮球」）。
+function orbGap(size){
+  return size>=ORB+GAP*2?GAP:Math.max(0,Math.round((size-ORB)/2))
+}
 function place(){
-  orb.style.left=(corner.indexOf('l')===0?GAP:SIZE-ORB-GAP)+'px'
-  orb.style.top=(corner.indexOf('t')===1?GAP:SIZE-ORB-GAP)+'px'
+  const w=window.innerWidth||SIZE,h=window.innerHeight||SIZE
+  const gapX=orbGap(w),gapY=orbGap(h)
+  orb.style.left=(corner.indexOf('l')===0?gapX:w-ORB-gapX)+'px'
+  orb.style.top=(corner.indexOf('t')===1?gapY:h-ORB-gapY)+'px'
   placeSubjects()
 }
 
@@ -101,15 +110,19 @@ function renderArc(){
   if(!expanded||subjectsOpen) return
   const list=items.filter(k=>LEGEND[k])
   const cx=orb.offsetLeft+ORB/2, cy=orb.offsetTop+ORB/2
+  // 以小球为圆心做四分之一圆扇形展开：每颗按钮占 90/(n-1) 度，半径取 205px，
+  // 保证 78px 宽的按钮在弧上彼此不叠压（旧版只铺 58 度 + 半径 126，五颗会挤成一团）。
+  const n=list.length
+  const radius=n>1?R:0
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
   list.forEach((kind,i)=>{
-    const span=list.length>1?58/(list.length-1):0
-    const deg=ARC[corner]+14+(list.length>1?span*i:29)
+    const deg=ARC[corner]+(n>1?(90/(n-1))*i:45)
     const a=deg*Math.PI/180
     const el=document.createElement('button')
     el.className='arc-btn'
     el.innerHTML='<span class="glyph">'+LEGEND[kind][0]+'</span><span>'+LEGEND[kind][1]+'</span>'
-    el.style.left=(cx+Math.cos(a)*R-39)+'px'
-    el.style.top=(cy+Math.sin(a)*R-33)+'px'
+    el.style.left=clamp(cx+Math.cos(a)*radius-39,2,SIZE-78-2)+'px'
+    el.style.top=clamp(cy+Math.sin(a)*radius-33,2,SIZE-66-2)+'px'
     el.addEventListener('click',ev=>{ev.stopPropagation();choose(kind)})
     document.body.appendChild(el)
   })
@@ -152,6 +165,8 @@ function toggle(){
   api.setExpanded(want).then(v=>{
     expanded=v
     document.body.classList.toggle('open',v&&!subjectsOpen)
+    // 展开/收起会换掉窗口尺寸，重算一次小球位置（否则会在新窗口里停留在旧坐标）
+    place()
     renderArc()
   })
 }
@@ -197,6 +212,7 @@ orb.addEventListener('pointerup',e=>{
   }
 })
 api.onConfig(applyConfig)
+window.addEventListener('resize',()=>{place();renderArc()})
 api.init().then(applyConfig)
 </script></body></html>`
 
@@ -232,10 +248,21 @@ function computeCorner(x: number, y: number): Corner {
   return ((left ? 'l' : 'r') + (top ? 't' : 'b')) as Corner
 }
 
+function clampCenter(center: { x: number; y: number }): { x: number; y: number } {
+  const display = screen.getDisplayNearestPoint(center)
+  const wa = display.workArea
+  const margin = HALF + EDGE
+  return {
+    x: Math.round(Math.min(Math.max(center.x, wa.x + margin), wa.x + wa.width - margin)),
+    y: Math.round(Math.min(Math.max(center.y, wa.y + margin), wa.y + wa.height - margin)),
+  }
+}
+
 function currentCenter(): { x: number; y: number } {
-  if (win) return centerOf(win.getBounds())
+  if (anchor) return clampCenter(anchor)
+  if (win && !win.isDestroyed() && !expanded) return clampCenter(centerOf(win.getBounds()))
   const wa = primaryArea()
-  if (typeof stored.x === 'number' && typeof stored.y === 'number') return { x: stored.x, y: stored.y }
+  if (typeof stored.x === 'number' && typeof stored.y === 'number') return clampCenter({ x: stored.x, y: stored.y })
   return { x: wa.x + wa.width - 48, y: wa.y + wa.height - 48 }
 }
 
@@ -245,8 +272,9 @@ function boundsFor(expandedNow: boolean): Electron.Rectangle {
   if (!expandedNow) {
     return { x: Math.round(x - HALF), y: Math.round(y - HALF), width: COLLAPSED, height: COLLAPSED }
   }
-  const x0 = corner.startsWith('l') ? x - HALF : x - (EXPANDED - HALF)
-  const y0 = corner.endsWith('t') ? y - HALF : y - (EXPANDED - HALF)
+  // 展开时让小球仍停在外侧角：窗口以小球圆心为锚向屏幕内侧生长
+  const x0 = corner.startsWith('l') ? x - HALF : x + HALF - EXPANDED
+  const y0 = corner.endsWith('t') ? y - HALF : y + HALF - EXPANDED
   return { x: Math.round(x0), y: Math.round(y0), width: EXPANDED, height: EXPANDED }
 }
 
@@ -261,6 +289,10 @@ function pushConfig(): void {
 }
 
 function applyExpanded(next: boolean): boolean {
+  if (next && !expanded && win && !win.isDestroyed()) {
+    // 从收起态展开时记录小球圆心，之后收起仍回到同一位置
+    anchor = clampCenter(centerOf(win.getBounds()))
+  }
   expanded = next
   if (win && !win.isDestroyed()) {
     win.setBounds(boundsFor(next), false)
@@ -298,15 +330,25 @@ function createWindow(): void {
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setVisibleOnAllWorkspaces(true)
-  win.once('ready-to-show', () => win?.showInactive())
-  win.on('closed', () => {
+  // ready-to-show 在个别显卡驱动上可能不触发（主窗口踩过同一个坑），
+  // 没有兜底时悬浮球窗口会一直保持 show:false，用户只看到「开了开关但没有球」。
+  const self = win
+  const showOnce = (): void => {
+    if (self.isDestroyed() || self.isVisible()) return
+    self.showInactive()
+  }
+  self.once('ready-to-show', showOnce)
+  const showFallback = setTimeout(showOnce, 3000)
+  self.on('closed', () => {
+    clearTimeout(showFallback)
     win = null
   })
-  void win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+  void self.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
 }
 
 function destroyWindow(): void {
   expanded = false
+  anchor = null
   if (win && !win.isDestroyed()) win.destroy()
   win = null
 }
@@ -347,6 +389,7 @@ function snapCenter(): { x: number; y: number } {
 
 function persist(): void {
   const center = currentCenter()
+  anchor = center
   stored = { ...stored, x: center.x, y: center.y }
   writeJson(CONFIG_FILE, stored)
 }
@@ -371,7 +414,9 @@ function registerIpc(): void {
   ipcMain.handle('floating:drag-end', () => {
     dragStart = null
     if (!win) return { corner: 'lt' as Corner }
+    anchor = clampCenter(centerOf(win.getBounds()))
     const center = snapCenter()
+    anchor = center
     win.setBounds({ x: center.x - HALF, y: center.y - HALF, width: COLLAPSED, height: COLLAPSED }, false)
     persist()
     return { corner: computeCorner(center.x, center.y) }
@@ -403,6 +448,7 @@ function applyConfig(config: { enabled?: boolean; items?: unknown }): void {
   writeJson(CONFIG_FILE, stored)
   if (stored.enabled) {
     createWindow()
+    if (win && !win.isDestroyed() && !win.isVisible()) win.showInactive()
     pushConfig()
   } else {
     destroyWindow()
@@ -413,10 +459,14 @@ export function initFloating(): void {
   stored = readJson<StoredFloating>(CONFIG_FILE, { enabled: false, items: [...FLOATING_ITEMS] })
   stored.items = sanitizeItems(stored.items)
   registerIpc()
-  screen.on('display-metrics-changed', () => {
-    if (!win) return
+  const reposition = (): void => {
+    if (!win || win.isDestroyed()) return
     win.setBounds(boundsFor(expanded), false)
-  })
+    if (!win.isVisible()) win.showInactive()
+  }
+  screen.on('display-metrics-changed', reposition)
+  screen.on('display-added', reposition)
+  screen.on('display-removed', reposition)
   if (stored.enabled) {
     createWindow()
     pushConfig()
