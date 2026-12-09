@@ -16,12 +16,14 @@ import { localSettings, writeLocalSetting } from './localSettings'
 
 export const BOARD_LAYOUT_KEY = 'board.layout'
 
-export type ExtraKind = 'timer' | 'stopwatch' | 'countdown'
+export type ExtraKind = 'timer' | 'stopwatch' | 'countdown' | 'weather-daily' | 'weather-realtime'
 
 export const EXTRA_KEYS: Record<ExtraKind, string> = {
   timer: 'extra-timer',
   stopwatch: 'extra-stopwatch',
   countdown: 'extra-countdown',
+  'weather-daily': 'extra-weather-daily',
+  'weather-realtime': 'extra-weather-realtime',
 }
 
 export const EXTRA_KEY_LIST = Object.values(EXTRA_KEYS)
@@ -60,7 +62,7 @@ function readState(): BoardLayoutState {
     }
   }
   const extras = strArray(source.extras).filter((item): item is ExtraKind =>
-    item === 'timer' || item === 'stopwatch' || item === 'countdown',
+    (Object.keys(EXTRA_KEYS) as ExtraKind[]).includes(item as ExtraKind),
   )
   return {
     order: strArray(source.order),

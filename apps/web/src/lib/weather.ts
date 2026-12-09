@@ -7,6 +7,46 @@ export interface WeatherNow {
   humidity: string
 }
 
+/** 多日预报里的单天（与后端 /weather/forecast 的 data 对齐） */
+export interface WeatherDaily {
+  date: string
+  tempMax: string
+  tempMin: string
+  textDay: string
+  iconDay: string
+  windDirDay: string
+  windScaleDay: string
+}
+
+/** 逐小时预报（与后端 /weather/hourly 的 data 对齐） */
+export interface WeatherHourly {
+  time: string
+  temp: string
+  text: string
+  icon: string
+  windDir: string
+  windSpeed: string
+}
+
+/** 实时空气质量（与后端 /weather/air 的 data 对齐） */
+export interface WeatherAir {
+  aqi: string
+  category: string
+  pm2p5: string
+  pubTime: string
+}
+
+/** 空气质量等级 → 颜色（优绿、良黄、污染逐级转红） */
+export function aqiColor(category: string | undefined): string {
+  if (!category) return 'surface-variant'
+  if (category.includes('优')) return 'success'
+  if (category.includes('良')) return 'warning'
+  if (category.includes('轻度')) return 'orange'
+  if (category.includes('中度')) return 'deep-orange'
+  if (category.includes('重度') || category.includes('严重')) return 'error'
+  return 'surface-variant'
+}
+
 interface WeatherLook {
   icon: string
   label: string

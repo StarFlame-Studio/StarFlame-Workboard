@@ -10,6 +10,35 @@ export interface WeatherNow {
   humidity: string
 }
 
+/** 多日预报里的单天（和风 weather/7d 字段子集） */
+export interface WeatherDaily {
+  date: string
+  tempMax: string
+  tempMin: string
+  textDay: string
+  iconDay: string
+  windDirDay: string
+  windScaleDay: string
+}
+
+/** 逐小时预报里的单个小时 */
+export interface WeatherHourly {
+  time: string
+  temp: string
+  text: string
+  icon: string
+  windDir: string
+  windSpeed: string
+}
+
+/** 实时空气质量 */
+export interface WeatherAir {
+  aqi: string
+  category: string
+  pm2p5: string
+  pubTime: string
+}
+
 export interface WeatherResult {
   data: WeatherNow
   /** 命中缓存（含并发合并与 stale 兜底） */
@@ -27,7 +56,26 @@ const cache = new Map<string, { at: number; data: WeatherNow }>()
 /** 同一城市的并发请求合并成一次上游调用，防止缓存穿透时打爆额度 */
 const inflight = new Map<string, Promise<WeatherNow>>()
 
+/** 预报/空气质量的缓存，key 形如 `daily:101010100`，与实况分开存 */
+const detailCache = new Map<string, { at: number; data: unknown }>()
+const detailInflight = new Map<string, Promise<unknown>>()
+
 interface QweatherNowPayload {
+  code?: string
+  now?: Record<string, unknown>
+}
+
+interface QweatherDailyPayload {
+  code?: string
+  daily?: Array<Record<string, unknown>>
+}
+
+interface QweatherHourlyPayload {
+  code?: string
+  hourly?: Array<Record<string, unknown>>
+}
+
+interface QweatherAirPayload {
   code?: string
   now?: Record<string, unknown>
 }
@@ -107,4 +155,119 @@ export async function getNowWeather(locationId: string): Promise<WeatherResult> 
   } finally {
     if (inflight.get(locationId) === task) inflight.delete(locationId)
   }
+}
+
+async function fetchQweather(path: string, locationId: string): Promise<Record<string, unknown>> {
+  if (!env.qweather.apiKey) throw new Error('QWEATHER_API_KEY 未配置')
+
+  const url = new URL(env.qweather.apiHost + path)
+  url.searchParams.set('location', locationId)
+  url.searchParams.set('key', env.qweather.apiKey)
+
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: { accept: 'application/json' },
+  })
+  if (!response.ok) throw new Error('上游 HTTP ' + response.status)
+  return (await response.json()) as Record<string, unknown>
+}
+
+/**
+ * 带缓存和并发合并的通用读取：同一 key 在 TTL 内只打一次上游；
+ * 上游失败时若有旧缓存就顶上，避免天气卡整块变空。
+ */
+async function cachedDetail<T>(key: string, load: () => Promise<T>): Promise<{ data: T; cached: boolean; stale: boolean }> {
+  const now = Date.now()
+  const hit = detailCache.get(key)
+  if (hit && now - hit.at < CACHE_TTL_MS) {
+    return { data: hit.data as T, cached: true, stale: false }
+  }
+
+  const running = detailInflight.get(key)
+  if (running) {
+    try {
+      return { data: (await running) as T, cached: true, stale: false }
+    } catch {
+      // 并发失败继续往下，可能还有旧缓存
+    }
+  }
+
+  const task = load()
+  detailInflight.set(key, task)
+  try {
+    const data = await task
+    detailCache.set(key, { at: Date.now(), data })
+    return { data, cached: false, stale: false }
+  } catch (error) {
+    if (hit) {
+      logger.warn(
+        { key, ageMs: Date.now() - hit.at, err: error instanceof Error ? error.message : error },
+        '和风预报请求失败，返回旧缓存',
+      )
+      return { data: hit.data as T, cached: true, stale: true }
+    }
+    logger.warn({ key, err: error instanceof Error ? error.message : error }, '和风预报请求失败且无缓存可用')
+    throw error
+  } finally {
+    if (detailInflight.get(key) === task) detailInflight.delete(key)
+  }
+}
+
+/**
+ * 多日预报：用 /v7/weather/7d 取回 7 天再截取，这样卡片既能显示今天，
+ * 也能显示「往后三天」而不用再请求一次；调用方决定要几天。
+ */
+export async function getDailyForecast(
+  locationId: string,
+  days: number,
+): Promise<{ data: WeatherDaily[]; cached: boolean; stale: boolean }> {
+  const result = await cachedDetail('daily:' + locationId, async () => {
+    const body = (await fetchQweather('/v7/weather/7d', locationId)) as QweatherDailyPayload
+    if (body.code !== '200' || !Array.isArray(body.daily)) throw new Error('上游返回 code=' + (body.code ?? 'unknown'))
+    return body.daily.map((day) => ({
+      date: pick(day, 'fxDate'),
+      tempMax: pick(day, 'tempMax'),
+      tempMin: pick(day, 'tempMin'),
+      textDay: pick(day, 'textDay'),
+      iconDay: pick(day, 'iconDay'),
+      windDirDay: pick(day, 'windDirDay'),
+      windScaleDay: pick(day, 'windScaleDay'),
+    }))
+  })
+  return { ...result, data: result.data.slice(0, days) }
+}
+
+/** 逐小时预报：未来 24 小时，调用方按需截取前几个小时 */
+export async function getHourlyForecast(
+  locationId: string,
+  hours: number,
+): Promise<{ data: WeatherHourly[]; cached: boolean; stale: boolean }> {
+  const result = await cachedDetail('hourly:' + locationId, async () => {
+    const body = (await fetchQweather('/v7/weather/24h', locationId)) as QweatherHourlyPayload
+    if (body.code !== '200' || !Array.isArray(body.hourly)) throw new Error('上游返回 code=' + (body.code ?? 'unknown'))
+    return body.hourly.map((hour) => ({
+      time: pick(hour, 'fxTime'),
+      temp: pick(hour, 'temp'),
+      text: pick(hour, 'text'),
+      icon: pick(hour, 'icon'),
+      windDir: pick(hour, 'windDir'),
+      windSpeed: pick(hour, 'windSpeed'),
+    }))
+  })
+  return { ...result, data: result.data.slice(0, hours) }
+}
+
+/** 实时空气质量：AQI 与等级（优/良/轻度污染…） */
+export async function getAirNow(locationId: string): Promise<{ data: WeatherAir; cached: boolean; stale: boolean }> {
+  return cachedDetail('air:' + locationId, async () => {
+    const body = (await fetchQweather('/v7/air/now', locationId)) as QweatherAirPayload
+    if (body.code !== '200' || !body.now) throw new Error('上游返回 code=' + (body.code ?? 'unknown'))
+    const now = body.now
+    return {
+      aqi: pick(now, 'aqi'),
+      category: pick(now, 'category'),
+      pm2p5: pick(now, 'pm2p5'),
+      pubTime: pick(now, 'pubTime'),
+    }
+  })
 }

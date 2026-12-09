@@ -66,6 +66,14 @@
           <countdown-card :bell="bell" :weekly="weekly" />
         </div>
 
+        <div v-else-if="item.type === 'weather-daily'" class="grid-item-inner">
+          <multi-day-weather-card />
+        </div>
+
+        <div v-else-if="item.type === 'weather-realtime'" class="grid-item-inner">
+          <realtime-weather-card />
+        </div>
+
         <div v-else-if="item.type === 'exam' && examOf(item)" class="grid-item-inner">
           <concise-exam-card :content-style="scaledContentStyle(item.key)" :exam="examOf(item)!" :subjects="subjects" @open="$emit('open-exam', $event)" />
         </div>
@@ -235,6 +243,8 @@ import ConciseExamCard from '@/components/home/ConciseExamCard.vue'
 import TimerCard from '@/components/home/TimerCard.vue'
 import StopwatchCard from '@/components/home/StopwatchCard.vue'
 import CountdownCard from '@/components/home/CountdownCard.vue'
+import MultiDayWeatherCard from '@/components/home/MultiDayWeatherCard.vue'
+import RealtimeWeatherCard from '@/components/home/RealtimeWeatherCard.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 

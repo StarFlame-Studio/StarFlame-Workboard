@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { ERROR_CODE } from '@starflame/shared'
 import { ok } from '../lib/http.js'
 import { rateLimit } from '../middleware/rateLimit.js'
-import { getNowWeather } from '../services/weather.js'
+import { getAirNow, getDailyForecast, getHourlyForecast, getNowWeather } from '../services/weather.js'
 import { lookupCityByCoords, searchCities } from '../services/weatherGeo.js'
 
 const router = Router()
@@ -14,11 +14,20 @@ const weatherLimiter = rateLimit({ name: 'weather.now', windowMs: 60_000, max: 1
 /** 定位反查与城市搜索都是低频操作，但同样是按次计费，单独限流 */
 const lookupLimiter = rateLimit({ name: 'weather.lookup', windowMs: 60_000, max: 15 })
 const searchLimiter = rateLimit({ name: 'weather.search', windowMs: 60_000, max: 20 })
+/** 多日/逐小时/空气质量：看板卡片各取所需，但同样按次计费，分开限流 */
+const forecastLimiter = rateLimit({ name: 'weather.forecast', windowMs: 60_000, max: 12 })
+const hourlyLimiter = rateLimit({ name: 'weather.hourly', windowMs: 60_000, max: 12 })
+const airLimiter = rateLimit({ name: 'weather.air', windowMs: 60_000, max: 12 })
+
+function parseLocation(raw: unknown): string | null {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  const location = value || DEFAULT_LOCATION
+  return /^\d{5,10}$/.test(location) ? location : null
+}
 
 router.get('/now', weatherLimiter, async (req, res) => {
-  const raw = typeof req.query.location === 'string' ? req.query.location.trim() : ''
-  const location = raw || DEFAULT_LOCATION
-  if (!/^\d{5,10}$/.test(location)) {
+  const location = parseLocation(req.query.location)
+  if (!location) {
     res.status(400).json({ code: ERROR_CODE.BAD_REQUEST, message: 'location 需为和风天气城市 ID（数字）', data: null })
     return
   }
@@ -31,6 +40,65 @@ router.get('/now', weatherLimiter, async (req, res) => {
     ok(res, result.data)
   } catch {
     res.status(502).json({ code: 50200, message: '天气获取失败，请稍后再试', data: null })
+  }
+})
+
+/**
+ * 多日预报：默认返回 4 天（今天 + 往后三天）。
+ * 卡片上半部分用第 0 天，下面列后面三天。
+ */
+router.get('/forecast', forecastLimiter, async (req, res) => {
+  const location = parseLocation(req.query.location)
+  if (!location) {
+    res.status(400).json({ code: ERROR_CODE.BAD_REQUEST, message: 'location 需为和风天气城市 ID（数字）', data: null })
+    return
+  }
+  const days = Math.min(7, Math.max(1, Math.trunc(Number(req.query.days ?? 4)) || 4))
+
+  try {
+    const result = await getDailyForecast(location, days)
+    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
+    res.setHeader('Cache-Control', 'public, max-age=1800')
+    ok(res, result.data)
+  } catch {
+    res.status(502).json({ code: 50200, message: '天气预报获取失败，请稍后再试', data: null })
+  }
+})
+
+/** 逐小时预报：默认返回未来 5 小时，供实时天气卡下半部分使用 */
+router.get('/hourly', hourlyLimiter, async (req, res) => {
+  const location = parseLocation(req.query.location)
+  if (!location) {
+    res.status(400).json({ code: ERROR_CODE.BAD_REQUEST, message: 'location 需为和风天气城市 ID（数字）', data: null })
+    return
+  }
+  const hours = Math.min(24, Math.max(1, Math.trunc(Number(req.query.hours ?? 5)) || 5))
+
+  try {
+    const result = await getHourlyForecast(location, hours)
+    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
+    res.setHeader('Cache-Control', 'public, max-age=1800')
+    ok(res, result.data)
+  } catch {
+    res.status(502).json({ code: 50200, message: '逐小时预报获取失败，请稍后再试', data: null })
+  }
+})
+
+/** 实时空气质量：AQI 数值 + 等级，两张天气卡都会用到 */
+router.get('/air', airLimiter, async (req, res) => {
+  const location = parseLocation(req.query.location)
+  if (!location) {
+    res.status(400).json({ code: ERROR_CODE.BAD_REQUEST, message: 'location 需为和风天气城市 ID（数字）', data: null })
+    return
+  }
+
+  try {
+    const result = await getAirNow(location)
+    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
+    res.setHeader('Cache-Control', 'public, max-age=1800')
+    ok(res, result.data)
+  } catch {
+    res.status(502).json({ code: 50200, message: '空气质量获取失败，请稍后再试', data: null })
   }
 })
 
