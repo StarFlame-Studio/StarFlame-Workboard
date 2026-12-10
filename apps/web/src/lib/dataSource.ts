@@ -834,7 +834,7 @@ async function handleLocalWrite(method: WriteMethod, url: string, body: unknown)
   let classId = activeClassId()
   // 手动本地模式且还没有任何班级：先建空白看板，保证编辑能落进待同步队列
   if (!classId && ds.mode === 'local') classId = ensureLocalBoard().class.id
-  if (!classId) throw new Error('本地缓存模式尚未选择班级，请先在线加载一次')
+  if (!classId) throw new Error('本地数据模式尚未选择班级，请先在线加载一次')
   const path = url.split('?')[0]
   if (path === '/board/settings' && method === 'patch') {
     return handleSettingsWrite(classId, method, url, body)

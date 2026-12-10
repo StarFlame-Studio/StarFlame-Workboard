@@ -646,7 +646,7 @@
 
   <v-dialog v-model="localDialog" max-width="480">
     <v-card>
-      <v-card-title class="text-h6">本地缓存模式</v-card-title>
+      <v-card-title class="text-h6">本地数据模式</v-card-title>
       <v-card-text class="text-body-2">
         <div>当前看板只读取本机缓存数据，不会联网刷新。</div>
         <div class="mt-2">待同步改动：<strong>{{ ds.pending }}</strong> 条</div>

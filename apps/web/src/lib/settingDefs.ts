@@ -184,7 +184,7 @@ export const SETTING_DEFS: SettingDef[] = [
   { key: 'server.provider', title: '数据提供者', desc: '当前数据来源', icon: 'mdi-database', type: 'select', default: 'starflame-api',
     options: [
       { title: '星焰作业板API', value: 'starflame-api' },
-      { title: '本地缓存模式（离线可用）', value: 'local-cache' },
+      { title: '本地数据模式（离线可用）', value: 'local-cache' },
     ] },
 ]
 

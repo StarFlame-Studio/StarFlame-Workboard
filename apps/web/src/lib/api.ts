@@ -2,6 +2,22 @@ import axios from 'axios'
 import { DEVICE_TOKEN_STORAGE_KEY, ERROR_CODE, HEADER_DEVICE_TOKEN } from '@starflame/shared'
 import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
 import { pushDiagnostic } from './diagnostics'
+import {
+  API_NODE_BASES,
+  API_NODE_LABELS,
+  measureApiNodeLatencies,
+  otherApiNode,
+  preferredApiNode,
+  readApiNodeMode,
+  readApiNodeResolved,
+  resolveAutoApiNode,
+  writeApiNodeMode,
+  writeApiNodeResolved,
+  type ApiNodeId,
+  type ApiNodeLatencies,
+  type ApiNodeMode,
+  type ApiNodeResolved,
+} from './apiNodes'
 
 export interface ApiEnvelope<T> {
   code: number
@@ -22,18 +38,50 @@ const configuredBase =
  * realtime / 健康探测等直接拼 URL 的模块。
  */
 export let apiBase = configuredBase
-let usingFallback = false
+/** 只有线上构建（基址是主域名）才在节点间切换；dev 走 vite 代理不参与 */
+const nodeSwitchingEnabled = configuredBase === PROD_API_BASE
+let nodeMode: ApiNodeMode = readApiNodeMode()
+let activeNode: ApiNodeId = preferredApiNode()
+let nodeSwitchReason = ''
+if (nodeSwitchingEnabled) apiBase = API_NODE_BASES[activeNode]
 
 const apiBaseListeners = new Set<(base: string) => void>()
 
-/** 接口域名在「主域名 ↔ 备用域名」之间切换时触发 */
+export interface ApiNodeState {
+  mode: ApiNodeMode
+  active: ApiNodeId
+  preferred: ApiNodeId
+  latencies: ApiNodeLatencies
+  measuredAt: number
+  temporarilySwitched: boolean
+  reason: string
+  enabled: boolean
+}
+
+/** 设置页「接口节点」展示用：当前节点、首选节点、双节点延迟与临时切换状态 */
+export function apiNodeState(): ApiNodeState {
+  const resolved = readApiNodeResolved()
+  const preferred = nodeSwitchingEnabled ? preferredApiNode() : activeNode
+  return {
+    mode: nodeMode,
+    active: activeNode,
+    preferred,
+    latencies: resolved?.latencies ?? { primary: null, secondary: null },
+    measuredAt: resolved?.measuredAt ?? 0,
+    temporarilySwitched: nodeSwitchingEnabled && activeNode !== preferred,
+    reason: nodeSwitchReason,
+    enabled: nodeSwitchingEnabled,
+  }
+}
+
+/** 接口域名在两个节点之间切换时触发 */
 export function onApiBaseChange(listener: (base: string) => void): () => void {
   apiBaseListeners.add(listener)
   return () => apiBaseListeners.delete(listener)
 }
 
 export function isUsingFallbackApi(): boolean {
-  return usingFallback
+  return nodeSwitchingEnabled && activeNode !== preferredApiNode()
 }
 
 function setApiBase(next: string): void {
@@ -48,76 +96,129 @@ function setApiBase(next: string): void {
   }
 }
 
-function canUseFallback(): boolean {
-  return configuredBase === PROD_API_BASE && !usingFallback
+function applyNode(node: ApiNodeId, reason: string): void {
+  activeNode = node
+  nodeSwitchReason = reason
+  setApiBase(API_NODE_BASES[node])
 }
 
-/**
- * 判断一次失败是不是「域名/网络层连不上」（而不是服务端返回了错误码）。
- * 只有这种情况才值得切到备用域名——两个域名背后是同一台服务器，
- * 5xx 说明后端本身有问题，换域名没有意义。
- */
-function isTransportFailure(error: unknown): boolean {
-  if (!axios.isAxiosError(error)) return false
-  // 拿到响应说明域名是通的（哪怕 4xx/5xx），换个域名也没用
-  if (error.response) return false
-  // 本地模式切换时主动取消的请求不算故障
-  return error.code !== 'ERR_CANCELED'
-}
-
-/** 切到备用域名；返回是否切换成功 */
-function switchToFallback(reason: string): boolean {
-  if (!canUseFallback()) return false
-  usingFallback = true
-  setApiBase(PROD_API_FALLBACK)
-  pushDiagnostic('warn', 'api', `主接口域名不可用（${reason}），已切换到备用域名`)
+/** 首选节点连不上时临时切到另一节点；已在备用节点上时不再来回切 */
+function switchToOtherNode(reason: string): boolean {
+  if (!nodeSwitchingEnabled) return false
+  const preferred = preferredApiNode()
+  if (activeNode !== preferred) return false
+  applyNode(otherApiNode(activeNode), reason)
+  pushDiagnostic('warn', 'api', `${API_NODE_LABELS[preferred]} 不可用（${reason}），已临时切换到另一节点`)
   return true
 }
 
-/** 主域名恢复后切回来（由健康探测调用） */
-function switchToPrimary(): boolean {
-  if (!usingFallback) return false
-  usingFallback = false
-  setApiBase(PROD_API_BASE)
-  pushDiagnostic('info', 'api', '主接口域名已恢复，切回主域名')
+/** 首选节点恢复后切回 */
+function switchToPreferredNode(): boolean {
+  if (!nodeSwitchingEnabled) return false
+  const preferred = preferredApiNode()
+  if (activeNode === preferred) return false
+  applyNode(preferred, '')
+  pushDiagnostic('info', 'api', `${API_NODE_LABELS[preferred]} 已恢复，切回首选节点`)
   return true
 }
 
-let healthTimer: number | undefined
-let healthProbe: AbortController | null = null
-
-async function probePrimaryHealth(timeout = 4000): Promise<boolean> {
-  if (configuredBase !== PROD_API_BASE) return false
+async function probeNodeHealth(node: ApiNodeId, timeout = 4000): Promise<boolean> {
+  if (!nodeSwitchingEnabled) return false
   const controller = new AbortController()
-  healthProbe?.abort()
-  healthProbe = controller
   const timer = window.setTimeout(() => controller.abort(), timeout)
   try {
-    const res = await fetch(PROD_API_BASE + '/health', { cache: 'no-store', signal: controller.signal })
+    const res = await fetch(API_NODE_BASES[node] + '/health', { cache: 'no-store', signal: controller.signal })
     return res.ok
   } catch {
     return false
   } finally {
     window.clearTimeout(timer)
-    if (healthProbe === controller) healthProbe = null
   }
 }
 
 /**
- * 启动时探测一次主域名；用备用域名期间每 60 秒回探，恢复后自动切回。
- * 探测失败不会影响主流程——真正的请求会在失败时各自触发切换。
+ * 判断一次失败是不是「域名/网络层连不上」（而不是服务端返回了错误码）。
+ * 只有这种情况才值得切到另一个接口节点——两个节点背后是同一套服务，
+ * 5xx 说明后端本身有问题，换节点没有意义。
+ */
+function isTransportFailure(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false
+  if (error.response) return false
+  return error.code !== 'ERR_CANCELED'
+}
+
+function resolvedFor(preferred: ApiNodeId, latencies: ApiNodeLatencies): ApiNodeResolved {
+  return { preferred, latencies, measuredAt: Date.now() }
+}
+
+/**
+ * 设置页进入/手动刷新时调用：测两个节点延迟，自动模式据此选首选节点，
+ * 固定模式保持用户所选。测速结果写入 localStorage 供下次启动使用。
+ */
+export async function measureApiNodes(): Promise<ApiNodeState> {
+  if (!nodeSwitchingEnabled) return apiNodeState()
+  const latencies = await measureApiNodeLatencies()
+  nodeMode = readApiNodeMode()
+  const preferred: ApiNodeId =
+    nodeMode === 'auto' ? (preferredFromLatencies(latencies) ?? preferredApiNode()) : nodeMode
+  writeApiNodeResolved(resolvedFor(preferred, latencies))
+  applyNode(preferred, '')
+  return apiNodeState()
+}
+
+/** 设置页切换模式后调用：固定模式立即生效，自动模式先测速再选最快 */
+export async function applyApiNodeMode(mode: ApiNodeMode): Promise<ApiNodeState> {
+  writeApiNodeMode(mode)
+  nodeMode = mode
+  if (!nodeSwitchingEnabled) return apiNodeState()
+  if (mode === 'auto') {
+    const latencies = await measureApiNodeLatencies()
+    const preferred = preferredFromLatencies(latencies) ?? preferredApiNode()
+    writeApiNodeResolved(resolvedFor(preferred, latencies))
+    applyNode(preferred, '')
+  } else {
+    const resolved = readApiNodeResolved()
+    writeApiNodeResolved(
+      resolvedFor(mode, resolved?.latencies ?? { primary: null, secondary: null }),
+    )
+    applyNode(mode, '')
+  }
+  return apiNodeState()
+}
+
+function preferredFromLatencies(latencies: ApiNodeLatencies): ApiNodeId | null {
+  const { primary, secondary } = latencies
+  if (primary != null && secondary != null) return secondary < primary ? 'secondary' : 'primary'
+  if (primary != null) return 'primary'
+  if (secondary != null) return 'secondary'
+  return null
+}
+
+let healthTimer: number | undefined
+
+/**
+ * 启动时按节点设置生效：自动模式首次启动测速选最快；首选节点健康探测失败时
+ * 临时切到另一节点，之后每 60 秒回探，恢复后自动切回。
+ * 探测失败不影响主流程——真正的请求失败也会触发同样的临时切换。
  */
 export function startApiBaseWatchdog(): void {
-  if (configuredBase !== PROD_API_BASE) return
+  if (!nodeSwitchingEnabled) return
   void (async () => {
-    if (await probePrimaryHealth()) return
-    switchToFallback('健康探测失败')
+    nodeMode = readApiNodeMode()
+    if (nodeMode === 'auto' && !readApiNodeResolved()) {
+      const resolved = await resolveAutoApiNode(activeNode)
+      writeApiNodeResolved(resolvedFor(resolved.preferred, resolved.latencies))
+    }
+    applyNode(preferredApiNode(), '')
+    if (!(await probeNodeHealth(activeNode))) switchToOtherNode('健康探测失败')
   })()
   if (healthTimer !== undefined) return
   healthTimer = window.setInterval(() => {
-    if (!usingFallback) return
+    if (!nodeSwitchingEnabled) return
+    const preferred = preferredApiNode()
+    if (activeNode === preferred) return
     void (async () => {
-      if (await probePrimaryHealth()) switchToPrimary()
+      if (await probeNodeHealth(preferred)) switchToPreferredNode()
     })()
   }, 60000)
 }
@@ -274,7 +375,7 @@ http.interceptors.response.use(
     // 并发请求里可能只有第一条触发了切换，其余请求的 baseURL 还是主域名，
     // 所以这里比对「失败时用的域名」和「当前域名」，只要不一致就重试。
     if (!raw.config?._fallbackTried && isTransportFailure(error)) {
-      switchToFallback('请求失败')
+      switchToOtherNode('请求失败')
       const failedBase = raw.config?.baseURL
       if (apiBase !== failedBase) {
         const retryConfig = { ...raw.config, baseURL: apiBase, _fallbackTried: true }
@@ -390,7 +491,7 @@ export async function postCloudLogin<T>(body: unknown): Promise<T> {
     return response.data.data
   } catch (error) {
     if (isTransportFailure(error)) {
-      switchToFallback('登录请求失败')
+      switchToOtherNode('登录请求失败')
       try {
         const retry = await loginHttp.post<ApiEnvelope<T>>('/device/login', body)
         return retry.data.data

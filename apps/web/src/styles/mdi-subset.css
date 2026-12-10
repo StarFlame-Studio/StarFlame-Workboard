@@ -762,6 +762,9 @@
 .mdi-shield-key-outline::before {
   content: "\F0BC5";
 }
+.mdi-sitemap::before {
+  content: "\F04AA";
+}
 .mdi-sort-variant::before {
   content: "\F04BF";
 }

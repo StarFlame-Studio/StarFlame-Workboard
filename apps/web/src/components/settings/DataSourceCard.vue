@@ -22,6 +22,34 @@
         </template>
       </v-list-item>
 
+      <template v-if="!isLocal">
+        <v-list-item>
+          <template #prepend><v-icon class="mr-3" icon="mdi-sitemap" /></template>
+          <v-list-item-title>接口节点</v-list-item-title>
+          <v-list-item-subtitle class="text-caption">{{ nodeHint }}</v-list-item-subtitle>
+          <template #append>
+            <v-select
+              :items="nodeModes"
+              :model-value="node.mode"
+              density="compact"
+              hide-details
+              style="min-width: 220px"
+              variant="outlined"
+              @update:model-value="onNodeMode"
+            />
+          </template>
+        </v-list-item>
+        <v-list-item density="compact" class="pl-10">
+          <v-list-item-title class="text-caption">
+            节点 1：{{ latencyText(node.latencies.primary) }} · 节点 2：{{ latencyText(node.latencies.secondary) }}
+            <span v-if="node.measuredAt" class="text-medium-emphasis">（测于 {{ formatAt(new Date(node.measuredAt).toISOString()) }}）</span>
+          </v-list-item-title>
+          <template #append>
+            <v-btn :loading="nodeBusy" prepend-icon="mdi-speedometer" size="small" variant="text" @click="refreshNodes">重新测速</v-btn>
+          </template>
+        </v-list-item>
+      </template>
+
       <v-list-item>
         <template #prepend><v-icon class="mr-3" :color="offlineTone.color" :icon="offlineTone.icon" /></template>
         <v-list-item-title>断网自动切换</v-list-item-title>
@@ -67,7 +95,7 @@
 
     <v-alert class="ma-2" density="compact" :type="isLocal ? 'warning' : 'info'" variant="tonal">
       <template v-if="isLocal">
-        当前使用<strong>本地缓存模式</strong>：只读取本机缓存数据，作业与通知的改动先存在本机，切回星焰作业板API 后自动同步。
+        当前使用<strong>本地数据模式</strong>：只读取本机缓存数据，作业与通知的改动先存在本机，切回星焰作业板API 后自动同步。
       </template>
       <template v-else>
         本设备使用星焰作业板API 作为数据源，配置会自动同步到云端，对同一班级的所有设备生效。
@@ -215,9 +243,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
-import { apiBase, getData } from '@/lib/api'
+import { apiBase, apiNodeState, applyApiNodeMode, getData, measureApiNodes, onApiBaseChange } from '@/lib/api'
+import type { ApiNodeMode } from '@/lib/apiNodes'
 import {
   PROVIDER_API,
   PROVIDER_LOCAL,
@@ -253,15 +282,58 @@ const emit = defineEmits<{ 'provider-changed': [value: string] }>()
 
 const providerOptions = [
   { title: '星焰作业板API', value: PROVIDER_API },
-  { title: '本地缓存模式（离线可用）', value: PROVIDER_LOCAL },
+  { title: '本地数据模式（离线可用）', value: PROVIDER_LOCAL },
 ]
 
 const currentProvider = ref(props.provider)
 
+const nodeModes = [
+  { title: '自动选择（推荐）', value: 'auto' },
+  { title: '节点 1 · starflameleap.com', value: 'primary' },
+  { title: '节点 2 · yanhuoyiyou.cn', value: 'secondary' },
+]
+const node = ref(apiNodeState())
+const nodeBusy = ref(false)
+const nodeHint = computed(() => {
+  if (!node.value.enabled) return '开发模式下走本地代理，节点选择仅在线上版本生效'
+  if (node.value.temporarilySwitched) {
+    const active = node.value.active === 'primary' ? '节点 1' : '节点 2'
+    return `当前临时使用${active}${node.value.reason ? `（${node.value.reason}）` : ''}，恢复后会自动切回`
+  }
+  const active = node.value.active === 'primary' ? '节点 1' : '节点 2'
+  return node.value.mode === 'auto' ? `自动测速，当前使用${active}` : `固定使用${active}`
+})
+
+function latencyText(ms: number | null): string {
+  if (ms == null) return '不可达'
+  return `${ms} ms`
+}
+
+async function refreshNodes(): Promise<void> {
+  nodeBusy.value = true
+  try {
+    node.value = await measureApiNodes()
+  } finally {
+    nodeBusy.value = false
+  }
+}
+
+async function onNodeMode(value: unknown): Promise<void> {
+  if (typeof value !== 'string') return
+  nodeBusy.value = true
+  try {
+    node.value = await applyApiNodeMode(value as ApiNodeMode)
+  } finally {
+    nodeBusy.value = false
+  }
+}
+
 watch(
   () => props.provider,
   (value) => {
-    if (value) currentProvider.value = value
+    if (!value) return
+    currentProvider.value = value
+    if (value !== PROVIDER_LOCAL) void refreshNodes()
   },
 )
 
@@ -523,7 +595,7 @@ async function switchToLocal(): Promise<void> {
     currentProvider.value = PROVIDER_LOCAL
     emit('provider-changed', PROVIDER_LOCAL)
     refreshSnapshotInfo()
-    toast('已切换到本地缓存模式')
+    toast('已切换到本地数据模式')
   } finally {
     switching.value = false
   }
@@ -621,9 +693,22 @@ async function refreshSnapshot(): Promise<void> {
   toast('快照已更新')
 }
 
+let stopApiBaseWatch: (() => void) | null = null
+
 onMounted(() => {
   void load()
   refreshSnapshotInfo()
+  if (!isLocal.value) void refreshNodes()
+  // 请求失败自动临时切换节点时没有经过设置页操作，这里跟随 apiBase 变化刷新展示。
+  // 不放在 isLocal 分支里：切换数据源的瞬间 isLocal 可能仍为 true，监听会漏注册。
+  stopApiBaseWatch = onApiBaseChange(() => {
+    node.value = apiNodeState()
+  })
+})
+
+onUnmounted(() => {
+  stopApiBaseWatch?.()
+  stopApiBaseWatch = null
 })
 </script>
 

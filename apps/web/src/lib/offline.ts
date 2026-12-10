@@ -201,7 +201,7 @@ export async function enterOffline(reason = '网络不可用', options?: { force
   probeFailures = 0
   const classId = getActiveClassId()
   if (classId && hasSnapshot(classId)) {
-    say('已自动切换到本地缓存模式：' + reason, 'warning')
+    say('已自动切换到本地数据模式：' + reason, 'warning')
   } else {
     say('已离线，但本机暂无缓存数据，请联网后首次加载一次', 'error')
   }
