@@ -67,6 +67,38 @@ export function clearWeatherLocation(): void {
 }
 
 /**
+ * 订阅「地区可能变了」：同页手动选择（自定义事件）、其它窗口/文档改写
+ * localStorage（storage 事件）都会通知；从往返缓存恢复（pageshow）或页面
+ * 重新可见时也补一次，因为页面被冻结期间的事件不会被派发。
+ * 返回取消订阅函数。
+ */
+export function watchWeatherLocationChanges(handler: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined
+
+  const onStorage = (event: StorageEvent): void => {
+    // key 为 null 表示整份 localStorage 被清空
+    if (event.key === null || event.key === WEATHER_LOCATION_KEY) handler()
+  }
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (event.persisted) handler()
+  }
+  const onVisibility = (): void => {
+    if (document.visibilityState === 'visible') handler()
+  }
+
+  window.addEventListener(WEATHER_LOCATION_EVENT, handler)
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('pageshow', onPageShow)
+  document.addEventListener('visibilitychange', onVisibility)
+  return () => {
+    window.removeEventListener(WEATHER_LOCATION_EVENT, handler)
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener('pageshow', onPageShow)
+    document.removeEventListener('visibilitychange', onVisibility)
+  }
+}
+
+/**
  * 展示用全名：「广东省 广州 天河」。
  * 和风对直辖市会返回 adm1=北京市、adm2=北京、name=东城这种层级，
  * 这里按行政区后缀归一化去重，避免出现「北京市 北京 东城」。

@@ -29,6 +29,8 @@ interface UseWeatherLocation {
   resolve: () => Promise<WeatherLocation>
   /** 保存用户选择的地区，并通知看板刷新 */
   setLocation: (next: WeatherLocation) => void
+  /** 重新读取 localStorage 里的地区（跨页面/跨窗口/冻结页恢复后用），没有保存过返回 null */
+  refreshFromStorage: () => WeatherLocation | null
   /** 清除保存的地址并重新自动定位（设置页「恢复自动定位」） */
   resetToAuto: () => Promise<WeatherLocation>
 }
@@ -48,7 +50,19 @@ export function useWeatherLocation(): UseWeatherLocation {
 
   const hint = computed(() => hintText.value)
 
+  /** 把「已保存的地区」落到当前实例：来源标记、提示文案一起对齐 */
+  function applySaved(saved: WeatherLocation): WeatherLocation {
+    location.value = saved
+    source.value = 'saved'
+    denied.value = false
+    hintText.value = ''
+    return saved
+  }
+
   function fallback(message: string): WeatherLocation {
+    // 定位失败的这几秒里用户可能已经在设置页手动选了地区，不能把标签翻回默认
+    const picked = readWeatherLocation()
+    if (picked) return applySaved(picked)
     location.value = DEFAULT_WEATHER_LOCATION
     source.value = 'default'
     hintText.value = message
@@ -83,6 +97,10 @@ export function useWeatherLocation(): UseWeatherLocation {
         return fallback('未能获取定位，已为您展示默认地区。')
       }
 
+      // 定位最长要等 10 秒，这期间用户手动选过地区就以用户选择为准，不覆盖
+      const picked = readWeatherLocation()
+      if (picked) return applySaved(picked)
+
       writeWeatherLocation(found)
       location.value = found
       source.value = 'geo'
@@ -103,13 +121,7 @@ export function useWeatherLocation(): UseWeatherLocation {
 
   async function resolve(): Promise<WeatherLocation> {
     const saved = readWeatherLocation()
-    if (saved) {
-      location.value = saved
-      source.value = 'saved'
-      denied.value = false
-      hintText.value = ''
-      return saved
-    }
+    if (saved) return applySaved(saved)
     return locate()
   }
 
@@ -126,6 +138,22 @@ export function useWeatherLocation(): UseWeatherLocation {
     }
   }
 
+  /**
+   * 重新读取本地保存的地区并同步到当前实例。
+   * 跨页面跳转、其它窗口改地区、页面从往返缓存恢复时自定义事件不会送达，
+   * 但 localStorage 已经是新值；返回 null 表示当前没有保存过地区。
+   */
+  function refreshFromStorage(): WeatherLocation | null {
+    const saved = readWeatherLocation()
+    if (!saved) return null
+    if (saved.id === location.value.id) {
+      // id 没变也补一下来源标记，避免「明明保存过却显示默认地区」
+      source.value = 'saved'
+      return saved
+    }
+    return applySaved(saved)
+  }
+
   async function resetToAuto(): Promise<WeatherLocation> {
     clearWeatherLocation()
     source.value = 'default'
@@ -135,8 +163,15 @@ export function useWeatherLocation(): UseWeatherLocation {
     } catch {
       // 同上
     }
-    return locate()
+    const next = await locate()
+    // 自动定位成功后写回的是新地区，再通知一次，别让其它组件停在旧城市
+    try {
+      window.dispatchEvent(new Event(WEATHER_LOCATION_EVENT))
+    } catch {
+      // 同上
+    }
+    return next
   }
 
-  return { location, source, locating, denied, hint, resolve, setLocation, resetToAuto }
+  return { location, source, locating, denied, hint, resolve, setLocation, refreshFromStorage, resetToAuto }
 }

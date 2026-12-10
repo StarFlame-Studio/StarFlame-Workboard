@@ -132,7 +132,7 @@ import {
   type WeatherNow,
 } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
-import { WEATHER_LOCATION_EVENT } from '@/lib/weatherLocation'
+import { watchWeatherLocationChanges } from '@/lib/weatherLocation'
 import SettingsCard from './SettingsCard.vue'
 
 /** 与后端 30 分钟缓存错开：前端 15 分钟刷一次 */
@@ -149,6 +149,11 @@ const loading = ref(false)
 const failed = ref(false)
 let timer: number | undefined
 let lastLocationId = ''
+/** 正在请求的地区：用来判断「加载中又换了地区」的新请求要不要补一次 */
+let inFlightId = ''
+/** 加载期间等到了新地区，本次结束后立刻按新地区再取一次 */
+let pendingReload = false
+let stopLocationWatch: (() => void) | undefined
 
 const today = computed(() => days.value[0] ?? null)
 const look = computed(() => weatherLook(now.value?.icon ?? '', false))
@@ -193,9 +198,14 @@ function dayLabel(date: string): string {
 
 async function refresh(force = false): Promise<void> {
   const id = loc.location.value.id
-  if (loading.value) return
+  if (loading.value) {
+    // 正在取的是旧地区：记一笔，等这次结束后立刻按新地区再取，别让面板停在旧城市
+    if (id !== inFlightId) pendingReload = true
+    return
+  }
   if (!force && id === lastLocationId) return
   loading.value = true
+  inFlightId = id
   try {
     const [nowResult, dailyResult, hourlyResult, airResult] = await Promise.allSettled([
       getDataExternal<WeatherNow>('/weather/now', { location: id }),
@@ -215,11 +225,21 @@ async function refresh(force = false): Promise<void> {
     air.value = airResult.status === 'fulfilled' ? airResult.value : null
   } finally {
     loading.value = false
+    inFlightId = ''
+    if (pendingReload) {
+      pendingReload = false
+      void refresh(true)
+    }
   }
 }
 
+/**
+ * 地区可能变了：同页选择会派发自定义事件，其它窗口/文档改 localStorage、
+ * 冻结页恢复则只会留下新的存储值，所以先重读再用新地区取数。
+ */
 function onLocationChanged(): void {
-  void refresh(true)
+  const saved = loc.refreshFromStorage()
+  if (saved) void refresh(true)
 }
 
 watch(
@@ -227,15 +247,18 @@ watch(
   () => void refresh(true),
 )
 
-onMounted(() => {
-  void refresh()
+onMounted(async () => {
+  // 关键：必须先把磁盘里保存的地区读回来。不 resolve 的话 loc.location 还是模块默认的北京，
+  // 这个面板会一直展示北京天气，和上方地区标签、用户选择的城市对不上。
+  await loc.resolve()
+  await refresh(true)
+  stopLocationWatch = watchWeatherLocationChanges(onLocationChanged)
   timer = window.setInterval(() => void refresh(true), REFRESH_MS)
-  window.addEventListener(WEATHER_LOCATION_EVENT, onLocationChanged)
 })
 
 onBeforeUnmount(() => {
-  window.clearInterval(timer)
-  window.removeEventListener(WEATHER_LOCATION_EVENT, onLocationChanged)
+  stopLocationWatch?.()
+  if (timer !== undefined) window.clearInterval(timer)
 })
 </script>
 

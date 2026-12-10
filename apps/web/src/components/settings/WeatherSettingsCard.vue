@@ -83,7 +83,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { getDataExternal } from '@/lib/api'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
-import { locationLabel, type WeatherLocation } from '@/lib/weatherLocation'
+import { locationLabel, watchWeatherLocationChanges, type WeatherLocation } from '@/lib/weatherLocation'
 import SettingsCard from './SettingsCard.vue'
 
 const loc = useWeatherLocation()
@@ -96,9 +96,15 @@ const resetting = ref(false)
 const snack = reactive({ show: false, text: '', color: 'success' })
 
 let debounceTimer: number | undefined
+let stopLocationWatch: (() => void) | undefined
 
-const currentLabel = computed(() => locationLabel(loc.location.value))
+const currentLabel = computed(() => {
+  // 定位最长 10 秒：期间直接说「正在定位」，别先展示一个马上要变的地区
+  if (loc.locating.value) return '正在定位…'
+  return locationLabel(loc.location.value)
+})
 const sourceText = computed(() => {
+  if (loc.locating.value) return '自动定位中'
   if (loc.source.value === 'saved') return '手动选择'
   if (loc.source.value === 'geo') return '自动定位'
   return '默认地区'
@@ -170,9 +176,14 @@ async function resetToAuto(): Promise<void> {
 onMounted(() => {
   // 设置页首次进入也走一遍完整解析：没有保存过就顺手申请定位，展示真实当前地区
   void loc.resolve()
+  // 其它窗口/标签页改了地区时，标签跟着变，避免显示的和实际保存的不一致
+  stopLocationWatch = watchWeatherLocationChanges(() => {
+    loc.refreshFromStorage()
+  })
 })
 
 onBeforeUnmount(() => {
+  stopLocationWatch?.()
   window.clearTimeout(debounceTimer)
 })
 </script>

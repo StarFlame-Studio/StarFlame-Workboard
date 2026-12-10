@@ -22,7 +22,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getDataExternal } from '@/lib/api'
 import { weatherLook, type WeatherNow } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
-import { WEATHER_LOCATION_EVENT, locationLabel } from '@/lib/weatherLocation'
+import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
 import WeatherIcon from '@/components/WeatherIcon.vue'
 
 /** 与后端 30 分钟缓存错开：前端 15 分钟刷一次，既有新鲜度又不会多打上游 */
@@ -33,6 +33,11 @@ const data = ref<WeatherNow | null>(null)
 let timer: number | undefined
 let lastLocationId = ''
 let loading = false
+/** 正在请求的地区：用来判断「加载中又换了地区」的新请求要不要补一次 */
+let inFlightId = ''
+/** 加载期间等到了新地区，本次结束后立刻按新地区再取一次 */
+let pendingReload = false
+let stopLocationWatch: (() => void) | undefined
 
 const look = computed(() => weatherLook(data.value?.icon ?? '', false))
 const tooltip = computed(() => {
@@ -49,9 +54,14 @@ const tooltip = computed(() => {
 
 async function refresh(force = false): Promise<void> {
   const id = loc.location.value.id
-  if (loading) return
+  if (loading) {
+    // 正在取的是旧地区：记一笔，等这次结束后立刻按新地区再取，别让看板停在旧城市
+    if (id !== inFlightId) pendingReload = true
+    return
+  }
   if (!force && id === lastLocationId) return
   loading = true
+  inFlightId = id
   try {
     const result = await getDataExternal<WeatherNow>('/weather/now', { location: id })
     data.value = result
@@ -60,11 +70,21 @@ async function refresh(force = false): Promise<void> {
     // 本地模式 / 离线 / 上游不可用时整块隐藏，天气不影响看板可用性
   } finally {
     loading = false
+    inFlightId = ''
+    if (pendingReload) {
+      pendingReload = false
+      void refresh(true)
+    }
   }
 }
 
+/**
+ * 地区可能变了：同页选择会派发自定义事件，其它窗口/文档改 localStorage、
+ * 冻结页恢复则只会留下新的存储值，所以先重读再用新地区取数。
+ */
 function onLocationChanged(): void {
-  void refresh(true)
+  const saved = loc.refreshFromStorage()
+  if (saved) void refresh(true)
 }
 
 // 用户在设置页改地区后，事件会让看板上的胶囊立刻换城市
@@ -73,13 +93,13 @@ watch(() => loc.location.value.id, () => void refresh())
 onMounted(async () => {
   await loc.resolve()
   await refresh(true)
-  window.addEventListener(WEATHER_LOCATION_EVENT, onLocationChanged)
+  stopLocationWatch = watchWeatherLocationChanges(onLocationChanged)
   timer = window.setInterval(() => void refresh(true), REFRESH_MS)
 })
 
 onBeforeUnmount(() => {
+  stopLocationWatch?.()
   if (timer !== undefined) window.clearInterval(timer)
-  window.removeEventListener(WEATHER_LOCATION_EVENT, onLocationChanged)
 })
 </script>
 
