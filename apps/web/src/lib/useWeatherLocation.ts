@@ -1,5 +1,5 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue'
-import { getData } from './api'
+import { getDataExternal } from './api'
 import {
   DEFAULT_WEATHER_LOCATION,
   WEATHER_LOCATION_EVENT,
@@ -75,7 +75,7 @@ export function useWeatherLocation(): UseWeatherLocation {
         })
       })
 
-      const found = await getData<WeatherLocation>('/weather/lookup-by-coords', {
+      const found = await getDataExternal<WeatherLocation>('/weather/lookup-by-coords', {
         lon: Number(position.coords.longitude.toFixed(4)),
         lat: Number(position.coords.latitude.toFixed(4)),
       })

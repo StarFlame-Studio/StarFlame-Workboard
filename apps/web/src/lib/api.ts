@@ -169,11 +169,16 @@ function normalizeAxiosError(error: unknown): unknown {
   return new ApiError(message, body?.code ?? ERROR_CODE.INTERNAL, status, disconnected || (status >= 500 && status < 600))
 }
 
-// One signal for this document's cloud requests. Once local mode is entered,
-// the old document stays isolated until the page loads with the new mode.
-const cloudRequests = new AbortController()
+// One signal for this document's cloud requests. Entering local mode aborts the
+// in-flight cloud batch; switching back to cloud mode must rebuild the signal,
+// otherwise every later cloud request in this document is rejected forever.
+let cloudRequests = new AbortController()
 onDataModePreferenceChange((mode) => {
-  if (mode === 'local') cloudRequests.abort()
+  if (mode === 'local') {
+    cloudRequests.abort()
+    return
+  }
+  if (cloudRequests.signal.aborted) cloudRequests = new AbortController()
 })
 
 /**
@@ -195,7 +200,8 @@ http.interceptors.request.use((config) => {
   checkCloudAllowed()
   // apiBase 可能因主域名不可用而切换到备用域名，每次请求都取当前值
   config.baseURL = apiBase
-  config.signal = cloudRequests.signal
+  // 调用方显式传入 signal 时（如天气这类公共数据请求）不要覆盖成本页共享的本地模式信号
+  config.signal ??= cloudRequests.signal
   const token = localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)
   if (token) config.headers[HEADER_DEVICE_TOKEN] = token
   return config
@@ -312,6 +318,31 @@ export async function getData<T>(
     // 缓存旁路失败不影响主流程
   }
   return response.data.data
+}
+
+/**
+ * 只可能来自公网、且与班级数据无关的公共信息（天气等）。
+ *
+ * 这类请求不能被本地数据模式的门禁拦下，也不能复用本页那个会被本地模式
+ * abort 的共享信号：否则用户进过一次本地模式后，天气搜索会一直提示失败。
+ */
+export async function getDataExternal<T>(
+  url: string,
+  params?: Record<string, unknown>,
+  config?: { timeout?: number },
+): Promise<T> {
+  const previous = manualLocalBypass
+  manualLocalBypass = true
+  try {
+    const response = await http.get<ApiEnvelope<T>>(url, {
+      params,
+      ...config,
+      signal: new AbortController().signal,
+    })
+    return response.data.data
+  } finally {
+    manualLocalBypass = previous
+  }
 }
 
 async function writeData<T>(method: WriteMethod, url: string, body?: unknown): Promise<T> {

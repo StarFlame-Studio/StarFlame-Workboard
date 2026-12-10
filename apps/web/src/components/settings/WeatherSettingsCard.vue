@@ -81,7 +81,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { getData } from '@/lib/api'
+import { getDataExternal } from '@/lib/api'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, type WeatherLocation } from '@/lib/weatherLocation'
 import SettingsCard from './SettingsCard.vue'
@@ -129,12 +129,12 @@ async function search(query: string): Promise<void> {
   searched.value = false
   searchError.value = ''
   try {
-    results.value = await getData<WeatherLocation[]>('/weather/search-city', { keyword: query })
+    results.value = await getDataExternal<WeatherLocation[]>('/weather/search-city', { keyword: query })
     searched.value = true
   } catch {
     results.value = []
     searched.value = true
-    searchError.value = '城市搜索失败，请检查网络后重试；本地数据模式下不可用。'
+    searchError.value = '城市搜索失败，请检查网络后重试。'
   } finally {
     searching.value = false
   }
