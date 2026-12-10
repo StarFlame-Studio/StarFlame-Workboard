@@ -29,7 +29,14 @@ export interface LoginResult {
   roleLabel?: string
   permission: AccessPermission
   device: { id: string; name: string; uuid: string | null; isReadOnly: boolean }
-  class: { id: string; name: string; grade: string | null; school: string | null }
+  class: {
+    id: string
+    name: string
+    grade: string | null
+    school: string | null
+    ownerBound?: boolean
+    ownerName?: string | null
+  }
 }
 
 export interface DeviceMe {
@@ -43,7 +50,14 @@ export interface DeviceMe {
     permission: AccessPermission
     lastSeenAt: string | null
   }
-  class: { id: string; name: string; grade: string | null; school: string | null }
+  class: {
+    id: string
+    name: string
+    grade: string | null
+    school: string | null
+    ownerBound?: boolean
+    ownerName?: string | null
+  }
   settings: Record<string, unknown>
 }
 

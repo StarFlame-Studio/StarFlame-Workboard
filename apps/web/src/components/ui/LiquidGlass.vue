@@ -18,10 +18,9 @@
   <!-- 回退：逐卡 SVG 折射 -->
   <GlassSurface
     v-else-if="active"
-    ref="fallbackRef"
     class="lg-layer glass-layer"
-    :width="fallbackWidth"
-    :height="fallbackHeight"
+    width="100%"
+    height="100%"
     :background-opacity="0"
     :border-radius="radius"
     :blur="config.refractBlur"
@@ -34,7 +33,6 @@
     :red-offset="config.redOffset"
     :green-offset="config.greenOffset"
     :blue-offset="config.blueOffset"
-    :style="fallbackStyle"
   />
 </template>
 
@@ -61,8 +59,6 @@ const useFallback = computed(() => props.forceFallback || sceneFailed.value)
 const config = liquidGlassConfig
 
 const hostRef = ref<HTMLElement | null>(null)
-/** 回退模式下的根元素：占位 span 不渲染，只能用组件自身的引用找包装层 */
-const fallbackRef = ref<{ $el?: HTMLElement } | null>(null)
 const radius = ref(props.radius)
 
 /** 量宿主（父元素）的实际圆角；胶囊传 999，交给着色器夹到短边一半 */
@@ -77,54 +73,22 @@ function measure(): void {
   if (Number.isFinite(px)) radius.value = Math.max(0, Math.round(px))
 }
 
-/** 回退层的位置：胶囊模式下要躲开 chip 的外边距，和 WebGL 模式一样只盖住按钮本身 */
-const fallbackInset = ref({ top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 })
-
 /**
- * 回退层尺寸必须用实测的 px 传给组件的 width/height prop：
- * GlassSurface 的 containerStyle 会先铺 :style、再写自己的 width/height，
- * 只把尺寸写在 :style 里会被 '100%' 覆盖，玻璃就按整个包装层铺开，
- * 却又被 top/left 内缩，看起来就是「玻璃比胶囊大一圈、偏右下」（角标阴影错位就是这个）。
+ * 回退层尺寸 / 偏移一律交给布局（width/height 100% + inset 0），不再实测 px。
+ *
+ * 为什么不能实测：桌面端给 <html> 加了 zoom: 1.15（lib/uiScale.ts），
+ * getBoundingClientRect() 返回的是「已缩放」的像素，再写回 width/height 的 CSS px
+ * 会被浏览器二次缩放 —— 胶囊右缘多出 ~1.15× 的宽度（实测 16.5–25.4px 重影），
+ * 下缘同理向上偏 5.8–8.1px。布局值是布局单位，随 zoom 一起缩放，永远自洽。
+ *
+ * 胶囊的对齐前提已由 LiquidGlassPill 保证：外边距挪到 .lg-pill 包装层、
+ * 内层 .v-btn/.v-chip 的 margin 归零，所以包装层尺寸严格等于按钮本身。
  */
-const fallbackWidth = computed(() => (fallbackInset.value.width > 0 ? fallbackInset.value.width : '100%'))
-const fallbackHeight = computed(() => (fallbackInset.value.height > 0 ? fallbackInset.value.height : '100%'))
-
-function measureInset(): void {
-  const self = (hostRef.value ?? (fallbackRef.value?.$el as HTMLElement | undefined)) ?? null
-  const wrapper = self?.parentElement
-  if (!wrapper || props.radius < 100) {
-    fallbackInset.value = { top: 0, right: 0, bottom: 0, left: 0, width: 0, height: 0 }
-    return
-  }
-  const inner = findInner(wrapper)
-  if (!inner) return
-  const a = wrapper.getBoundingClientRect()
-  const b = inner.getBoundingClientRect()
-  fallbackInset.value = {
-    top: Math.max(0, Math.round(b.top - a.top)),
-    right: Math.max(0, Math.round(a.right - b.right)),
-    bottom: Math.max(0, Math.round(a.bottom - b.bottom)),
-    left: Math.max(0, Math.round(b.left - a.left)),
-    width: Math.round(b.width),
-    height: Math.round(b.height),
-  }
-}
 
 /** 包装层里除玻璃层之外的第一个元素，就是真正要贴合的按钮 / chip */
 function findInner(wrapper: HTMLElement): HTMLElement | undefined {
   return [...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined
 }
-
-const fallbackStyle = computed(() => {
-  const i = fallbackInset.value
-  // 尺寸交给 fallbackWidth / fallbackHeight（走 prop），这里只负责偏移
-  return {
-    position: 'absolute' as const,
-    top: i.top + 'px',
-    left: i.left + 'px',
-    zIndex: '0',
-  }
-})
 
 let unregister: (() => void) | null = null
 function sync(): void {
@@ -143,44 +107,27 @@ function sync(): void {
 }
 
 let observer: ResizeObserver | null = null
-let innerObserver: ResizeObserver | null = null
 
 onMounted(() => {
   measure()
   sync()
-  // chip 的尺寸/外边距在 mounted 后的同一帧里可能还没稳定，
-  // 直接测会得到「包装层尺寸」，回退层就会比按钮大一圈。
-  // 等一帧再测，并在回退模式切换时重测。
+  // 圆角要等包装层样式生效后才准（胶囊传 999，直接返回，不受影响）
   requestAnimationFrame(() => {
     measure()
-    measureInset()
     requestRedraw()
   })
-  // 兜底二次测量：chip / btn 的 margin 由 Vuetify 间距类在首帧后才生效
-  // （margin-inline-* 是独立长手属性，只靠 margin:0 压不住），
-  // 首帧测到的 inset 可能把这段 margin 算进去，折射层就会整体偏移露出一道弧形鬼影。
+  // 兜底二次：Vuetify 的间距类在首帧后才落到 DOM 上，圆角随之可能变化
   window.setTimeout(() => {
     measure()
-    measureInset()
     requestRedraw()
   }, 120)
   const host = hostRef.value?.parentElement
   if (host && typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => {
       measure()
-      measureInset()
       requestRedraw()
     })
     observer.observe(host)
-    const wrapper = (hostRef.value ?? (fallbackRef.value?.$el as HTMLElement | undefined))?.parentElement
-    const inner = wrapper ? findInner(wrapper) : undefined
-    if (wrapper && inner) {
-      innerObserver = new ResizeObserver(() => {
-        measureInset()
-        requestRedraw()
-      })
-      innerObserver.observe(inner)
-    }
   }
 })
 
@@ -190,7 +137,6 @@ watch(
     sync()
     requestAnimationFrame(() => {
       measure()
-      measureInset()
     })
   },
   { flush: 'post' },

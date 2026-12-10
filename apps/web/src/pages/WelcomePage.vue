@@ -10,6 +10,23 @@
         <p>在班级大屏集中展示作业。登录班级连接云端，或直接从本地模式开始。</p>
       </header>
 
+      <section class="quick-start" aria-label="快速开始">
+        <v-btn
+          block
+          class="quick-start-btn"
+          color="primary"
+          prepend-icon="mdi-rocket-launch-outline"
+          size="large"
+          variant="elevated"
+          @click="openQuickStart"
+        >
+          快速开始
+        </v-btn>
+        <p class="quick-start-hint">
+          第一次使用？用向导创建班级：先选云端或本地，再填班级信息，一分钟完成。
+        </p>
+      </section>
+
       <v-alert
         v-if="offline && !offlineDismissed"
         class="welcome-offline"
@@ -142,6 +159,166 @@
       </v-card>
     </v-dialog>
 
+    <!-- 快速开始：新建班级向导 -->
+    <v-dialog v-model="quickOpen" max-width="680" persistent>
+      <v-card class="quick-card">
+        <v-card-title class="d-flex align-center ga-2">
+          <v-icon color="primary" icon="mdi-rocket-launch-outline" />
+          快速开始
+          <v-spacer />
+          <v-btn :disabled="quickBusy" icon="mdi-close" variant="text" @click="closeQuickStart" />
+        </v-card-title>
+        <v-card-text>
+          <!-- 第一步：选择模式 -->
+          <template v-if="quickStep === 0">
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              班级数据存在哪里？两种模式的差别如下，创建后也可以通过数据源设置切换。
+            </p>
+            <div class="quick-mode-grid">
+              <button
+                v-for="option in quickModes"
+                :key="option.key"
+                :class="['quick-mode', quickMode === option.key ? 'quick-mode--active' : '']"
+                type="button"
+                @click="quickMode = option.key"
+              >
+                <span class="quick-mode-head">
+                  <v-icon :icon="option.icon" size="22" />
+                  <span>{{ option.title }}</span>
+                  <v-chip v-if="option.badge" color="primary" size="x-small" variant="flat">{{ option.badge }}</v-chip>
+                </span>
+                <ul class="quick-mode-list">
+                  <li v-for="line in option.lines" :key="line" :class="{ 'quick-mode-no': line.startsWith('✗') }">
+                    {{ line }}
+                  </li>
+                </ul>
+              </button>
+            </div>
+          </template>
+
+          <!-- 第二步：云端模式 -->
+          <template v-else-if="quickStep === 1 && quickMode === 'cloud'">
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              填写班级信息，马上创建一个云端班级。年级与学校可以留空。
+            </p>
+            <v-text-field
+              v-model="cloudName"
+              autofocus
+              counter="32"
+              density="comfortable"
+              hide-details="auto"
+              label="班级名称"
+              maxlength="32"
+              placeholder="例如：三年二班"
+              variant="outlined"
+            />
+            <div class="quick-row mt-3">
+              <v-text-field
+                v-model="cloudGrade"
+                density="comfortable"
+                hide-details="auto"
+                label="年级（可选）"
+                maxlength="16"
+                placeholder="例如：三年级"
+                variant="outlined"
+              />
+              <v-text-field
+                v-model="cloudSchool"
+                density="comfortable"
+                hide-details="auto"
+                label="学校（可选）"
+                maxlength="64"
+                placeholder="例如：星焰小学"
+                variant="outlined"
+              />
+            </div>
+            <v-alert v-if="quickError" class="mt-3" density="compact" type="error" variant="tonal">
+              {{ quickError }}
+            </v-alert>
+            <p class="text-caption text-medium-emphasis mt-3 mb-0">
+              创建后会生成班级码与教师授权码；也可以让管理员在后台分配。后台账号可以先不绑定，之后「设置 → 服务器」会提示。
+            </p>
+          </template>
+
+          <!-- 第二步：本地模式 -->
+          <template v-else-if="quickStep === 1 && quickMode === 'local'">
+            <p class="text-body-2 text-medium-emphasis mb-4">
+              本地模式不需要登录，数据只保存在这台设备上。先给班级起个名字。
+            </p>
+            <v-text-field
+              v-model="localQuickName"
+              autofocus
+              counter="30"
+              density="comfortable"
+              hide-details="auto"
+              label="班级名称"
+              maxlength="30"
+              placeholder="例如：三年二班"
+              variant="outlined"
+            />
+            <v-alert v-if="quickError" class="mt-3" density="compact" type="error" variant="tonal">
+              {{ quickError }}
+            </v-alert>
+          </template>
+
+          <!-- 完成：云端班级已创建 -->
+          <template v-else>
+            <v-alert class="mb-4" density="compact" type="success" variant="tonal">
+              班级「{{ createdClass?.className || cloudName }}」已创建，下面这些信息只显示一次，请妥善保存。
+            </v-alert>
+            <div class="quick-code-grid">
+              <div class="quick-code">
+                <span class="quick-code-label">班级码（登录用）</span>
+                <strong class="quick-code-value">{{ createdClass?.classCode }}</strong>
+                <v-btn size="small" variant="tonal" @click="copyQuickValue(createdClass?.classCode || '', '班级码')">复制</v-btn>
+              </div>
+              <div class="quick-code">
+                <span class="quick-code-label">教师授权码（管理用）</span>
+                <strong class="quick-code-value">{{ createdClass?.teacherCode }}</strong>
+                <v-btn size="small" variant="tonal" @click="copyQuickValue(createdClass?.teacherCode || '', '教师授权码')">复制</v-btn>
+              </div>
+              <div class="quick-code">
+                <span class="quick-code-label">后台绑定码</span>
+                <strong class="quick-code-value">{{ createdClass?.claimCode }}</strong>
+                <v-btn size="small" variant="tonal" @click="copyQuickValue(createdClass?.claimCode || '', '绑定码')">复制</v-btn>
+              </div>
+            </div>
+            <ol class="quick-steps">
+              <li>打开后台管理面板，用星焰通行证登录；</li>
+              <li>进入「班级管理」，点「绑定班级」，粘贴上面的绑定码；</li>
+              <li>回到大屏，用班级码 + 教师授权码登录，即可开始使用。</li>
+            </ol>
+            <p class="text-caption text-medium-emphasis mb-0">
+              暂时不绑定也可以先登录使用，之后在「设置 → 服务器」里会一直提示。
+            </p>
+          </template>
+        </v-card-text>
+        <v-card-actions class="pa-4">
+          <v-btn v-if="quickStep === 1" variant="text" @click="quickStep = 0">上一步</v-btn>
+          <v-spacer />
+          <template v-if="quickStep === 0">
+            <v-btn color="primary" :disabled="!quickMode" variant="elevated" @click="quickStep = 1">下一步</v-btn>
+          </template>
+          <template v-else-if="quickStep === 1">
+            <v-btn
+              color="primary"
+              :loading="quickBusy"
+              variant="elevated"
+              @click="quickMode === 'cloud' ? submitQuickCloud() : submitQuickLocal()"
+            >
+              创建班级
+            </v-btn>
+          </template>
+          <template v-else>
+            <v-btn variant="text" @click="closeQuickStart">稍后绑定</v-btn>
+            <v-btn color="primary" prepend-icon="mdi-arrow-right" variant="elevated" @click="enterCreatedClass">
+              用班级码登录
+            </v-btn>
+          </template>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <!-- 版本信息 -->
     <v-dialog v-model="aboutOpen" max-width="420">
       <v-card>
@@ -171,7 +348,7 @@
 import logoUrl from '@/assets/logo.svg'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
-import { apiBase, getData } from '@/lib/api'
+import { apiBase, getData, postData } from '@/lib/api'
 import { ADMIN_PANEL_URL } from '@/lib/adminPanel'
 import { appVersion, loadAppVersion } from '@/lib/appVersion'
 import { navigate, ROUTES } from '@/lib/nav'
@@ -194,6 +371,132 @@ const localClassOpen = ref(false)
 const localClassName = ref('')
 const localClassError = ref('')
 const snack = reactive({ show: false, text: '', color: 'success' })
+
+interface QuickClassResult {
+  classId: string
+  className?: string
+  classCode: string
+  classUid: string
+  claimCode: string
+  terminalCode: string
+  teacherCode: string
+}
+
+const quickOpen = ref(false)
+const quickStep = ref<0 | 1 | 2>(0)
+const quickMode = ref<'' | 'cloud' | 'local'>('')
+const quickBusy = ref(false)
+const quickError = ref('')
+const cloudName = ref('')
+const cloudGrade = ref('')
+const cloudSchool = ref('')
+const localQuickName = ref('')
+const createdClass = ref<QuickClassResult | null>(null)
+
+const quickModes = [
+  {
+    key: 'cloud' as const,
+    title: '云端模式',
+    icon: 'mdi-cloud-outline',
+    badge: '推荐',
+    lines: [
+      '✓ 多台设备同步：大屏、手机、后台共用一份数据',
+      '✓ 手机扫码发通知、远程管理作业',
+      '✓ 作业与设置云端备份，换设备不丢',
+      '✗ 需要联网，远程管理前要绑定后台账号',
+    ],
+  },
+  {
+    key: 'local' as const,
+    title: '本地模式',
+    icon: 'mdi-harddisk',
+    badge: '',
+    lines: [
+      '✓ 免登录、断网也能用',
+      '✓ 数据只保存在这台设备，不上传',
+      '✗ 不同设备之间不同步',
+      '✗ 没有后台管理功能',
+    ],
+  },
+]
+
+function openQuickStart(): void {
+  quickStep.value = 0
+  quickMode.value = ''
+  quickBusy.value = false
+  quickError.value = ''
+  cloudName.value = ''
+  cloudGrade.value = ''
+  cloudSchool.value = ''
+  localQuickName.value = ''
+  createdClass.value = null
+  quickOpen.value = true
+}
+
+function closeQuickStart(): void {
+  if (quickBusy.value) return
+  quickOpen.value = false
+}
+
+function quickErrorMessage(error: unknown): string {
+  const candidate = error as { response?: { data?: { message?: string } }; message?: string }
+  return candidate?.response?.data?.message || candidate?.message || '操作失败，请稍后重试'
+}
+
+async function submitQuickCloud(): Promise<void> {
+  const name = cloudName.value.trim()
+  if (!name) {
+    quickError.value = '请输入班级名称'
+    return
+  }
+  quickBusy.value = true
+  quickError.value = ''
+  try {
+    createdClass.value = await postData<QuickClassResult>('/onboarding/quick-class', {
+      name,
+      grade: cloudGrade.value.trim() || null,
+      school: cloudSchool.value.trim() || null,
+    })
+    createdClass.value.className = name
+    quickStep.value = 2
+  } catch (error) {
+    quickError.value = quickErrorMessage(error)
+  } finally {
+    quickBusy.value = false
+  }
+}
+
+function submitQuickLocal(): void {
+  const name = localQuickName.value.trim()
+  if (!name) {
+    quickError.value = '请输入班级名称'
+    return
+  }
+  createLocalClass(name)
+  quickOpen.value = false
+  setMode('local')
+  navigate('board')
+}
+
+function enterCreatedClass(): void {
+  const result = createdClass.value
+  if (!result) return
+  const query = new URLSearchParams({ c: result.classCode, k: result.teacherCode, autoAuth: '0' })
+  window.location.href = `/bind?${query.toString()}`
+}
+
+async function copyQuickValue(value: string, label: string): Promise<void> {
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    snack.text = label + '已复制'
+    snack.color = 'success'
+  } catch {
+    snack.text = '复制失败，请手动选择复制'
+    snack.color = 'warning'
+  }
+  snack.show = true
+}
 
 const hasToken = computed(() => Boolean(localStorage.getItem(DEVICE_TOKEN_STORAGE_KEY)))
 
@@ -524,5 +827,27 @@ onMounted(() => {
   .desktop-download { grid-column: 2; justify-self: start; }
   .welcome-options { gap: 0; }
   .welcome-options :deep(.v-btn) { padding-inline: 8px; }
+}
+
+.quick-start { display: grid; gap: 6px; margin: 2px 0 6px; }
+.quick-start-btn { min-height: 52px; font-size: 1.02rem; letter-spacing: 0.04em; }
+.quick-start-hint { margin: 0; color: var(--text-3, rgba(0, 0, 0, 0.6)); font-size: var(--fs-sm, 0.85rem); text-align: center; }
+.quick-card { overflow: hidden; }
+.quick-mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.quick-mode { text-align: left; border: 2px solid rgba(127, 127, 127, 0.28); border-radius: 14px; padding: 12px; background: rgba(127, 127, 127, 0.06); cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+.quick-mode--active { border-color: rgb(var(--v-theme-primary)); box-shadow: 0 6px 18px rgba(var(--v-theme-primary), 0.18); }
+.quick-mode-head { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.quick-mode-list { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; color: var(--text-2, rgba(0, 0, 0, 0.75)); font-size: var(--fs-sm, 0.85rem); }
+.quick-mode-no { opacity: 0.55; }
+.quick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.quick-code-grid { display: grid; gap: 10px; }
+.quick-code { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 12px; padding: 8px 12px; }
+.quick-code-label { grid-column: 1; font-size: 0.75rem; color: var(--text-3, rgba(0, 0, 0, 0.6)); }
+.quick-code-value { grid-column: 1; font-size: 1.15rem; letter-spacing: 0.08em; }
+.quick-code :deep(.v-btn) { grid-row: 1 / span 2; }
+.quick-steps { margin: 14px 0 8px; padding-left: 20px; color: var(--text-2, rgba(0, 0, 0, 0.75)); font-size: var(--fs-sm, 0.85rem); display: grid; gap: 4px; }
+@media (max-width: 640px) {
+  .quick-mode-grid,
+  .quick-row { grid-template-columns: 1fr; }
 }
 </style>

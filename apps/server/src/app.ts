@@ -15,6 +15,7 @@ import publicRouter from './routes/public.js'
 import ttsRouter from './routes/tts.js'
 import votesRouter from './routes/votes.js'
 import weatherRouter from './routes/weather.js'
+import onboardingRouter from './routes/onboarding.js'
 
 export function createApp() {
   const app = express()
@@ -55,6 +56,7 @@ export function createApp() {
   app.use(API_PREFIX + '/public', publicRouter)
   app.use(API_PREFIX + '/tts', ttsRouter)
   app.use(API_PREFIX + '/weather', weatherRouter)
+  app.use(API_PREFIX + '/onboarding', onboardingRouter)
 
   app.use(notFoundHandler)
   app.use(errorHandler)

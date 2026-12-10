@@ -335,3 +335,15 @@ export const userUpdateSchema = z.object({
   status: z.enum(['active', 'disabled']).optional(),
   password: z.string().min(6).max(64).optional(),
 })
+
+/** 欢迎页「快速开始」：免登录创建云端班级 */
+export const quickClassCreateSchema = z.object({
+  name: z.string().trim().min(1, '班级名称不能为空').max(32, '班级名称最多 32 个字符'),
+  grade: z.string().trim().max(16).optional().nullable(),
+  school: z.string().trim().max(64).optional().nullable(),
+})
+
+/** 后台认领（绑定）快速创建且尚未绑定账号的班级 */
+export const classClaimSchema = z.object({
+  claimCode: z.string().trim().min(4, '请输入绑定码').max(32),
+})

@@ -3,6 +3,7 @@
     <AdminPageHeader title="班级管理" description="查看和管理你创建或加入的班级，进入班级看板处理日常事务。">
       <template #actions>
         <v-btn prepend-icon="mdi-link-variant" variant="tonal" @click="openJoin">加入班级</v-btn>
+        <v-btn v-if="canAdmin" prepend-icon="mdi-link-variant" variant="tonal" @click="openClaim">绑定班级</v-btn>
         <v-btn v-if="canAdmin" color="primary" prepend-icon="mdi-plus" variant="flat" @click="openCreate">新建班级</v-btn>
       </template>
     </AdminPageHeader>
@@ -53,6 +54,36 @@
         </template>
       </v-data-table>
     </v-card>
+
+    <!-- 绑定班级：认领「快速开始」创建的云端班级 -->
+    <v-dialog v-model="claimOpen" max-width="480">
+      <v-card>
+        <v-card-title>绑定班级</v-card-title>
+        <v-card-text>
+          <p class="text-body-2 text-medium-emphasis mb-4">
+            输入「快速开始」创建班级时生成的绑定码，即可把该班级认领到当前账号名下。
+          </p>
+          <v-text-field
+            v-model="claimCode"
+            autofocus
+            density="comfortable"
+            hide-details="auto"
+            label="绑定码"
+            placeholder="例如：ABCD2345"
+            variant="outlined"
+            @keyup.enter="submitClaim"
+          />
+          <v-alert v-if="claimError" class="mt-3" density="compact" type="error" variant="tonal">
+            {{ claimError }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions class="pa-4">
+          <v-spacer />
+          <v-btn variant="text" @click="claimOpen = false">取消</v-btn>
+          <v-btn color="primary" :loading="claimBusy" variant="elevated" @click="submitClaim">绑定</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- 新建班级 -->
     <v-dialog v-model="createOpen" max-width="560">
@@ -401,6 +432,40 @@ async function submitJoin(): Promise<void> {
     notify(error instanceof Error ? error.message : '加入失败', 'error')
   } finally {
     submitting.value = false
+  }
+}
+
+const claimOpen = ref(false)
+const claimCode = ref('')
+const claimBusy = ref(false)
+const claimError = ref('')
+
+function openClaim(): void {
+  claimCode.value = ''
+  claimError.value = ''
+  claimOpen.value = true
+}
+
+async function submitClaim(): Promise<void> {
+  if (claimBusy.value) return
+  const code = claimCode.value.trim()
+  if (!code) {
+    claimError.value = '请输入绑定码'
+    return
+  }
+  claimBusy.value = true
+  claimError.value = ''
+  try {
+    const response = await postData<{ classId: string; className: string }>('/admin/classes/claim', {
+      claimCode: code,
+    })
+    claimOpen.value = false
+    await load()
+    notify('已绑定班级：' + response.className)
+  } catch (error) {
+    claimError.value = error instanceof Error ? error.message : '绑定失败'
+  } finally {
+    claimBusy.value = false
   }
 }
 

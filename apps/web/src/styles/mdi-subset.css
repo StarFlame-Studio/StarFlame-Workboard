@@ -333,6 +333,9 @@
 .mdi-cloud-off-outline::before {
   content: "\F0164";
 }
+.mdi-cloud-outline::before {
+  content: "\F0163";
+}
 .mdi-cloud-sync-outline::before {
   content: "\F12D6";
 }
@@ -737,6 +740,9 @@
 }
 .mdi-restore::before {
   content: "\F099B";
+}
+.mdi-rocket-launch-outline::before {
+  content: "\F14DF";
 }
 .mdi-school::before {
   content: "\F0474";

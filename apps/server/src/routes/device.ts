@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { and, eq } from 'drizzle-orm'
 import { DEVICE_ROLE_LABEL, deviceCommandAckSchema, deviceLoginSchema, type DeviceRole } from '@starflame/shared'
 import { db } from '../db/index.js'
-import { classAccessCodes, classes, devices } from '../db/schema.js'
+import { classAccessCodes, classes, devices, users } from '../db/schema.js'
 import { accessDisabled, accessExpired, badBindCode, guestDisabled, notFound, ok, unauthorized } from '../lib/http.js'
 import { newId } from '../lib/ids.js'
 import { randomToken, sha256 } from '../lib/tokens.js'
@@ -162,9 +162,12 @@ router.get('/me', requireDevice, async (req, res, next) => {
         school: classes.school,
         settings: classes.settings,
         deviceSettings: devices.settings,
+        ownerPassportUserId: users.passportUserId,
+        ownerName: users.name,
       })
       .from(devices)
       .innerJoin(classes, eq(classes.id, devices.classId))
+      .leftJoin(users, eq(users.id, classes.ownerId))
       .where(eq(devices.id, req.device!.id))
       .limit(1)
     const row = rows[0]
@@ -206,7 +209,14 @@ router.get('/me', requireDevice, async (req, res, next) => {
         permission: row.permission,
         lastSeenAt: row.lastSeenAt,
       },
-      class: { id: row.classId, name: row.className, grade: row.grade, school: row.school },
+      class: {
+        id: row.classId,
+        name: row.className,
+        grade: row.grade,
+        school: row.school,
+        ownerBound: Boolean(row.ownerPassportUserId),
+        ownerName: row.ownerName ?? null,
+      },
         settings: { ...classSchedule, ...deviceSettings },
     })
   } catch (error) {

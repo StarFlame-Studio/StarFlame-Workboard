@@ -151,6 +151,17 @@
 
         <!-- 服务器 -->
         <template v-else-if="activeTab === 'server'">
+          <v-alert v-if="showOwnerBindingHint" class="mb-3" density="compact" type="warning" variant="tonal">
+            <div class="d-flex flex-wrap align-center ga-2">
+              <strong>当前班级尚未绑定后台账号</strong>
+              <span class="text-body-2">
+                绑定后才能在后台远程管理本班。在后台「班级管理 → 绑定班级」输入快速开始生成的绑定码即可。
+              </span>
+              <v-btn prepend-icon="mdi-open-in-new" size="small" variant="tonal" @click="openAdminPanelForBinding">
+                打开后台
+              </v-btn>
+            </div>
+          </v-alert>
           <data-source-card :provider="String(settings['server.provider'] ?? 'starflame-api')" @provider-changed="(v) => onSettingUpdate('server.provider', v)" />
           <kv-data-card />
         </template>
@@ -298,6 +309,7 @@ import { navigate, type PageName } from '@/lib/nav'
 import { markSettingsDirty } from '@/lib/settingsDirty'
 import { isMobileUi } from '@/lib/deviceMode'
 import { isDesktop } from '@/lib/platform'
+import { ADMIN_PANEL_URL } from '@/lib/adminPanel'
 import { useSessionStore } from '@/stores/session'
 import { useBoardStore } from '@/stores/board'
 import { ds } from '@/lib/dataSource'
@@ -524,6 +536,15 @@ const timeSyncHintText = computed(() => {
   if (host.length > 100 || !/^[A-Za-z0-9.-]+$/.test(host)) return '只能填写 NTP 主机名（字母、数字、点、短横线，长度不超过 100）。'
   return '服务端会校验该主机是否为公网地址；解析失败或不可用时自动回退到阿里云 NTP。'
 })
+
+/** 快速开始创建的云端班级：负责人还没绑定后台账号时，在服务器页持续提示 */
+const showOwnerBindingHint = computed(
+  () => String(settings['server.provider'] ?? 'starflame-api') === 'starflame-api' && session.classInfo?.ownerBound === false,
+)
+
+function openAdminPanelForBinding(): void {
+  window.open(ADMIN_PANEL_URL, '_blank', 'noopener')
+}
 
 function notify(text: string, color = 'success'): void {
   snack.text = text

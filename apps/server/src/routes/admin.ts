@@ -8,6 +8,7 @@ import {
   noticeBroadcastSchema,
   noticeDeleteBatchSchema,
   noticeUpdateSchema,
+  classClaimSchema,
   feedbackReplySchema,
   featureIdeaCreateSchema,
   featureIdeaUpdateSchema,
@@ -73,6 +74,7 @@ import { validateBody } from '../middleware/validate.js'
 import { issueTokens, userPayload } from './auth.js'
 import { pickPassportToken, verifyPassportToken } from '../services/passport.js'
 import { seedSubjects } from '../services/classService.js'
+import { claimQuickClass } from '../services/quickClass.js'
 import { getClassSchedule, pickScheduleSettings, saveClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
 import {
@@ -484,6 +486,25 @@ router.post('/classes', writeLimiter, validateBody(classCreateSchema), async (re
       teacherAccessCode: teacherCode,
       class: { id: classId, name: input.name, grade: input.grade ?? null, status: 'active', classCode, classUid },
     })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 凭绑定码认领「快速开始」创建的云端班级，把负责人转成当前登录账号 */
+router.post('/classes/claim', writeLimiter, validateBody(classClaimSchema), async (req, res, next) => {
+  try {
+    const input = req.validated as { claimCode: string }
+    const claimed = await claimQuickClass(input.claimCode, req.user!.id)
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      classId: claimed.classId,
+      action: 'class.claim',
+      target: claimed.classId,
+      ip: clientIp(req),
+    })
+    ok(res, claimed, '班级已绑定')
   } catch (error) {
     next(error)
   }
