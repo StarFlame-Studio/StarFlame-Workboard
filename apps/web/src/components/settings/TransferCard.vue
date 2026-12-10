@@ -119,7 +119,7 @@ const KEY_LABELS: Record<string, string> = {
   hitokoto: '一言（旧）',
   randomPicker: '随机点名（旧）',
   background: '背景（旧）',
-  'notification.sound': '通知铃声',
+  'notification.sound': '通知',
   'notification.speakEnabled': '启用通知朗读',
   'notification.speakVolume': '朗读音量（%）',
   'notification.speakDuckVolume': '朗读时自动调整系统音量',

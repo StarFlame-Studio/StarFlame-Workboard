@@ -220,7 +220,7 @@
           <schedule-settings-card :model="settings" @save="flushSettings" @update="onSettingUpdate" />
         </template>
 
-        <!-- 通知铃声与桌面通知 -->
+        <!-- 通知：提示音、显示方式与朗读 -->
         <template v-else-if="activeTab === 'notification' && !noticeUnsupported">
           <desktop-notice-card v-if="isDesktop" :model="settings" @save="saveAll" @update="onSettingUpdate" />
           <desktop-floating-card v-if="isDesktop" />
@@ -400,7 +400,7 @@ const tabGroups = [
     { title: '花名册', icon: 'mdi-account-group', value: 'student', hint: '学生和教师名单' },
     { title: '作息时间', icon: 'mdi-school', value: 'schedule', hint: '每周上放学时间、课程节次与时间偏移' },
     { title: '随机点名', icon: 'mdi-dice-multiple', value: 'randomPicker', hint: '抽取方式、人数与排除规则' },
-    { title: '通知铃声', icon: 'mdi-bell-ring', value: 'notification', hint: '通知与紧急通知的声音' },
+    { title: '通知', icon: 'mdi-bell-ring', value: 'notification', hint: '提示音、显示方式与朗读' },
     { title: '一言', icon: 'mdi-comment-quote', value: 'hitokoto', hint: '一言来源与刷新频率' },
     { title: '天气', icon: 'mdi-weather-partly-cloudy', value: 'weather', hint: '看板天气的自动定位与地区选择' },
   ] },
