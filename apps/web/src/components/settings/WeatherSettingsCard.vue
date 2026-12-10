@@ -71,7 +71,7 @@
 
     <template #actions>
       <span class="text-caption text-medium-emphasis">
-        保存后看板天气会立即刷新；「恢复自动定位」会清除手动选择并重新请求浏览器定位。
+        「恢复自动定位」会清除手动选择并重新请求浏览器定位。
       </span>
     </template>
   </settings-card>

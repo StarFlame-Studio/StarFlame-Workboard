@@ -6,9 +6,20 @@
 <template>
   <settings-card
     icon="mdi-weather-partly-cloudy"
-    subtitle="当前地区实况、今日概况、近五日与近 24 小时预报；数据每 15 分钟自动刷新"
+    subtitle="当前地区实况、今日概况、近五日与近 24 小时预报"
     title="天气实况"
   >
+    <div v-if="now || failed" class="wx-toolbar">
+      <span class="text-caption text-medium-emphasis">{{ updatedText }}</span>
+      <v-btn
+        :loading="manualLoading"
+        aria-label="刷新天气数据"
+        icon="mdi-refresh"
+        size="small"
+        variant="text"
+        @click="manualRefresh"
+      />
+    </div>
     <v-skeleton-loader v-if="!now && loading" class="wx-skeleton" type="list-item-avatar-three-line, list-item-two-line" />
 
     <v-alert v-else-if="!now && failed" class="mt-2" density="compact" type="warning" variant="tonal">
@@ -114,7 +125,7 @@
 
     <template #actions>
       <span class="text-caption text-medium-emphasis">
-        地区取自下方「天气地区」设置；数据缓存由后端统一管理，避免重复消耗和风天气额度。
+        地区取自下方「天气地区」设置。
       </span>
     </template>
   </settings-card>
@@ -135,7 +146,7 @@ import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { watchWeatherLocationChanges } from '@/lib/weatherLocation'
 import SettingsCard from './SettingsCard.vue'
 
-/** 与后端 30 分钟缓存错开：前端 15 分钟刷一次 */
+/** 后端同一地区 60 分钟内只打一次上游；前端 15 分钟刷一次只读服务端缓存，不额外消耗额度 */
 const REFRESH_MS = 15 * 60 * 1000
 const FORECAST_DAYS = 5
 const FORECAST_HOURS = 24
@@ -147,6 +158,8 @@ const hours = ref<WeatherHourly[]>([])
 const air = ref<WeatherAir | null>(null)
 const loading = ref(false)
 const failed = ref(false)
+/** 手动刷新按钮自己的 loading，避免自动刷新时按钮也一直转 */
+const manualLoading = ref(false)
 let timer: number | undefined
 let lastLocationId = ''
 /** 正在请求的地区：用来判断「加载中又换了地区」的新请求要不要补一次 */
@@ -196,7 +209,7 @@ function dayLabel(date: string): string {
   return [week, dateOnly.slice(5)].filter(Boolean).join(' ')
 }
 
-async function refresh(force = false): Promise<void> {
+async function refresh(force = false, extra?: Record<string, unknown>): Promise<void> {
   const id = loc.location.value.id
   if (loading.value) {
     // 正在取的是旧地区：记一笔，等这次结束后立刻按新地区再取，别让面板停在旧城市
@@ -208,10 +221,10 @@ async function refresh(force = false): Promise<void> {
   inFlightId = id
   try {
     const [nowResult, dailyResult, hourlyResult, airResult] = await Promise.allSettled([
-      getDataExternal<WeatherNow>('/weather/now', { location: id }),
-      getDataExternal<WeatherDaily[]>('/weather/forecast', { location: id, days: FORECAST_DAYS }),
-      getDataExternal<WeatherHourly[]>('/weather/hourly', { location: id, hours: FORECAST_HOURS }),
-      getDataExternal<WeatherAir>('/weather/air', { location: id }),
+      getDataExternal<WeatherNow>('/weather/now', { location: id, ...extra }),
+      getDataExternal<WeatherDaily[]>('/weather/forecast', { location: id, days: FORECAST_DAYS, ...extra }),
+      getDataExternal<WeatherHourly[]>('/weather/hourly', { location: id, hours: FORECAST_HOURS, ...extra }),
+      getDataExternal<WeatherAir>('/weather/air', { location: id, ...extra }),
     ])
     if (nowResult.status === 'fulfilled') {
       now.value = nowResult.value
@@ -230,6 +243,20 @@ async function refresh(force = false): Promise<void> {
       pendingReload = false
       void refresh(true)
     }
+  }
+}
+
+/**
+ * 手动刷新：向本站服务器要一次数据（服务器没有缓存时才会向和风取）。
+ * fresh=1 让服务器把响应标成 no-store，时间戳再绕开浏览器 HTTP 缓存。
+ */
+async function manualRefresh(): Promise<void> {
+  if (manualLoading.value) return
+  manualLoading.value = true
+  try {
+    await refresh(true, { fresh: 1, _: Date.now() })
+  } finally {
+    manualLoading.value = false
   }
 }
 
@@ -265,6 +292,14 @@ onBeforeUnmount(() => {
 <style scoped>
 .wx-skeleton {
   background: transparent;
+}
+
+.wx-toolbar {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-bottom: 2px;
 }
 
 .wx-now {

@@ -25,7 +25,7 @@ import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
 import WeatherIcon from '@/components/WeatherIcon.vue'
 
-/** 与后端 30 分钟缓存错开：前端 15 分钟刷一次，既有新鲜度又不会多打上游 */
+/** 后端同一地区 60 分钟内只打一次上游；前端 15 分钟刷一次只是读服务端缓存 */
 const REFRESH_MS = 15 * 60 * 1000
 
 const loc = useWeatherLocation()

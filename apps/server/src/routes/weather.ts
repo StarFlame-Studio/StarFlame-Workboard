@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Request, type Response } from 'express'
 import { ERROR_CODE } from '@starflame/shared'
 import { ok } from '../lib/http.js'
 import { rateLimit } from '../middleware/rateLimit.js'
@@ -25,6 +25,15 @@ function parseLocation(raw: unknown): string | null {
   return /^\d{5,10}$/.test(location) ? location : null
 }
 
+/**
+ * 手动刷新（fresh=1）时要求浏览器别用本地 HTTP 缓存，一定问一次服务器；
+ * 服务端仍受「同一地区 60 分钟只打一次上游」的限制，命中服务器缓存就立即返回。
+ */
+function setWeatherCache(req: Request, res: Response, result: { cached: boolean; stale: boolean }, maxAge: number): void {
+  res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
+  res.setHeader('Cache-Control', req.query.fresh === '1' ? 'no-store' : 'public, max-age=' + maxAge)
+}
+
 router.get('/now', weatherLimiter, async (req, res) => {
   const location = parseLocation(req.query.location)
   if (!location) {
@@ -35,8 +44,7 @@ router.get('/now', weatherLimiter, async (req, res) => {
   try {
     const result = await getNowWeather(location)
     // 便于验收「第二次是否真的走缓存」；同时告诉浏览器 5 分钟内可复用
-    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
-    res.setHeader('Cache-Control', 'public, max-age=300')
+    setWeatherCache(req, res, result, 300)
     ok(res, result.data)
   } catch {
     res.status(502).json({ code: 50200, message: '天气获取失败，请稍后再试', data: null })
@@ -57,8 +65,7 @@ router.get('/forecast', forecastLimiter, async (req, res) => {
 
   try {
     const result = await getDailyForecast(location, days)
-    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
-    res.setHeader('Cache-Control', 'public, max-age=1800')
+    setWeatherCache(req, res, result, 1800)
     ok(res, result.data)
   } catch {
     res.status(502).json({ code: 50200, message: '天气预报获取失败，请稍后再试', data: null })
@@ -76,8 +83,7 @@ router.get('/hourly', hourlyLimiter, async (req, res) => {
 
   try {
     const result = await getHourlyForecast(location, hours)
-    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
-    res.setHeader('Cache-Control', 'public, max-age=1800')
+    setWeatherCache(req, res, result, 1800)
     ok(res, result.data)
   } catch {
     res.status(502).json({ code: 50200, message: '逐小时预报获取失败，请稍后再试', data: null })
@@ -94,8 +100,7 @@ router.get('/air', airLimiter, async (req, res) => {
 
   try {
     const result = await getAirNow(location)
-    res.setHeader('X-Cache', result.stale ? 'STALE' : result.cached ? 'HIT' : 'MISS')
-    res.setHeader('Cache-Control', 'public, max-age=1800')
+    setWeatherCache(req, res, result, 1800)
     ok(res, result.data)
   } catch {
     res.status(502).json({ code: 50200, message: '空气质量获取失败，请稍后再试', data: null })
