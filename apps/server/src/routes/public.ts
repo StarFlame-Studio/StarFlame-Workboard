@@ -6,6 +6,7 @@ import { notFound, ok } from '../lib/http.js'
 import { rateLimit } from '../middleware/rateLimit.js'
 import { getServerTime } from '../lib/ntp.js'
 import { readReleaseNotes } from '../services/releaseNotes.js'
+import { readEnabledWallpaperSources } from '../services/wallpaperSources.js'
 
 const router = Router()
 
@@ -100,6 +101,21 @@ router.get('/time', publicLimiter, async (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
     res.setHeader('Cache-Control', 'no-store')
     res.json(snapshot)
+  } catch (error) {
+    next(error)
+  }
+})
+
+/**
+ * GET /public/wallpaper-sources
+ * 网页端设置页「在线随机」的图源目录（仅启用项），由超级管理员在后台维护。
+ * 返回体保持与历史前端常量一致的字段，方便老版本前端直接容错。
+ */
+router.get('/wallpaper-sources', publicLimiter, async (_req, res, next) => {
+  try {
+    const items = await readEnabledWallpaperSources()
+    res.setHeader('Cache-Control', 'public, max-age=60')
+    ok(res, { items: items.map(({ id, name, description, url }) => ({ id, name, description, url })) })
   } catch (error) {
     next(error)
   }

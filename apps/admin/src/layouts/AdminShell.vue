@@ -123,6 +123,7 @@ const NAV = [
   { key: 'users', title: '用户', icon: 'mdi-account-multiple-outline', href: '/users' },
   { key: 'devices', title: '设备', icon: 'mdi-monitor-dashboard', href: '/devices' },
   { key: 'schedule', title: '作息安排', icon: 'mdi-calendar-clock', href: '/schedule' },
+  { key: 'wallpapersources', title: '壁纸图源', icon: 'mdi-image-outline', href: '/wallpaper-sources' },
   { key: 'feedback', title: '帮助与反馈', icon: 'mdi-lifebuoy', href: '/feedback' },
   { key: 'votes', title: '功能投票', icon: 'mdi-vote', href: '/votes' },
   { key: 'releasenotes', title: '更新日志', icon: 'mdi-history', href: '/releasenotes' },

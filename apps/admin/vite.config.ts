@@ -36,6 +36,7 @@ export default defineConfig({
         feedback: html('feedback'),
         votes: html('votes'),
         releasenotes: html('releasenotes'),
+        wallpapersources: html('wallpaper-sources'),
         login: html('login'),
         bind: html('bind'),
       },

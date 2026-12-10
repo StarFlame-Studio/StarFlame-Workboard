@@ -1,3 +1,5 @@
+import { apiBase } from '@/lib/api'
+
 export interface BuiltInWallpaper {
   id: string
   name: string
@@ -159,8 +161,8 @@ export function resolveGalleryWallpaper(config: GalleryWallpaperConfig, day: str
   return { url: item.url, thumbnail: item.thumbnail, name: item.name, builtin: true, daily: config.daily, mode: 'gallery' }
 }
 
-/** 5 个国内可稳定访问的在线随机壁纸源（每个都实测返回可用的图片）。 */
-export const DYNAMIC_WALLPAPER_SOURCES: DynamicWallpaperSource[] = [
+/** 默认内置的在线随机壁纸源（与后台首次初始化时写入的值一致；后台修改后以服务端为准）。 */
+export const FALLBACK_DYNAMIC_WALLPAPER_SOURCES: DynamicWallpaperSource[] = [
   { id: 'scenery', name: '随机风景', description: 'imgapi.cn · 随机风景摄影', url: 'https://imgapi.cn/api.php?zd=zhutu&fl=fengjing' },
   { id: 'all', name: '随机综合', description: 'imgapi.cn · 随机高清图片', url: 'https://imgapi.cn/api.php?zd=zhutu&fl=suiji' },
   { id: 'anime-loliapi', name: '二次元', description: 'loliapi.com · 随机动漫壁纸', url: 'https://www.loliapi.com/acg/pc' },
@@ -170,8 +172,54 @@ export const DYNAMIC_WALLPAPER_SOURCES: DynamicWallpaperSource[] = [
 
 const TOKEN_PREFIX = 'builtin-wallpaper:'
 
+let dynamicSources: DynamicWallpaperSource[] = FALLBACK_DYNAMIC_WALLPAPER_SOURCES
+let loadPromise: Promise<DynamicWallpaperSource[]> | null = null
+
+/** 当前生效的在线随机图源（后台可控；未拉到前用内置默认值保证旧 token 仍可用）。 */
+export function dynamicWallpaperSources(): DynamicWallpaperSource[] {
+  return dynamicSources
+}
+
+function sanitizeDynamicSources(raw: unknown): DynamicWallpaperSource[] {
+  if (!Array.isArray(raw)) return []
+  const list: DynamicWallpaperSource[] = []
+  const seen = new Set<string>()
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const id = typeof obj.id === 'string' ? obj.id.trim() : ''
+    const name = typeof obj.name === 'string' ? obj.name.trim() : ''
+    const url = typeof obj.url === 'string' ? obj.url.trim() : ''
+    if (!id || !name || !url || seen.has(id) || !/^https?:\/\//i.test(url)) continue
+    seen.add(id)
+    list.push({ id, name, description: typeof obj.description === 'string' ? obj.description.trim() : '', url })
+  }
+  return list
+}
+
+/**
+ * 拉取后台维护的在线随机图源目录；失败时静默保留内置默认值。
+ * 结果写入模块级变量，resolveWallpaperSource 会立即使用新值。
+ */
+export async function ensureWallpaperSources(force = false): Promise<DynamicWallpaperSource[]> {
+  if (!force && loadPromise) return loadPromise
+  loadPromise = (async () => {
+    try {
+      const res = await fetch(apiBase + '/public/wallpaper-sources', { signal: AbortSignal.timeout(8000) })
+      if (!res.ok) return dynamicSources
+      const body = (await res.json()) as { data?: { items?: unknown } }
+      const list = sanitizeDynamicSources(body?.data?.items)
+      if (list.length) dynamicSources = list
+    } catch {
+      // 断网/本地模式：继续用默认值
+    }
+    return dynamicSources
+  })()
+  return loadPromise
+}
+
 export function onlineWallpaperSource(id: string): DynamicWallpaperSource | undefined {
-  return DYNAMIC_WALLPAPER_SOURCES.find(source => source.id === id)
+  return dynamicSources.find(source => source.id === id)
 }
 
 /** 在线随机壁纸 token：builtin-wallpaper:online:<sourceId>[:<seed>]。无 seed 时按天固定，避免同一天反复刷新。 */

@@ -790,7 +790,7 @@ import { isMobileUi } from '@/lib/deviceMode'
 import { isDesktop, setFullscreen as platformSetFullscreen, showNoticePopup, toggleFullscreen as platformToggleFullscreen, windowState as platformWindowState } from '@/lib/platform'
 import { readBellOffsetConfig } from '@/lib/bellOffset'
 import { useWallpaperDay } from '@/lib/useWallpaperDay'
-import { resolveGalleryWallpaper, resolveWallpaperSource } from '@/lib/wallpaperSources'
+import { ensureWallpaperSources, resolveGalleryWallpaper, resolveWallpaperSource } from '@/lib/wallpaperSources'
 import {
   backgroundSetting,
   boolSetting,
@@ -1511,7 +1511,14 @@ function onBackdropImageError(): void {
   glassBackdrop.value = null
 }
 
+const wallpaperSourceEpoch = ref(0)
+void ensureWallpaperSources().then(() => {
+  // 图源目录来自后台，异步到达后触发一次背景重算（新增图源的 token 才能解析）
+  wallpaperSourceEpoch.value += 1
+})
+
 const wallpaperUrl = computed(() => {
+  void wallpaperSourceEpoch.value
   const fromGallery = resolveGalleryWallpaper(bg.value.gallery, wallpaperDay.value)
   if (fromGallery) return fromGallery.url
   return resolveWallpaperSource(bg.value.url, wallpaperDay.value).url

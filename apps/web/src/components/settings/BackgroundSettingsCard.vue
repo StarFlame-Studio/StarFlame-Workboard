@@ -60,19 +60,6 @@
             variant="outlined"
             @update:model-value="(v) => update('background.url', String(v ?? ''))"
           />
-          <div class="d-flex flex-wrap mt-2" style="gap: 8px">
-            <v-chip
-              v-for="preset in urlPresets"
-              :key="preset.label"
-              class="cursor-pointer"
-              color="primary"
-              size="small"
-              variant="tonal"
-              @click="update('background.url', preset.url)"
-            >
-              {{ preset.label }}
-            </v-chip>
-          </div>
         </div>
 
         <div v-else-if="imageSource === 'upload'" class="mb-4">
@@ -170,7 +157,7 @@
           </div>
           <div class="online-grid">
             <div
-              v-for="source in DYNAMIC_WALLPAPER_SOURCES"
+              v-for="source in onlineSources"
               :key="source.id"
               class="online-item"
               :class="{ 'online-item--active': activeOnlineSourceId === source.id }"
@@ -249,15 +236,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import {
   ALL_WALLPAPERS,
-  DYNAMIC_WALLPAPER_SOURCES,
+  dynamicWallpaperSources,
+  ensureWallpaperSources,
   localWallpaperDate,
   onlineWallpaperSource,
   onlineWallpaperToken,
   parseGalleryWallpaperConfig,
   resolveWallpaperSource,
+  type DynamicWallpaperSource,
   type GalleryWallpaperConfig,
 } from '@/lib/wallpaperSources'
 
@@ -267,17 +256,14 @@ const emit = defineEmits<{
 }>()
 
 const imageSource = ref<'url' | 'upload' | 'gallery' | 'online'>('url')
+const onlineSources = ref<DynamicWallpaperSource[]>(dynamicWallpaperSources())
 const isDragging = ref(false)
+
+onMounted(async () => {
+  onlineSources.value = await ensureWallpaperSources()
+})
 const uploadWarning = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
-
-const urlPresets = [
-  { label: '山湖日落', url: 'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
-  { label: '山水风光', url: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
-  { label: '森林晨光', url: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
-  { label: '森林秘境', url: 'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?fit=crop&w=1920&h=1080&fm=jpg&q=85' },
-  { label: '随机风景', url: 'https://imgapi.cn/api.php?zd=zhutu&fl=fengjing' },
-]
 
 const enabled = computed(() => Boolean(props.model['background.enabled']))
 const url = computed(() => String(props.model['background.url'] ?? ''))

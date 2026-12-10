@@ -58,6 +58,7 @@ import {
 import { newAccessCode, newClassCode, newClassUid, newId } from '../lib/ids.js'
 import { hashPassword } from '../lib/password.js'
 import { writeAudit } from '../lib/audit.js'
+import { readWallpaperSources, saveWallpaperSources, type WallpaperSource } from '../services/wallpaperSources.js'
 import {
   clearReleaseNoteOverride,
   isKnownVersion,
@@ -2309,6 +2310,93 @@ router.delete('/release-notes/:version', requireOwner, writeLimiter, async (req,
       ip: clientIp(req),
     })
     ok(res, { version })
+  } catch (error) {
+    next(error)
+  }
+})
+
+
+/**
+ * 在线随机壁纸图源（超级管理员）。
+ * 网页端设置 → 外观 → 背景「在线随机」页签从这里读取启用项；停用后网页端隐藏，删除后旧 token 显示「壁纸图源不可用」。
+ */
+router.get('/wallpaper-sources', requireOwner, async (_req, res, next) => {
+  try {
+    ok(res, { items: await readWallpaperSources() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+function parseWallpaperInput(body: unknown, partial: boolean): Partial<WallpaperSource> {
+  if (!body || typeof body !== 'object') throw badRequest('请求体格式不正确')
+  const raw = body as Record<string, unknown>
+  const out: Partial<WallpaperSource> = {}
+  if (!partial || raw.name !== undefined) {
+    const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+    if (!name) throw badRequest('图源名称不能为空')
+    out.name = name.slice(0, 40)
+  }
+  if (!partial || raw.url !== undefined) {
+    const url = typeof raw.url === 'string' ? raw.url.trim() : ''
+    if (!/^https?:\/\//i.test(url)) throw badRequest('图源地址必须是 http(s) 链接')
+    out.url = url.slice(0, 500)
+  }
+  if (raw.description !== undefined) out.description = typeof raw.description === 'string' ? raw.description.trim().slice(0, 120) : ''
+  if (raw.enabled !== undefined) out.enabled = raw.enabled !== false
+  if (raw.sort !== undefined) {
+    const sort = Number(raw.sort)
+    if (!Number.isFinite(sort)) throw badRequest('排序值不正确')
+    out.sort = sort
+  }
+  return out
+}
+
+router.post('/wallpaper-sources', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const list = await readWallpaperSources()
+    const input = parseWallpaperInput(req.body, false)
+    const id = newId()
+    list.push({
+      id,
+      name: input.name!,
+      description: input.description ?? '',
+      url: input.url!,
+      enabled: input.enabled !== false,
+      sort: input.sort ?? (list.length ? Math.max(...list.map((item) => item.sort)) + 10 : 10),
+    })
+    await saveWallpaperSources(list)
+    await writeAudit({ actorType: 'user', actorId: req.user!.id, action: 'wallpaper.source.create', target: id, detail: input.name!, ip: clientIp(req) })
+    ok(res, { items: await readWallpaperSources() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.patch('/wallpaper-sources/:id', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const list = await readWallpaperSources()
+    const index = list.findIndex((item) => item.id === id)
+    if (index < 0) throw notFound('图源不存在')
+    const patch = parseWallpaperInput(req.body, true)
+    list[index] = { ...list[index]!, ...patch }
+    await saveWallpaperSources(list)
+    await writeAudit({ actorType: 'user', actorId: req.user!.id, action: 'wallpaper.source.update', target: id, detail: JSON.stringify(patch), ip: clientIp(req) })
+    ok(res, { items: await readWallpaperSources() })
+  } catch (error) {
+    next(error)
+  }
+})
+
+router.delete('/wallpaper-sources/:id', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const list = await readWallpaperSources()
+    if (!list.some((item) => item.id === id)) throw notFound('图源不存在')
+    await saveWallpaperSources(list.filter((item) => item.id !== id))
+    await writeAudit({ actorType: 'user', actorId: req.user!.id, action: 'wallpaper.source.delete', target: id, ip: clientIp(req) })
+    ok(res, { items: await readWallpaperSources() })
   } catch (error) {
     next(error)
   }
