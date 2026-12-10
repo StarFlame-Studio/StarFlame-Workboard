@@ -1,4 +1,4 @@
-import { deleteData, getData, postData } from './api'
+import { deleteData, getData, patchData, postData } from './api'
 
 /** 后台通知记录（跨班级） */
 export interface AdminNotice {
@@ -74,6 +74,11 @@ export function getAdminNoticeReplies(id: string) {
 
 export function deleteAdminNotice(id: string) {
   return deleteData('/admin/notices/' + id)
+}
+
+/** 修改已发送/定时通知的内容（改完会实时广播给对应班级的大屏） */
+export function updateAdminNotice(id: string, input: AdminNoticeInput) {
+  return patchData<{ id: string; updated: boolean }>('/admin/notices/' + id, input)
 }
 
 /** 批量删除已发送的通知（一次最多 200 条） */

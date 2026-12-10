@@ -7,6 +7,7 @@ import {
   noticeBatchSchema,
   noticeBroadcastSchema,
   noticeDeleteBatchSchema,
+  noticeUpdateSchema,
   feedbackReplySchema,
   featureIdeaCreateSchema,
   featureIdeaUpdateSchema,
@@ -1474,6 +1475,72 @@ router.get('/notices/:id/replies', async (req, res, next) => {
       })),
       total: rows.length,
     })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 修改已发送（或定时）的通知内容：后台与前端共用同一套规则，改完立即广播给班级大屏 */
+router.patch('/notices/:id', writeLimiter, validateBody(noticeUpdateSchema), async (req, res, next) => {
+  try {
+    const noticeId = param(req, 'id')
+    const rows = await db.select().from(notices).where(eq(notices.id, noticeId)).limit(1)
+    const existing = rows[0]
+    if (!existing) throw notFound('通知不存在')
+    const scopedIds = await accessibleClassIds(req)
+    if (scopedIds && !scopedIds.includes(existing.classId)) throw forbidden('无权修改该班级的通知')
+    const input = req.validated as {
+      title?: string
+      content?: string
+      level?: 'info' | 'urgent'
+      pinned?: boolean
+      popup?: boolean
+      fullscreen?: boolean
+      speak?: boolean
+      publishAt?: string | null
+      expireAt?: string | null
+    }
+    const patch: Record<string, unknown> = {}
+    if (input.title !== undefined) patch.title = input.title
+    if (input.content !== undefined) patch.content = input.content
+    if (input.level !== undefined) patch.level = input.level
+    if (input.pinned !== undefined) patch.pinned = input.pinned
+    if (input.popup !== undefined) patch.popup = input.popup
+    if (input.fullscreen !== undefined) {
+      patch.fullscreen = input.fullscreen === true
+      // 开启整屏展示时关闭弹窗提醒（两者互斥）
+      if (input.fullscreen === true) patch.popup = false
+    }
+    if (input.speak !== undefined) patch.speak = input.speak === true
+    if (input.publishAt !== undefined) {
+      const scheduledAt = input.publishAt ? new Date(String(input.publishAt)) : null
+      const valid = scheduledAt !== null && !Number.isNaN(scheduledAt.getTime())
+      if (valid && scheduledAt && scheduledAt.getTime() > Date.now()) {
+        patch.publishAt = scheduledAt
+        patch.status = 'scheduled'
+      } else {
+        patch.publishAt = new Date()
+        patch.status = 'sent'
+      }
+    }
+    if (input.expireAt !== undefined) patch.expireAt = input.expireAt ? new Date(input.expireAt) : null
+    if (Object.keys(patch).length === 0) throw badRequest('没有需要更新的字段')
+    const nextPinned = (patch.pinned as boolean | undefined) ?? existing.pinned
+    const nextPopup = (patch.popup as boolean | undefined) ?? existing.popup
+    const nextFullscreen = (patch.fullscreen as boolean | undefined) ?? existing.fullscreen
+    const displayError = noticeDisplayRuleError({ pinned: nextPinned, popup: nextPopup, fullscreen: nextFullscreen })
+    if (displayError) throw badRequest(displayError)
+    await db.update(notices).set(patch).where(eq(notices.id, noticeId))
+    broadcastChange({ classId: existing.classId, scope: 'notice', action: 'update', actor: req.user!.id })
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'notice.update',
+      target: noticeId,
+      detail: { classId: existing.classId, title: (patch.title as string | undefined) ?? existing.title, fields: Object.keys(patch) },
+      ip: clientIp(req),
+    })
+    ok(res, { id: noticeId, updated: true })
   } catch (error) {
     next(error)
   }

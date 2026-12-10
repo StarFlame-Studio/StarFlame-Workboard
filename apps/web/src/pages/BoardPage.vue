@@ -966,6 +966,26 @@ function onNoticeReplied(item: NoticeReplyItem, replyCount: number): void {
   }
 }
 
+/**
+ * 通知被前端/后台修改后：首页列表、详情抽屉与「待确认已读」弹窗里保存的
+ * 都是旧快照，刷新数据后要把这些快照一并换成最新内容，避免大屏上还显示旧文案。
+ */
+function syncNoticeSnapshots(): void {
+  if (!activeNotice.value && noticeReadQueue.value.length === 0) return
+  const byId = new Map((board.notices ?? []).map((item) => [item.id, item]))
+  const current = activeNotice.value
+  if (current) {
+    const next = byId.get(current.id)
+    if (next) activeNotice.value = { ...next, myReplies: current.myReplies ?? next.myReplies }
+  }
+  if (noticeReadQueue.value.length > 0) {
+    noticeReadQueue.value = noticeReadQueue.value.map((queued) => {
+      const next = byId.get(queued.id)
+      return next ? { ...next, myReplies: queued.myReplies ?? next.myReplies } : queued
+    })
+  }
+}
+
 /** 弹窗里的「我已阅读」 */
 async function confirmNoticeRead(): Promise<void> {
   const item = readingNotice.value
@@ -2613,6 +2633,7 @@ onMounted(async () => {
     }
     if (event.scope === 'homework' || event.scope === 'notice' || event.scope === 'exam' || event.scope === 'students' || event.scope === 'settings') {
       await board.refresh()
+      syncNoticeSnapshots()
       handleFreshNotices()
       // 作业或作息变了，重新判定自动日期（例如刚布置完今天的作业）
       void refreshHomeworkDates(true).then(() => evaluateAutoDate())
@@ -2626,6 +2647,7 @@ onMounted(async () => {
   refreshTimer = window.setInterval(async () => {
     if (realtimeOnline.value) return
     await board.refresh()
+    syncNoticeSnapshots()
     handleFreshNotices()
     void refreshAttendance()
   }, FALLBACK_INTERVAL)

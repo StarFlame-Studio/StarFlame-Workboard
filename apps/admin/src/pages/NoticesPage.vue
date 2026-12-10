@@ -115,6 +115,7 @@
             <span v-else class="text-medium-emphasis">—</span>
           </template>
           <template #item.actions="{ item }">
+            <v-btn color="primary" size="small" variant="text" @click="openEdit(item)">编辑</v-btn>
             <v-btn color="error" size="small" variant="text" @click="askRemove(item)">删除</v-btn>
           </template>
           <template #no-data>
@@ -272,6 +273,84 @@
       </v-card>
     </v-dialog>
 
+    <v-dialog v-model="editOpen" max-width="640" scrollable>
+      <v-card v-if="editTarget" class="rounded-xl">
+        <v-card-title class="d-flex align-center pa-4 text-h6">
+          <v-icon class="mr-2" color="primary">mdi-pencil-outline</v-icon>
+          <span class="text-truncate">修改通知</span>
+          <v-spacer />
+          <v-btn icon="mdi-close" variant="text" @click="editOpen = false" />
+        </v-card-title>
+        <v-divider />
+        <v-card-text class="pa-4">
+          <div class="text-caption text-medium-emphasis mb-3">
+            {{ editTarget.className || '（已删除班级）' }} · 修改后对应大屏会立即同步；弹窗/整屏/置顶至少保留一项。
+          </div>
+          <v-text-field v-model="editForm.title" class="mb-2" counter="64" label="标题（可留空）" maxlength="64" />
+          <v-textarea v-model="editForm.content" auto-grow label="内容" maxlength="2000" rows="4" />
+          <div class="d-flex flex-wrap align-center ga-4 mt-2">
+            <v-select
+              v-model="editForm.level"
+              :items="levelOptions"
+              density="compact"
+              hide-details
+              label="级别"
+              style="max-width: 140px"
+            />
+            <v-text-field
+              v-model="editForm.expireAt"
+              clearable
+              density="compact"
+              hide-details
+              label="过期时间（留空不过期）"
+              style="max-width: 260px"
+              type="datetime-local"
+            />
+          </div>
+          <div class="d-flex flex-wrap align-center ga-4 mt-3">
+            <v-switch
+              :model-value="editForm.pinned"
+              color="warning"
+              density="compact"
+              hide-details
+              label="置顶"
+              @update:model-value="(value) => (editForm.pinned = value === true)"
+            />
+            <v-switch
+              :model-value="editForm.popup"
+              color="primary"
+              density="compact"
+              hide-details
+              label="弹窗提醒"
+              @update:model-value="setEditPopup"
+            />
+            <v-switch
+              :model-value="editForm.fullscreen"
+              color="deep-purple"
+              density="compact"
+              hide-details
+              label="整屏展示（与弹窗二选一）"
+              @update:model-value="setEditFullscreen"
+            />
+            <v-switch
+              :model-value="editForm.speak"
+              color="teal"
+              density="compact"
+              hide-details
+              label="朗读"
+              @update:model-value="(value) => (editForm.speak = value === true)"
+            />
+          </div>
+        </v-card-text>
+        <v-divider />
+        <v-card-actions>
+          <v-btn variant="text" @click="editOpen = false">取消</v-btn>
+          <v-spacer />
+          <v-btn :loading="savingEdit" color="primary" prepend-icon="mdi-content-save" variant="flat" @click="submitEdit">保存修改</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-snackbar v-model="snack.show" :color="snack.color" timeout="2600">{{ snack.text }}</v-snackbar>
   </div>
 </template>
@@ -288,6 +367,7 @@ import {
   listAdminNotices,
   broadcastNotice,
   batchSendNotices,
+  updateAdminNotice,
   type AdminNotice,
   type AdminNoticeReply,
 } from '@/lib/noticesApi'
@@ -392,6 +472,86 @@ async function openReplies(item: AdminNotice): Promise<void> {
     notify(error instanceof Error ? error.message : '加载回复失败', 'error')
   } finally {
     replyLoading.value = false
+  }
+}
+
+// ---- 编辑已发送/定时通知 ----
+const editOpen = ref(false)
+const editTarget = ref<AdminNotice | null>(null)
+const savingEdit = ref(false)
+const editForm = reactive({
+  title: '',
+  content: '',
+  level: 'info' as 'info' | 'urgent',
+  pinned: false,
+  popup: false,
+  fullscreen: false,
+  speak: false,
+  expireAt: '',
+})
+
+/** ISO 时间转 datetime-local 输入值 */
+function toLocalInput(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function openEdit(item: AdminNotice): void {
+  editTarget.value = item
+  editForm.title = item.title
+  editForm.content = item.content
+  editForm.level = item.level
+  editForm.pinned = item.pinned
+  editForm.popup = item.popup
+  editForm.fullscreen = item.fullscreen
+  editForm.speak = item.speak
+  editForm.expireAt = toLocalInput(item.expireAt)
+  editOpen.value = true
+}
+
+/** 弹窗提醒与整屏展示互斥 */
+function setEditPopup(value: boolean | null): void {
+  editForm.popup = value === true
+  if (editForm.popup) editForm.fullscreen = false
+}
+
+function setEditFullscreen(value: boolean | null): void {
+  editForm.fullscreen = value === true
+  if (editForm.fullscreen) editForm.popup = false
+}
+
+async function submitEdit(): Promise<void> {
+  if (!editTarget.value || savingEdit.value) return
+  if (!editForm.title.trim() && !editForm.content.trim()) {
+    notify('标题与内容不能同时为空', 'warning')
+    return
+  }
+  if (!editForm.pinned && !editForm.popup && !editForm.fullscreen) {
+    notify('置顶、弹窗提醒和整屏展示至少要保留一项', 'warning')
+    return
+  }
+  savingEdit.value = true
+  try {
+    await updateAdminNotice(editTarget.value.id, {
+      title: editForm.title.trim(),
+      content: editForm.content.trim(),
+      level: editForm.level,
+      pinned: editForm.pinned,
+      popup: editForm.popup,
+      fullscreen: editForm.fullscreen,
+      speak: editForm.speak,
+      expireAt: editForm.expireAt ? new Date(editForm.expireAt).toISOString() : null,
+    })
+    editOpen.value = false
+    notify('通知已修改，班级大屏会实时同步', 'success')
+    await load()
+  } catch (error) {
+    notify(error instanceof Error ? error.message : '修改通知失败', 'error')
+  } finally {
+    savingEdit.value = false
   }
 }
 
