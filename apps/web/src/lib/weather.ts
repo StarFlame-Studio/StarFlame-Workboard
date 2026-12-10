@@ -5,6 +5,11 @@ export interface WeatherNow {
   icon: string
   windDir: string
   humidity: string
+  windScale: string
+  windSpeed: string
+  feelsLike: string
+  obsTime: string
+  pressure: string
 }
 
 /** 多日预报里的单天（与后端 /weather/forecast 的 data 对齐） */
@@ -16,6 +21,12 @@ export interface WeatherDaily {
   iconDay: string
   windDirDay: string
   windScaleDay: string
+  windSpeedDay: string
+  humidity: string
+  uvIndex: string
+  sunrise: string
+  sunset: string
+  precip: string
 }
 
 /** 逐小时预报（与后端 /weather/hourly 的 data 对齐） */

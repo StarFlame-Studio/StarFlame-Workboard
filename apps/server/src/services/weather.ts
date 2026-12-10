@@ -8,6 +8,16 @@ export interface WeatherNow {
   icon: string
   windDir: string
   humidity: string
+  /** 风力等级（如「3」） */
+  windScale: string
+  /** 风速 km/h */
+  windSpeed: string
+  /** 体感温度 */
+  feelsLike: string
+  /** 观测时间（ISO） */
+  obsTime: string
+  /** 气压 hPa */
+  pressure: string
 }
 
 /** 多日预报里的单天（和风 weather/7d 字段子集） */
@@ -19,6 +29,17 @@ export interface WeatherDaily {
   iconDay: string
   windDirDay: string
   windScaleDay: string
+  /** 全天风速 km/h */
+  windSpeedDay: string
+  /** 相对湿度 % */
+  humidity: string
+  /** 紫外线指数 */
+  uvIndex: string
+  /** 日出 / 日落时间 */
+  sunrise: string
+  sunset: string
+  /** 降水量 mm */
+  precip: string
 }
 
 /** 逐小时预报里的单个小时 */
@@ -107,6 +128,11 @@ async function requestNow(locationId: string): Promise<WeatherNow> {
     icon: pick(body.now, 'icon'),
     windDir: pick(body.now, 'windDir'),
     humidity: pick(body.now, 'humidity'),
+    windScale: pick(body.now, 'windScale'),
+    windSpeed: pick(body.now, 'windSpeed'),
+    feelsLike: pick(body.now, 'feelsLike'),
+    obsTime: pick(body.now, 'obsTime'),
+    pressure: pick(body.now, 'pressure'),
   }
   if (!data.temp || !data.text) throw new Error('上游返回缺少 temp/text')
   return data
@@ -232,6 +258,12 @@ export async function getDailyForecast(
       iconDay: pick(day, 'iconDay'),
       windDirDay: pick(day, 'windDirDay'),
       windScaleDay: pick(day, 'windScaleDay'),
+      windSpeedDay: pick(day, 'windSpeedDay'),
+      humidity: pick(day, 'humidity'),
+      uvIndex: pick(day, 'uvIndex'),
+      sunrise: pick(day, 'sunrise'),
+      sunset: pick(day, 'sunset'),
+      precip: pick(day, 'precip'),
     }))
   })
   return { ...result, data: result.data.slice(0, days) }

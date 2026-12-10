@@ -234,6 +234,7 @@
 
         <!-- 天气地区（自动定位 / 手动搜索） -->
         <template v-else-if="activeTab === 'weather'">
+          <weather-overview-card />
           <weather-settings-card />
         </template>
 
@@ -331,6 +332,7 @@ import DesktopNoticeCard from '@/components/settings/DesktopNoticeCard.vue'
 import DesktopFloatingCard from '@/components/settings/DesktopFloatingCard.vue'
 import HitokotoSettingsCard from '@/components/settings/HitokotoSettingsCard.vue'
 import WeatherSettingsCard from '@/components/settings/WeatherSettingsCard.vue'
+import WeatherOverviewCard from '@/components/settings/WeatherOverviewCard.vue'
 import FormSkeleton from '@/components/skeleton/FormSkeleton.vue'
 import { syncUpdateSchedule } from '@/lib/updateScheduleSync'
 import { requestAdvancedTutorialMenu, requestBasicTutorial } from '@/lib/tutorial'

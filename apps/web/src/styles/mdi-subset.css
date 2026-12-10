@@ -483,6 +483,9 @@
 .mdi-function-variant::before {
   content: "\F0871";
 }
+.mdi-gauge::before {
+  content: "\F029A";
+}
 .mdi-gesture-tap::before {
   content: "\F0741";
 }
@@ -825,6 +828,9 @@
 .mdi-tune-variant::before {
   content: "\F1542";
 }
+.mdi-umbrella-outline::before {
+  content: "\F054B";
+}
 .mdi-unfold-more-horizontal::before {
   content: "\F054F";
 }
@@ -861,6 +867,9 @@
 .mdi-vote-outline::before {
   content: "\F0A20";
 }
+.mdi-water-percent::before {
+  content: "\F058E";
+}
 .mdi-weather-cloudy::before {
   content: "\F0590";
 }
@@ -893,6 +902,9 @@
 }
 .mdi-weather-sunny::before {
   content: "\F0599";
+}
+.mdi-weather-sunset-up::before {
+  content: "\F059C";
 }
 .mdi-weather-windy::before {
   content: "\F059D";
