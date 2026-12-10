@@ -78,6 +78,9 @@
 .mdi-alert-octagon-outline::before {
   content: "\F0CE6";
 }
+.mdi-alert-outline::before {
+  content: "\F002A";
+}
 .mdi-alphabetical::before {
   content: "\F002C";
 }
@@ -702,6 +705,9 @@
 .mdi-pill::before {
   content: "\F0402";
 }
+.mdi-pin-outline::before {
+  content: "\F0931";
+}
 .mdi-play::before {
   content: "\F040A";
 }
@@ -710,6 +716,9 @@
 }
 .mdi-plus::before {
   content: "\F0415";
+}
+.mdi-plus-circle-outline::before {
+  content: "\F0419";
 }
 .mdi-radiobox-blank::before {
   content: "\F043D";

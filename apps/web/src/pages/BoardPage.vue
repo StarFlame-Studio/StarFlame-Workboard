@@ -546,6 +546,7 @@
 
   <urgent-notification-dialog
     v-model="notifyOpen"
+    :edit-notice-id="noticeEditId"
     @content-filled="signalTutorial('notice-filled')"
     @sent="onNoticeSent"
   />
@@ -638,6 +639,14 @@
       </v-card-text>
       <v-divider />
       <v-card-actions class="pa-4">
+        <v-btn
+          v-if="canEditNotice"
+          prepend-icon="mdi-pencil-outline"
+          variant="tonal"
+          @click="editNoticeFromDetail"
+        >
+          修改这条通知
+        </v-btn>
         <v-spacer />
         <v-btn color="primary" size="x-large" variant="elevated" class="px-8" @click="detailOpen = false">关闭</v-btn>
       </v-card-actions>
@@ -826,6 +835,18 @@ watch(editorOpen, (open, wasOpen) => {
 const attDialogOpen = ref(false)
 const randomOpen = ref(false)
 const notifyOpen = ref(false)
+/** 前端「修改通知」入口：把通知 id 交给发送弹窗，弹窗加载列表后直接进入编辑 */
+const noticeEditId = ref('')
+const canEditNotice = computed(() => noticeSupported.value && !!activeNotice.value && !session.readOnly)
+function editNoticeFromDetail(): void {
+  if (!activeNotice.value) return
+  noticeEditId.value = activeNotice.value.id
+  detailOpen.value = false
+  notifyOpen.value = true
+}
+watch(notifyOpen, (open) => {
+  if (!open) noticeEditId.value = ''
+})
 // ---------- 引导式教程（基础版 + 进阶） ----------
 const tutorialAskOpen = ref(false)
 const tutorialOpen = ref(false)

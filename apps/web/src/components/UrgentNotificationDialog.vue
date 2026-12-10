@@ -1,155 +1,228 @@
 <template>
-  <v-dialog v-model="visible" max-width="900" scrollable>
-    <v-card class="rounded-xl">
-      <v-card-title class="d-flex align-center">
-        <v-icon class="mr-2" color="primary">mdi-chat</v-icon>
-        {{ editingId ? '编辑通知' : '发送通知' }}
+  <v-dialog v-model="visible" max-width="760" scrollable>
+    <v-card class="rounded-xl notice-dialog">
+      <v-card-title class="d-flex align-center px-4 py-2">
+        <v-icon class="mr-2" color="primary">{{ editingId ? 'mdi-pencil-outline' : 'mdi-bullhorn-outline' }}</v-icon>
+        <span class="text-subtitle-1 font-weight-bold">{{ editingId ? '编辑通知' : '发送通知' }}</span>
         <v-spacer />
-        <v-btn icon="mdi-close" variant="text" @click="close" />
+        <v-btn density="comfortable" icon="mdi-close" size="small" variant="text" @click="close" />
       </v-card-title>
-      <v-card-subtitle>
-        开启「弹窗提醒」后一体机大屏会立即弹窗，需点击「我已阅读」才会关闭；「整屏展示」会覆盖一体机整块大屏，与「弹窗提醒」只能二选一；勾选「置顶」的通知会固定在首页通知区显示。三者至少要开启一项
-      </v-card-subtitle>
-      <v-divider />
-      <v-card-text class="pa-4">
-        <v-text-field v-model="form.title" class="mb-2" counter="64" label="标题（可留空）" maxlength="64" placeholder="例如：明天体检" />
-        <v-textarea v-model="form.content" auto-grow data-tutorial-anchor="notice-content" label="内容" maxlength="2000" placeholder="早上 7:30 到校，空腹" rows="3" />
 
-        <div v-if="form.pinned" class="mt-2">
-          <div class="text-caption text-medium-emphasis mb-1">有效时间</div>
-          <div class="d-flex flex-wrap ga-2">
-            <v-chip
-              v-for="option in durationOptions"
-              :key="option.value"
-              :color="duration === option.value ? 'primary' : undefined"
-              :variant="duration === option.value ? 'flat' : 'outlined'"
-              size="small"
-              @click="duration = option.value"
+      <v-tabs v-model="tab" class="px-4" color="primary" density="compact">
+        <v-tab class="text-none" value="compose">
+          <v-icon class="mr-1" size="18">{{ editingId ? 'mdi-pencil-outline' : 'mdi-plus-circle-outline' }}</v-icon>
+          {{ editingId ? '编辑中' : '新建' }}
+        </v-tab>
+        <v-tab class="text-none" value="sent">
+          <v-icon class="mr-1" size="18">mdi-format-list-bulleted</v-icon>
+          已发送
+          <v-chip class="ml-2" size="x-small" variant="tonal">{{ notices.length }}</v-chip>
+        </v-tab>
+      </v-tabs>
+      <v-divider />
+
+      <v-card-text class="pa-4">
+        <v-alert v-if="error" class="mb-3" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
+        <v-alert v-if="successMsg" class="mb-3" density="compact" type="success" variant="tonal">{{ successMsg }}</v-alert>
+
+        <!-- ============ 新建 / 编辑 ============ -->
+        <template v-if="tab === 'compose'">
+          <v-text-field
+            v-model="form.title"
+            counter="64"
+            density="compact"
+            hide-details
+            label="标题（可留空）"
+            maxlength="64"
+            placeholder="例如：明天体检"
+          />
+          <v-textarea
+            v-model="form.content"
+            auto-grow
+            class="mt-2"
+            data-tutorial-anchor="notice-content"
+            label="内容"
+            maxlength="2000"
+            max-rows="5"
+            placeholder="早上 7:30 到校，空腹"
+            rows="1"
+          />
+
+          <div class="section-label mt-2">展示方式</div>
+          <div class="mode-grid">
+            <button
+              class="mode-tile"
+              :class="{ active: form.popup }"
+              type="button"
+              @click="togglePopup()"
             >
-              {{ option.title }}
+              <v-icon size="22">mdi-message-alert-outline</v-icon>
+              <span class="mode-name">弹窗提醒</span>
+              <span class="mode-desc">大屏立即弹出，需点「我已阅读」</span>
+            </button>
+            <button
+              class="mode-tile"
+              :class="{ active: form.fullscreen }"
+              type="button"
+              @click="toggleFullscreen()"
+            >
+              <v-icon size="22">mdi-fullscreen</v-icon>
+              <span class="mode-name">整屏展示</span>
+              <span class="mode-desc">铺满一体机整块大屏</span>
+            </button>
+            <button
+              class="mode-tile"
+              :class="{ active: form.pinned }"
+              type="button"
+              @click="form.pinned = !form.pinned"
+            >
+              <v-icon size="22">mdi-pin-outline</v-icon>
+              <span class="mode-name">首页置顶</span>
+              <span class="mode-desc">常驻首页通知区</span>
+            </button>
+          </div>
+          <div v-if="!anyMode" class="text-caption text-error mt-1">至少选择一种展示方式，否则大屏看不到这条通知</div>
+
+          <div class="d-flex flex-wrap align-center ga-2 mt-2">
+            <v-chip
+              :color="form.urgent ? 'error' : 'default'"
+              :variant="form.urgent ? 'flat' : 'outlined'"
+              prepend-icon="mdi-alert-outline"
+              @click="form.urgent = !form.urgent"
+            >
+              紧急
+            </v-chip>
+            <v-chip
+              :color="form.speak ? 'teal' : 'default'"
+              :variant="form.speak ? 'flat' : 'outlined'"
+              prepend-icon="mdi-volume-high"
+              @click="form.speak = !form.speak"
+            >
+              语音朗读
+            </v-chip>
+            <v-chip
+              :color="timed ? 'primary' : 'default'"
+              :variant="timed ? 'flat' : 'outlined'"
+              prepend-icon="mdi-clock-outline"
+              @click="timed = !timed"
+            >
+              定时发送
+            </v-chip>
+            <v-chip v-if="scheduleHint && timed" :color="scheduleHint.color" size="small" variant="tonal">
+              {{ scheduleHint.text }}
             </v-chip>
           </div>
-          <v-text-field
-            v-if="duration === 'custom'"
-            v-model="customExpire"
-            class="mt-2"
-            density="compact"
-            label="自定义到期时间"
-            type="datetime-local"
-            variant="outlined"
-          />
-          <div class="text-caption text-medium-emphasis mt-1">{{ expirePreview }}</div>
-        </div>
-        <div v-else class="mt-2 text-caption text-medium-emphasis">
-          未置顶通知只会在发布时弹窗提醒，不会显示在首页通知区，因此无需设置有效期。
-        </div>
 
-        <div class="d-flex align-center flex-wrap mt-1">
-          <v-switch v-model="form.urgent" color="error" hide-details inset label="紧急（红色强调）" />
-          <v-switch
-            :model-value="form.popup"
-            class="ml-4"
-            color="primary"
-            hide-details
-            inset
-            label="弹窗提醒（大屏立即弹出）"
-            @update:model-value="setPopup"
-          />
-          <v-switch
-            :model-value="form.fullscreen"
-            class="ml-4"
-            color="deep-purple"
-            hide-details
-            inset
-            label="整屏展示（覆盖一体机整块大屏）"
-            @update:model-value="setFullscreen"
-          />
-          <v-switch v-model="form.speak" class="ml-4" color="teal" hide-details inset label="朗读（一体机自动语音播报）" />
-          <v-switch v-model="form.pinned" class="ml-4" color="primary" hide-details inset label="置顶（首页常驻显示）" />
-        </div>
-        <div v-if="!form.popup && !form.fullscreen && !form.pinned" class="text-caption text-error">弹窗提醒、整屏展示和置顶通知至少要开启一项，否则大屏看不到这条通知</div>
-
-        <div class="d-flex flex-wrap align-center ga-3 mt-3">
           <v-text-field
+            v-if="timed"
             v-model="form.publishAt"
+            class="mt-3"
             clearable
             density="compact"
             hide-details
-            label="定时发送（留空则立即发送）"
-            style="max-width: 320px"
+            label="发送时间（留空则立即发送）"
+            style="max-width: 300px"
             type="datetime-local"
             variant="outlined"
           />
-          <v-chip v-if="scheduleHint" :color="scheduleHint.color" size="small" variant="tonal">{{ scheduleHint.text }}</v-chip>
-        </div>
 
-        <v-alert v-if="error" class="mt-3" density="compact" type="error" variant="tonal">{{ error }}</v-alert>
-        <v-alert v-if="successMsg" class="mt-3" density="compact" type="success" variant="tonal">{{ successMsg }}</v-alert>
+          <div v-if="form.pinned" class="d-flex flex-wrap align-center ga-3 mt-3">
+            <v-select
+              v-model="duration"
+              :items="durationOptions"
+              density="compact"
+              hide-details
+              item-title="title"
+              item-value="value"
+              label="有效期"
+              style="max-width: 200px"
+              variant="outlined"
+            />
+            <v-text-field
+              v-if="duration === 'custom'"
+              v-model="customExpire"
+              density="compact"
+              hide-details
+              label="自定义到期时间"
+              style="max-width: 260px"
+              type="datetime-local"
+              variant="outlined"
+            />
+            <span class="text-caption text-medium-emphasis">{{ expirePreview }}</span>
+          </div>
+        </template>
 
-        <v-divider class="my-4" />
-
-        <div class="d-flex align-center mb-2">
-          <div class="text-subtitle-2">已发布通知（{{ notices.length }}）</div>
-          <v-spacer />
-          <v-btn size="small" variant="text" prepend-icon="mdi-refresh" :loading="loadingList" @click="loadNotices">刷新</v-btn>
-          <v-btn v-if="editingId" class="ml-2" size="small" variant="text" @click="resetForm">新建一条</v-btn>
-        </div>
-
-        <v-alert v-if="!loadingList && notices.length === 0" density="compact" type="info" variant="tonal">
-          还没有已发布的通知
-        </v-alert>
-
-        <v-expansion-panels v-else flat tile>
-          <v-expansion-panel v-for="item in notices" :key="item.id">
-            <v-expansion-panel-title>
-              <v-icon class="mr-2" :color="item.level === 'urgent' ? 'error' : 'primary'" size="small">
-                {{ item.level === 'urgent' ? 'mdi-alert' : 'mdi-bullhorn-outline' }}
+        <!-- ============ 已发送 ============ -->
+        <template v-else>
+          <div v-if="!loadingList && notices.length === 0" class="pa-6 text-center text-medium-emphasis">
+            <v-icon class="mb-2" size="40">mdi-bell-outline</v-icon>
+            <div>还没有已发布的通知</div>
+          </div>
+          <div v-for="item in notices" :key="item.id" class="notice-row">
+            <div class="d-flex align-center ga-2">
+              <v-icon :color="item.level === 'urgent' ? 'error' : 'primary'" size="20">
+                {{ item.level === 'urgent' ? 'mdi-alert-outline' : 'mdi-bullhorn-outline' }}
               </v-icon>
-              <span class="text-truncate font-weight-medium">{{ item.title || '通知' }}</span>
-              <v-chip v-if="!item.readAt" class="ml-2" color="error" size="x-small" variant="tonal">本机未读</v-chip>
-              <v-chip v-if="!item.popup" class="ml-1" size="x-small" variant="text">不弹窗</v-chip>
-              <v-chip v-if="item.fullscreen" class="ml-1" color="deep-purple" size="x-small" variant="tonal">整屏</v-chip>
-              <v-chip v-if="item.speak" class="ml-1" color="teal" size="x-small" variant="tonal">朗读</v-chip>
-              <v-chip v-if="item.status === 'scheduled'" class="ml-1" color="amber" size="x-small" variant="tonal">
+              <span class="text-truncate font-weight-medium flex-grow-1">{{ item.title || '通知' }}</span>
+              <v-chip v-if="item.status === 'scheduled'" color="amber" size="x-small" variant="tonal">
                 定时 {{ formatTime(item.publishAt) }}
               </v-chip>
-              <v-chip v-if="!item.pinned" class="ml-1" size="x-small" variant="text">不置顶</v-chip>
-              <v-spacer />
-              <v-chip class="mr-1" size="x-small" variant="tonal">已读 {{ item.readCount ?? 0 }} / {{ deviceTotal }}</v-chip>
-              <span class="text-caption text-medium-emphasis d-none d-sm-inline">{{ formatTime(item.publishAt) }}</span>
-            </v-expansion-panel-title>
-            <v-expansion-panel-text>
-              <div class="text-body-2 mb-2" style="white-space: pre-wrap">{{ item.content || '（无正文）' }}</div>
-              <div class="text-caption text-medium-emphasis mb-2">
-                {{ item.level === 'urgent' ? '加急' : '普通' }} · {{ item.popup === false ? '不弹窗' : '弹窗提醒' }} · {{ item.fullscreen ? '整屏展示' : '窗口展示' }} · 发布 {{ formatTime(item.publishAt) }} · {{ expireText(item.expireAt) }}
-              </div>
-              <div class="read-grid mb-2">
-                <v-chip
-                  v-for="device in deviceList"
-                  :key="device.id"
-                  :color="readAtOf(item, device.id) ? 'success' : undefined"
-                  :variant="readAtOf(item, device.id) ? 'flat' : 'outlined'"
-                  size="x-small"
-                >
-                  <v-icon :icon="readAtOf(item, device.id) ? 'mdi-check-circle' : 'mdi-clock-outline'" start size="14" />
-                  {{ device.name }} · {{ readAtOf(item, device.id) ? formatTime(readAtOf(item, device.id)) : '未读' }}
-                </v-chip>
-              </div>
-              <div class="d-flex justify-end ga-2">
-                <v-btn size="small" variant="text" prepend-icon="mdi-pencil-outline" @click.stop="startEdit(item)">编辑</v-btn>
-                <v-btn color="error" size="small" variant="text" prepend-icon="mdi-delete-outline" @click.stop="removeNotice(item)">删除</v-btn>
-              </div>
-            </v-expansion-panel-text>
-          </v-expansion-panel>
-        </v-expansion-panels>
+              <v-chip v-if="item.pinned" color="primary" size="x-small" variant="tonal">置顶</v-chip>
+              <v-btn v-if="!readOnly" class="row-icon" size="small" variant="text" icon="mdi-pencil-outline" title="编辑" @click="startEdit(item)" />
+              <v-btn v-if="!readOnly" class="row-icon" color="error" size="small" variant="text" icon="mdi-delete-outline" title="删除" @click="removeNotice(item)" />
+            </div>
+            <div class="notice-content text-body-2">{{ item.content || '（无正文）' }}</div>
+            <div class="d-flex flex-wrap align-center ga-2 text-caption text-medium-emphasis">
+              <span>{{ item.level === 'urgent' ? '加急' : '普通' }}</span>
+              <span>·</span>
+              <span>{{ item.fullscreen ? '整屏' : item.popup ? '弹窗' : '仅列表' }}</span>
+              <span>·</span>
+              <span>已读 {{ item.readCount ?? 0 }}/{{ deviceTotal }}</span>
+              <span>·</span>
+              <span>{{ formatTime(item.publishAt) }}</span>
+              <span>·</span>
+              <span>{{ expireText(item.expireAt) }}</span>
+              <v-btn class="ml-auto" size="x-small" variant="text" @click="toggleRead(item.id)">
+                {{ expandedId === item.id ? '收起已读' : '查看已读' }}
+              </v-btn>
+            </div>
+            <div v-if="expandedId === item.id" class="read-grid mt-2">
+              <v-chip
+                v-for="device in deviceList"
+                :key="device.id"
+                :color="readAtOf(item, device.id) ? 'success' : undefined"
+                :variant="readAtOf(item, device.id) ? 'flat' : 'outlined'"
+                size="x-small"
+              >
+                <v-icon :icon="readAtOf(item, device.id) ? 'mdi-check-circle' : 'mdi-clock-outline'" start size="14" />
+                {{ device.name }} · {{ readAtOf(item, device.id) ? formatTime(readAtOf(item, device.id)) : '未读' }}
+              </v-chip>
+            </div>
+          </div>
+        </template>
       </v-card-text>
+
       <v-divider />
-      <v-card-actions class="pa-4">
-        <v-btn variant="text" @click="close">取消</v-btn>
-        <v-spacer />
-        <v-btn v-if="!readOnly" :disabled="(!form.title.trim() && !form.content.trim()) || (!form.popup && !form.fullscreen && !form.pinned)" :loading="sending" color="primary" data-tutorial-anchor="notice-send" variant="elevated" @click="submit">
-          {{ editingId ? '保存修改' : '发送' }}
-        </v-btn>
+      <v-card-actions class="pa-3">
+        <template v-if="tab === 'compose'">
+          <v-btn variant="text" @click="cancelCompose">{{ editingId ? '取消编辑' : '取消' }}</v-btn>
+          <v-spacer />
+          <v-btn
+            :disabled="invalidForm"
+            :loading="sending"
+            color="primary"
+            data-tutorial-anchor="notice-send"
+            variant="elevated"
+            @click="submit"
+          >
+            {{ editingId ? '保存修改' : '发送通知' }}
+          </v-btn>
+        </template>
+        <template v-else>
+          <v-btn prepend-icon="mdi-refresh" size="small" variant="text" :loading="loadingList" @click="loadNotices">刷新</v-btn>
+          <v-spacer />
+          <v-btn color="primary" variant="tonal" @click="close">关闭</v-btn>
+        </template>
       </v-card-actions>
     </v-card>
   </v-dialog>
@@ -191,7 +264,7 @@ const session = useSessionStore()
 /** 只读授权码设备不允许发送通知 */
 const readOnly = computed(() => session.readOnly)
 
-const props = defineProps<{ modelValue: boolean }>()
+const props = defineProps<{ modelValue: boolean; editNoticeId?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; sent: []; 'content-filled': [] }>()
 
 const visible = computed({
@@ -199,7 +272,15 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 
+const tab = ref<'compose' | 'sent'>('compose')
 const form = reactive({ title: '', content: '', urgent: false, pinned: false, popup: true, fullscreen: false, speak: false, publishAt: '' })
+const timed = ref(false)
+const expandedId = ref('')
+
+const anyMode = computed(() => form.popup || form.fullscreen || form.pinned)
+const invalidForm = computed(
+  () => readOnly.value || sending.value || (!form.title.trim() && !form.content.trim()) || !anyMode.value,
+)
 
 /** 定时发送提示：留空=立即发送；填了未来时间=排队；填了过去时间=提示将立即发送 */
 const scheduleHint = computed<{ text: string; color: string } | null>(() => {
@@ -226,13 +307,13 @@ function publishAtISO(): string | null {
 }
 
 /** 弹窗提醒与整屏展示互斥：开启一个自动关闭另一个 */
-function setPopup(value: boolean | null): void {
-  form.popup = value === true
+function togglePopup(): void {
+  form.popup = !form.popup
   if (form.popup) form.fullscreen = false
 }
 
-function setFullscreen(value: boolean | null): void {
-  form.fullscreen = value === true
+function toggleFullscreen(): void {
+  form.fullscreen = !form.fullscreen
   if (form.fullscreen) form.popup = false
 }
 
@@ -257,6 +338,7 @@ const loadingList = ref(false)
 const editingId = ref('')
 const duration = ref('30')
 const customExpire = ref('')
+const pendingEditId = ref('')
 
 const durationOptions = [
   { title: '30 分钟', value: '30' },
@@ -289,6 +371,10 @@ function readAtOf(item: NoticeRow, deviceId: string): string {
   return hit ? hit.readAt : ''
 }
 
+function toggleRead(id: string): void {
+  expandedId.value = expandedId.value === id ? '' : id
+}
+
 const expirePreview = computed(() => {
   if (duration.value === 'forever') return '到期时间：长期有效（不会自动消失）'
   if (duration.value === 'custom') {
@@ -297,7 +383,13 @@ const expirePreview = computed(() => {
   }
   const minutes = Number(duration.value)
   const target = new Date(Date.now() + minutes * 60000)
-  return '到期时间：' + formatTime(target.toISOString()) + '（' + (minutes < 60 ? minutes + ' 分钟后' : minutes < 1440 ? minutes / 60 + ' 小时后' : minutes / 1440 + ' 天后') + '）'
+  return (
+    '到期时间：' +
+    formatTime(target.toISOString()) +
+    '（' +
+    (minutes < 60 ? minutes + ' 分钟后' : minutes < 1440 ? minutes / 60 + ' 小时后' : minutes / 1440 + ' 天后') +
+    '）'
+  )
 })
 
 function resolveExpireAt(): string | null {
@@ -320,6 +412,11 @@ async function loadNotices(): Promise<void> {
     notices.value = result.items ?? []
     deviceList.value = result.devices ?? []
     deviceTotal.value = result.deviceCount ?? deviceList.value.length
+    if (pendingEditId.value) {
+      const hit = notices.value.find((item) => item.id === pendingEditId.value)
+      pendingEditId.value = ''
+      if (hit) startEdit(hit)
+    }
   } catch {
     // 离线时保持旧数据
   } finally {
@@ -337,6 +434,7 @@ function resetForm(): void {
   form.fullscreen = false
   form.speak = false
   form.publishAt = ''
+  timed.value = false
   duration.value = '30'
   customExpire.value = ''
   error.value = ''
@@ -344,6 +442,7 @@ function resetForm(): void {
 }
 
 function startEdit(item: NoticeRow): void {
+  tab.value = 'compose'
   editingId.value = item.id
   form.title = item.title
   form.content = item.content
@@ -361,6 +460,7 @@ function startEdit(item: NoticeRow): void {
           .toISOString()
           .slice(0, 16)
       : ''
+  timed.value = !!form.publishAt
   successMsg.value = ''
   if (item.expireAt) {
     const date = new Date(item.expireAt)
@@ -371,6 +471,15 @@ function startEdit(item: NoticeRow): void {
     customExpire.value = ''
   }
   error.value = ''
+}
+
+function cancelCompose(): void {
+  if (editingId.value) {
+    resetForm()
+    tab.value = 'sent'
+  } else {
+    close()
+  }
 }
 
 async function removeNotice(item: NoticeRow): Promise<void> {
@@ -392,8 +501,8 @@ async function submit(): Promise<void> {
     return
   }
   if (sending.value || (!form.title.trim() && !form.content.trim())) return
-  if (!form.popup && !form.fullscreen && !form.pinned) {
-    error.value = '弹窗提醒、整屏展示和置顶通知至少要开启其中一个'
+  if (!anyMode.value) {
+    error.value = '至少选择一种展示方式'
     return
   }
   sending.value = true
@@ -409,7 +518,7 @@ async function submit(): Promise<void> {
       fullscreen: form.fullscreen,
       speak: form.speak,
       // 定时发送：null 表示立即发布
-      publishAt: publishAtISO(),
+      publishAt: timed.value ? publishAtISO() : null,
       // 未置顶的通知只弹窗，不需要有效期
       expireAt: form.pinned ? resolveExpireAt() : null,
     }
@@ -422,9 +531,12 @@ async function submit(): Promise<void> {
     successMsg.value =
       scheduledAt && !Number.isNaN(scheduledAt.getTime()) && scheduledAt.getTime() > Date.now()
         ? '已加入定时队列，到点会自动发送'
-        : '通知已发送'
+        : editingId.value
+          ? '修改已保存'
+          : '通知已发送'
     resetForm()
     await loadNotices()
+    if (successMsg.value === '修改已保存') tab.value = 'sent'
     emit('sent')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '发送失败'
@@ -443,6 +555,10 @@ watch(
   (open: boolean) => {
     if (open) {
       resetForm()
+      tab.value = 'compose'
+      expandedId.value = ''
+      successMsg.value = ''
+      pendingEditId.value = props.editNoticeId || ''
       void loadNotices()
     }
   },
@@ -450,17 +566,102 @@ watch(
 </script>
 
 <style scoped>
+.notice-dialog {
+  display: flex;
+  max-height: calc(100vh - 32px);
+  flex-direction: column;
+}
+
+.notice-dialog :deep(.v-card-text) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.section-label {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+.mode-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mode-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.16);
+  border-radius: 12px;
+  background: rgba(var(--v-theme-on-surface), 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.mode-tile:hover {
+  background: rgba(var(--v-theme-primary), 0.08);
+}
+
+.mode-tile.active {
+  border-color: rgba(var(--v-theme-primary), 0.7);
+  background: rgba(var(--v-theme-primary), 0.14);
+}
+
+.mode-name {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.mode-desc {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.row-icon {
+  color: rgba(var(--v-theme-on-surface), 0.62);
+}
+
+.notice-row {
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+}
+
+.notice-row:last-child {
+  border-bottom: none;
+}
+
+.notice-content {
+  display: -webkit-box;
+  margin: 4px 0;
+  overflow: hidden;
+  color: var(--text-2);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .read-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.notice-list-title {
-  font-size: var(--fs-sm);
-}
-
 @media (max-width: 600px) {
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+
   .read-grid {
     gap: 4px;
   }
