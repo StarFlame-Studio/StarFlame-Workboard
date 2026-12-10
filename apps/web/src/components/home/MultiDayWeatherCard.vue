@@ -17,7 +17,7 @@
 
     <v-card-text v-if="today" class="weather-body">
       <div class="today">
-        <v-icon class="today-icon">{{ todayLook.icon }}</v-icon>
+        <WeatherIcon class="today-icon" :icon="todayLook.icon" size="1em" />
         <div class="today-main">
           <div class="today-temp num">
             {{ today.tempMin }}°<span class="sep">~</span>{{ today.tempMax }}°
@@ -40,7 +40,7 @@
       <div class="days">
         <div v-for="day in nextDays" :key="day.date" class="day">
           <div class="day-name">{{ weekday(day.date) }}</div>
-          <v-icon class="day-icon">{{ weatherLook(day.iconDay).icon }}</v-icon>
+          <WeatherIcon class="day-icon" :icon="weatherLook(day.iconDay).icon" size="1em" />
           <div class="day-temp num">{{ day.tempMin }}° / {{ day.tempMax }}°</div>
         </div>
       </div>
@@ -56,6 +56,7 @@ import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { aqiColor, weatherLook, type WeatherAir, type WeatherDaily } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { WEATHER_LOCATION_EVENT, locationLabel } from '@/lib/weatherLocation'
+import WeatherIcon from '@/components/WeatherIcon.vue'
 
 /** 与后端 30 分钟缓存错开：前端 15 分钟刷一次 */
 const REFRESH_MS = 15 * 60 * 1000

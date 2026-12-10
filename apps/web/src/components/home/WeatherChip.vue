@@ -7,7 +7,7 @@
     variant="tonal"
     @click="refresh(true)"
   >
-    <v-icon class="mr-1" size="small" start>{{ look.icon }}</v-icon>
+    <WeatherIcon class="mr-1" :icon="look.icon" :size="13" />
     <span>{{ data.temp }}° {{ data.text }}</span>
     <v-tooltip v-if="loc.hint.value" location="bottom" :text="loc.hint.value">
       <template #activator="{ props }">
@@ -23,6 +23,7 @@ import { getDataExternal } from '@/lib/api'
 import { weatherLook, type WeatherNow } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { WEATHER_LOCATION_EVENT, locationLabel } from '@/lib/weatherLocation'
+import WeatherIcon from '@/components/WeatherIcon.vue'
 
 /** 与后端 30 分钟缓存错开：前端 15 分钟刷一次，既有新鲜度又不会多打上游 */
 const REFRESH_MS = 15 * 60 * 1000

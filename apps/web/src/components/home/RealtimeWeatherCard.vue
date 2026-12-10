@@ -17,7 +17,7 @@
 
     <v-card-text v-if="now" class="weather-body">
       <div class="now">
-        <v-icon class="now-icon">{{ look.icon }}</v-icon>
+        <WeatherIcon class="now-icon" :icon="look.icon" size="1em" />
         <div class="now-main">
           <div class="now-temp num">{{ now.temp }}°</div>
           <div class="now-text">{{ now.text }}</div>
@@ -38,7 +38,7 @@
       <div class="hours">
         <div v-for="hour in hours" :key="hour.time" class="hour">
           <div class="hour-time">{{ hourLabel(hour.time) }}</div>
-          <v-icon class="hour-icon">{{ weatherLook(hour.icon).icon }}</v-icon>
+          <WeatherIcon class="hour-icon" :icon="weatherLook(hour.icon).icon" size="1em" />
           <div class="hour-temp num">{{ hour.temp }}°</div>
         </div>
       </div>
@@ -60,6 +60,7 @@ import {
 } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { WEATHER_LOCATION_EVENT, locationLabel } from '@/lib/weatherLocation'
+import WeatherIcon from '@/components/WeatherIcon.vue'
 
 /** 与后端 30 分钟缓存错开：前端 15 分钟刷一次 */
 const REFRESH_MS = 15 * 60 * 1000
