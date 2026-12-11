@@ -411,6 +411,9 @@
 .mdi-dice-multiple::before {
   content: "\F076E";
 }
+.mdi-dock-bottom::before {
+  content: "\F10A9";
+}
 .mdi-dock-right::before {
   content: "\F10AB";
 }
@@ -473,6 +476,9 @@
 }
 .mdi-format-list-bulleted::before {
   content: "\F0279";
+}
+.mdi-format-list-checks::before {
+  content: "\F0756";
 }
 .mdi-format-size::before {
   content: "\F027F";
