@@ -9,6 +9,14 @@ import { resetUpdatePopupDismissal, showUpdatePopup } from './updatePopup'
 import { readJson, writeJson } from './store'
 import { setQuitting } from './appState'
 import {
+  currentUpdateFeed,
+  ensureUpdateNodeReady,
+  initUpdateNode,
+  noteUpdateNodeFailure,
+  setUpdateNodeListener,
+  stopUpdateNode,
+} from './updateNode'
+import {
   evaluateUpdateWindow,
   setUpdateScheduleChangeListener,
   setUpdateScheduleLogger,
@@ -139,6 +147,8 @@ let stallTimer: ReturnType<typeof setTimeout> | null = null
 /** 上课时段推迟更新的定时器：到点再检查一次闸门 */
 let pauseTimer: ReturnType<typeof setTimeout> | null = null
 let statusListener: ((next: UpdateStatus) => void) | null = null
+/** 已经为当前这次检查换过节点：避免两个都挂时来回切换、反复重试 */
+let failoverRetried = false
 
 /** 一次性状态标记：防止并发检查、重复下载、重复安装 */
 let checking = false
@@ -441,6 +451,19 @@ function scheduleRetry(): void {
   }, RETRY_DELAY_MS)
 }
 
+/**
+ * 每次检查更新前把 feed 指向当前生效节点。
+ * electron-updater 启动时会从 app-update.yml 读默认源，这里按「检查更新节点」设置覆盖；
+ * 节点切换后不需要重启，下一次检查立即走新源。
+ */
+function applyUpdateFeed(): void {
+  try {
+    autoUpdater.setFeedURL({ provider: 'generic', url: currentUpdateFeed() })
+  } catch (err) {
+    log('warn', `设置更新源失败：${errorMessage(err)}`)
+  }
+}
+
 /** 只在打包后的正式版本启用；开发态没有 app-update.yml，检查会直接报错 */
 export function setupAutoUpdate(): void {
   if (!app.isPackaged) {
@@ -450,6 +473,12 @@ export function setupAutoUpdate(): void {
   disableSignatureCheck()
   prefs = readUpdatePrefs()
   log('info', prefs.silentAutoDownload ? '静默自动更新：开启' : '静默自动更新：关闭（只提示，不自动下载）')
+  // 「检查更新节点」：启动即测速选节点；之后检查更新都走它，设置页变化会推给渲染进程
+  initUpdateNode()
+  setUpdateNodeListener((nodeState) => {
+    const win = getMainWindow()
+    if (win && !win.isDestroyed()) win.webContents.send('sf:update:node', nodeState)
+  })
   setUpdateScheduleLogger((level, message) => log(level, message))
   setUpdateScheduleChangeListener(() => onScheduleChanged())
   // 全静默链路：自动检查 → 自动下载 → 自动静默安装 → 自动重启
@@ -485,12 +514,14 @@ export function setupAutoUpdate(): void {
   autoUpdater.on('update-available', (info) => {
     checking = false
     retries = 0
+    failoverRetried = false
     push({ state: 'available', version: info.version })
     maybeDownload(info.version, immediateUpdate)
   })
   autoUpdater.on('update-not-available', (info) => {
     checking = false
     retries = 0
+    failoverRetried = false
     push({ state: 'not-available', version: info.version })
   })
   autoUpdater.on('download-progress', (p) => {
@@ -505,11 +536,27 @@ export function setupAutoUpdate(): void {
   })
   autoUpdater.on('error', (err) => {
     const message = errorMessage(err)
+    const wasChecking = checking
     log('error', message)
     checking = false
     downloading = false
     disarmStallTimer()
     push({ state: 'error', message })
+    // 检查阶段失败多半是当前更新节点连不上：临时切到另一节点再试一次。
+    // 下载阶段失败不切节点（已经拿到清单，重下走同一源更稳）。
+    if (wasChecking) {
+      const alt = noteUpdateNodeFailure()
+      if (alt && !failoverRetried) {
+        failoverRetried = true
+        log('warn', `已临时切到${alt === 'primary' ? '节点 1' : '节点 2'}，重试检查更新`)
+        applyUpdateFeed()
+        setTimeout(() => {
+          failoverRetried = false
+          void checkForUpdates()
+        }, 500)
+        return
+      }
+    }
     scheduleRetry()
   })
 
@@ -540,6 +587,7 @@ export function stopAutoUpdate(): void {
   if (spaceTimer) clearTimeout(spaceTimer)
   if (pauseTimer) clearTimeout(pauseTimer)
   disarmStallTimer()
+  stopUpdateNode()
   firstTimer = null
   intervalTimer = null
   installTimer = null
@@ -554,6 +602,9 @@ export async function checkForUpdates(manual = false): Promise<UpdateStatus> {
   if (manual) resetUpdatePopupDismissal()
   checking = true
   try {
+    // 首次检查等启动测速落定；之后每次检查都把 feed 对齐到当前生效节点
+    await ensureUpdateNodeReady()
+    applyUpdateFeed()
     await autoUpdater.checkForUpdates()
   } catch (err) {
     checking = false
