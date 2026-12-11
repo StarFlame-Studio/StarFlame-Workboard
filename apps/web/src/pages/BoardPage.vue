@@ -144,8 +144,8 @@
       </v-menu>
       <v-btn v-if="compact && noticeSupported" aria-label="发送通知" class="act-notify mr-1" data-tutorial-anchor="notice-entry" icon="mdi-bullhorn-outline" title="发送通知" variant="tonal" @click="openNoticeDialog" />
       <v-btn v-else-if="noticeSupported" class="act-notify mr-2" data-tutorial-anchor="notice-entry" prepend-icon="mdi-chat" variant="tonal" @click="openNoticeDialog">发送通知</v-btn>
-      <v-btn v-if="noticeSupported" aria-label="通知" icon="mdi-bell" title="通知" variant="text" @click="noticeDrawer = true" />
       <weather-chip v-if="!compact" class="mx-1" />
+      <v-btn v-if="noticeSupported" aria-label="通知" icon="mdi-bell" title="通知" variant="text" @click="noticeDrawer = true" />
       <v-btn aria-label="设置" icon="mdi-cog" title="设置" variant="text" @click="go('settings')" />
       <!-- 教师端回首页：放在最右，比其它图标按钮更显眼（tonal 底 + 文字） -->
       <v-tooltip v-if="isTeacherDevice" text="返回教师端首页" location="bottom">
