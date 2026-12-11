@@ -107,7 +107,7 @@ Var sfPath           ; 选中项对应的目标目录
 ;   · 其它磁盘 = X:\StarFlame\StarFlameWorkboard；
 ;   · 升级安装时若仍选中老目录所在的盘，就沿用老目录，避免装出第二份。
 !macro sfDefinePathPage
-  ; 枚举本地固定磁盘的回调：$9 = 盘符字符串（形如 "C:\"），除 $9 外只能写本项目自己的变量
+  ; 枚举本地磁盘（固定盘 + 可移动盘）的回调：$9 = 盘符字符串（形如 "C:\"），除 $9 外只能写本项目自己的变量
   Function sfEnumDriveCb
     StrCpy $sfChr $9 1
     StrCpy $sfList "$sfList$sfChr|"
