@@ -5,7 +5,7 @@
     size="small"
     :title="tooltip"
     variant="tonal"
-    @click="refresh(true)"
+    @click="openWeatherSettings"
   >
     <WeatherIcon class="mr-1" :icon="look.icon" :size="13" />
     <span>{{ data.temp }}° {{ data.text }}</span>
@@ -23,7 +23,13 @@ import { fetchWeather } from '@/lib/weatherRequests'
 import { weatherLook, type WeatherNow } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
+import { navigateWithQuery } from '@/lib/nav'
 import WeatherIcon from '@/components/WeatherIcon.vue'
+
+/** 点胶囊进设置-天气页，方便直接改地区 */
+function openWeatherSettings(): void {
+  navigateWithQuery('settings', { tab: 'weather' })
+}
 
 /** 后端同一地区 60 分钟内只打一次上游；前端 15 分钟刷一次只是读服务端缓存 */
 const REFRESH_MS = 15 * 60 * 1000
@@ -41,12 +47,13 @@ let stopLocationWatch: (() => void) | undefined
 
 const look = computed(() => weatherLook(data.value?.icon ?? '', false))
 const tooltip = computed(() => {
-  if (!data.value) return '天气'
+  if (!data.value) return '点击打开天气设置'
   return [
     locationLabel(loc.location.value),
     data.value.windDir,
     data.value.humidity ? '湿度 ' + data.value.humidity + '%' : '',
     loc.hint.value,
+    '点击打开天气设置',
   ]
     .filter(Boolean)
     .join(' · ')

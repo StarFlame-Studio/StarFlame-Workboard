@@ -6,7 +6,16 @@
   数据来自后端 /weather/now、/weather/hourly 与 /weather/air。
 -->
 <template>
-  <v-card border class="weather-card glow-track" elevation="2" rounded="xl">
+  <v-card
+    border
+    class="weather-card glow-track weather-card--link"
+    elevation="2"
+    rounded="xl"
+    role="link"
+    tabindex="0"
+    @click="openWeatherSettings"
+    @keydown.enter="openWeatherSettings"
+  >
     <LiquidGlass />
     <v-card-title class="weather-head">
       <v-icon class="mr-2" color="primary" size="small">mdi-weather-sunny</v-icon>
@@ -60,7 +69,13 @@ import {
 } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
+import { navigateWithQuery } from '@/lib/nav'
 import WeatherIcon from '@/components/WeatherIcon.vue'
+
+/** 点卡片进设置-天气页，方便直接改地区 */
+function openWeatherSettings(): void {
+  navigateWithQuery('settings', { tab: 'weather' })
+}
 
 /** 后端同一地区 60 分钟内只打一次上游；前端 15 分钟刷一次只是读服务端缓存 */
 const REFRESH_MS = 15 * 60 * 1000
@@ -160,6 +175,11 @@ onBeforeUnmount(() => {
 .weather-card {
   container-type: inline-size;
   overflow: hidden;
+}
+
+/* 整卡可点：进设置-天气页改地区 */
+.weather-card--link {
+  cursor: pointer;
 }
 
 .weather-head {
