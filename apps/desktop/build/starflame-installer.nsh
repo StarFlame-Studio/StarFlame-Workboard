@@ -171,10 +171,13 @@ Var sfPath           ; 选中项对应的目标目录
       StrCpy $sfPreferred "$sfCustom" 1
     ${EndIf}
 
-    ; 磁盘列表只枚举一次，退回本页时复用
-    ${If} $sfList == ""
-      ${GetDrives} "HDD" sfEnumDriveCb
-    ${EndIf}
+	    ; 磁盘列表只枚举一次，退回本页时复用
+	    ${If} $sfList == ""
+	      ; 除了本地固定磁盘（HDD / GetDriveType=3），也纳入可移动磁盘（FDD / =2）：
+	      ; 教室里常见的「第二个盘」是外接硬盘或 U 盘，只按 HDD 过滤时它们在选盘页根本不会出现。
+	      ; 网络盘（NET）、光驱（CDROM）与内存盘（RAM）不是可靠的安装目标，仍然排除。
+	      ${GetDrives} "FDD+HDD" sfEnumDriveCb
+	    ${EndIf}
     ; 兜底：万一枚举不到固定磁盘，至少给出系统盘
     ${If} $sfDrvCount == 0
       StrCpy $sfList "$sfSysDrive|"
@@ -469,6 +472,52 @@ Var sfPath           ; 选中项对应的目标目录
   ${IfNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
     MessageBox MB_OK|MB_ICONEXCLAMATION "安装似乎没有完成：$INSTDIR\${APP_EXECUTABLE_FILENAME} 不存在。$\r$\n请到 https://zy.yanhuoyiyou.cn/desktop/ 下载安装包重新安装（覆盖安装不会丢失数据）。" /SD IDOK
   ${EndIf}
+!macroend
+
+; ---- 完成页：修复「立即运行」复选框在暗底上几乎看不清 ----
+; MUI2 的 Finish.nsh 确实给 $mui.FinishPage.Run 调了 SetCtlColors，但主题化的
+; checkbox 会忽略文字色（NSIS bug #443）；MUI2 只有在系统「高对比度」模式下才去掉
+; 视觉主题（Finish.nsh:418-425）。普通 Windows 上「立即运行 星焰作业板」仍是系统
+; 黑字，压在我们的暗色完成页上基本读不出来。electron-builder 提供了
+; customFinishPage 钩子（assistedInstaller.nsh:47-63），这里重建完成页，在 SHOW
+; 回调里先去掉控件视觉主题、再按主题色板重新染色。
+!macro customFinishPage
+  !ifndef HIDE_RUN_AFTER_FINISH
+    Function StartApp
+      ${if} ${isUpdated}
+        StrCpy $1 "--updated"
+      ${else}
+        StrCpy $1 ""
+      ${endif}
+      ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "$1"
+    FunctionEnd
+
+    !define MUI_FINISHPAGE_RUN
+    !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
+  !endif
+
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW sfFinishShow
+  !insertmacro MUI_PAGE_FINISH
+
+  Function sfFinishShow
+    ; 标题 / 正文统一成微软雅黑，并显式给暗底浅字（MUI 的 MUI_TEXTCOLOR 只覆盖部分控件）
+    CreateFont $0 "$(^Font)" "13" "700"
+    SendMessage $mui.FinishPage.Title ${WM_SETFONT} $0 0
+    CreateFont $1 "$(^Font)" "${SF_FONT_SIZE}" "400"
+    SendMessage $mui.FinishPage.Text ${WM_SETFONT} $1 0
+    SetCtlColors $mui.FinishPage.Title "${SF_ACCENT}" "${SF_BG}"
+    SetCtlColors $mui.FinishPage.Text "${SF_TEXT}" "${SF_BG}"
+
+    !ifndef HIDE_RUN_AFTER_FINISH
+      ; sfPlainCheckbox：先 SetWindowTheme 去掉视觉样式，SetCtlColors 的文字色才会生效
+      !insertmacro sfPlainCheckbox $mui.FinishPage.Run "${SF_BG}"
+      SendMessage $mui.FinishPage.Run ${WM_SETFONT} $1 0
+    !endif
+
+    !ifdef MUI_FINISHPAGE_LINK
+      SendMessage $mui.FinishPage.Link ${WM_SETFONT} $1 0
+    !endif
+  FunctionEnd
 !macroend
 
 !endif ; BUILD_UNINSTALLER
