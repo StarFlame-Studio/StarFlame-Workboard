@@ -49,8 +49,10 @@ if (!gotLock) {
     // 必须先算好「上一次是不是刚被自动更新过」，再建窗口给渲染进程取
     detectStartupNotice()
     registerIpcHandlers()
-    const win = await createMainWindow()
+    // 先注册悬浮球 IPC 再建主窗口：渲染进程 boot 时立刻推送开关配置，
+    // 晚于首次加载注册会让这次推送落空（球要等到用户再拨一次开关才出现）。
     initFloating()
+    const win = await createMainWindow()
     createTray()
     // 先读上次落盘的作息表，更新器启动后闸门立即生效
     loadUpdateSchedule()

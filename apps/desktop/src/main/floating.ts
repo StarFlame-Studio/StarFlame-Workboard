@@ -71,7 +71,7 @@ body.open .arc-btn{opacity:1;transform:scale(1);pointer-events:auto}
 <div id="subjects"></div>
 <div id="empty">还没有科目</div>
 <script>
-const ORB=56,GAP=8,SIZE=380,R=205
+const ORB=56,GAP=8,SIZE=380,R=290
 const LEGEND={board:['▦','作业看板'],homework:['✎','布置作业'],random:['⟳','随机点名'],timer:['⏱','计时器'],stopwatch:['⏲','秒表']}
 const ARC={lt:0,rt:90,rb:180,lb:270}
 const api=window.sfFloating
@@ -110,8 +110,9 @@ function renderArc(){
   if(!expanded||subjectsOpen) return
   const list=items.filter(k=>LEGEND[k])
   const cx=orb.offsetLeft+ORB/2, cy=orb.offsetTop+ORB/2
-  // 以小球为圆心做四分之一圆扇形展开：每颗按钮占 90/(n-1) 度，半径取 205px，
-  // 保证 78px 宽的按钮在弧上彼此不叠压（旧版只铺 58 度 + 半径 126，五颗会挤成一团）。
+  // 以小球为圆心做四分之一圆扇形展开：每颗按钮占 90/(n-1) 度，半径取 290px，
+  // 相邻圆心距约 113px，78px 宽的按钮之间留 35px 空隙；205px 时贴边按钮被
+  // clamp 回窗内后仍会和斜向那颗压住 8px（旧版 58 度 + 半径 126 更是挤成一团）。
   const n=list.length
   const radius=n>1?R:0
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))

@@ -231,10 +231,14 @@
           <schedule-settings-card :model="settings" @save="flushSettings" @update="onSettingUpdate" />
         </template>
 
+        <!-- 桌面端常驻悬浮球 -->
+        <template v-else-if="activeTab === 'floating' && isDesktop">
+          <desktop-floating-card />
+        </template>
+
         <!-- 通知：提示音、显示方式与朗读 -->
         <template v-else-if="activeTab === 'notification' && !noticeUnsupported">
           <desktop-notice-card v-if="isDesktop" :model="settings" @save="saveAll" @update="onSettingUpdate" />
-          <desktop-floating-card v-if="isDesktop" />
           <notification-sound-card :model="settings" @save="saveAll" @update="onSettingUpdate" />
         </template>
 
@@ -408,6 +412,7 @@ const tabGroups = [
     { title: '主题', icon: 'mdi-image', value: 'theme', hint: '卡片主题、磨砂玻璃与壁纸' },
     { title: '显示', icon: 'mdi-eye', value: 'display', hint: '深浅模式与看板显示项目' },
     { title: '编辑', icon: 'mdi-pencil', value: 'edit', hint: '作业保存与编辑行为' },
+    { title: '悬浮球', icon: 'mdi-dots-horizontal-circle-outline', value: 'floating', hint: '桌面端常驻浮球：总开关、菜单项与计时器停靠位置' },
   ] },
   { label: '班级与看板', items: [
     { title: '科目', icon: 'mdi-book-edit', value: 'subject', hint: '科目管理与作业模板' },
@@ -447,7 +452,9 @@ const visibleGroups = computed(() => {
       (tab) =>
         (tab.title + ' ' + tab.hint + ' ' + section.label).toLowerCase().includes(query) &&
         // 本地数据模式不连服务器：收发通知都不可用，直接不显示这一分类
-        !(noticeUnsupported.value && tab.value === 'notification'),
+        !(noticeUnsupported.value && tab.value === 'notification') &&
+        // 悬浮球是桌面端 Electron 的能力，网页端没有可配置的东西
+        !(tab.value === 'floating' && !isDesktop),
     ),
   })).filter((section) => section.items.length > 0)
 })
@@ -477,6 +484,10 @@ function jumpToSetting(item: SearchableSetting): void {
 function selectTab(value: string): void {
   if (value === 'notification' && noticeUnsupported.value) {
     notify('本地数据模式不支持通知功能', 'warning')
+    return
+  }
+  if (value === 'floating' && !isDesktop) {
+    notify('悬浮球只在桌面端可用', 'warning')
     return
   }
   activeTab.value = value

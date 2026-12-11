@@ -143,7 +143,13 @@ export function initDesktopFloating(): void {
   const bridge = desktopBridge ?? getDesktopBridge()
   if (!bridge?.floating || started) return
   started = true
-  pushConfig()
+  // 只有本机存过配置才推给主进程：站点数据被清空时沿用主进程 floating.json 里的状态，
+  // 否则默认值 enabled:false 会把用户已经开着的球关掉（看起来像「悬浮球没了」）。
+  try {
+    if (localStorage.getItem(CONFIG_KEY) !== null) pushConfig()
+  } catch {
+    /* 存储不可用时不推送，交给主进程保持原状 */
+  }
   bridge.floating.onAction((payload) => {
     const action: FloatingAction = { kind: String(payload?.kind ?? ''), subjectId: payload?.subjectId }
     if (action.kind === 'board') {
