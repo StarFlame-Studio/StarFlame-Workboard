@@ -181,6 +181,16 @@ html.ct-liquid .board-corner-badge {
   }
 }
 
+/* 浮动工具栏（底栏）不在 $lg-cards 白名单里：它只套了 lg.surface 皮肤，
+   没有上面的抬升规则，玻璃层实际压在了 .v-btn-group 的图标之上。
+   这里补一条同款抬升；工具栏自身的 absolute 居中不受影响。 */
+html.ct-liquid
+  .floating-toolbar.v-card.v-card
+  > :not(.lg-layer):not(.v-card__loader):not(.v-card__image):not(.v-card__overlay):not(.v-card__underlay) {
+  position: relative;
+  z-index: 1;
+}
+
 /* Vuetify 的 tonal/flat 变体会把颜色画在子元素 underlay 上，那层会盖住玻璃，
    这里一并透明掉。 */
 html.ct-liquid .home-actions .act .v-btn__underlay,
