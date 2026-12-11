@@ -111,6 +111,15 @@ const MIN_FREE_BYTES = 700 * 1024 * 1024
 /** 因磁盘空间不足跳过安装后，隔多久再试一次（只做 statfs，不重新下载） */
 const SPACE_RETRY_MS = 15 * 60 * 1000
 
+/**
+ * 单次「检查更新」的最长等待（毫秒）。
+ *
+ * electron-updater 的 HTTP 请求没有设置超时：当首选更新节点被防火墙丢弃 SYN（黑洞）时，
+ * checkForUpdates() 会永久挂起，既不触发 error 事件也不 reject，checking 一直为 true；
+ * 后续检查还会复用同一个挂起的 promise —— 表现就是「一个节点不可用时不自动切换」。
+ */
+const CHECK_TIMEOUT_MS = envMs('SF_UPDATE_CHECK_TIMEOUT_MS', 20_000)
+
 let status: UpdateStatus = { state: 'idle' }
 
 /**
@@ -169,6 +178,31 @@ function errorMessage(err: unknown): string {
     if (typeof message === 'string') return message
   }
   return String(err)
+}
+
+/** 读正整数环境变量（毫秒），用于测试注入超时 */
+function envMs(name: string, fallback: number): number {
+  const raw = process.env[name]
+  const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+/** 检查更新超时：与普通失败区分，超时后需要清掉 electron-updater 内部挂起的 promise */
+class UpdateCheckTimeoutError extends Error {
+  constructor() {
+    super('检查更新超时')
+    this.name = 'UpdateCheckTimeoutError'
+  }
+}
+
+/**
+ * electron-updater 会把正在进行的检查缓存在 `checkForUpdatesPromise`，
+ * 只有该 promise 自己 resolve/reject 时才清空。请求黑洞导致挂起时它永远不会清，
+ * 换节点后的下一次检查会直接复用这个挂起的 promise。超时后手动清空，让重试真正发出新请求。
+ */
+function resetUpdaterCheckInFlight(): void {
+  const internals = autoUpdater as unknown as { checkForUpdatesPromise?: unknown }
+  if ('checkForUpdatesPromise' in internals) internals.checkForUpdatesPromise = null
 }
 
 /**
@@ -542,22 +576,9 @@ export function setupAutoUpdate(): void {
     downloading = false
     disarmStallTimer()
     push({ state: 'error', message })
-    // 检查阶段失败多半是当前更新节点连不上：临时切到另一节点再试一次。
-    // 下载阶段失败不切节点（已经拿到清单，重下走同一源更稳）。
-    if (wasChecking) {
-      const alt = noteUpdateNodeFailure()
-      if (alt && !failoverRetried) {
-        failoverRetried = true
-        log('warn', `已临时切到${alt === 'primary' ? '节点 1' : '节点 2'}，重试检查更新`)
-        applyUpdateFeed()
-        setTimeout(() => {
-          failoverRetried = false
-          void checkForUpdates()
-        }, 500)
-        return
-      }
-    }
-    scheduleRetry()
+    // 检查阶段失败由 checkForUpdates 的 catch 统一处理（含超时换节点），
+    // 这里只给下载/安装阶段的错误排重试，避免两处各排一个定时器。
+    if (!wasChecking) scheduleRetry()
   })
 
   // 启动 6 秒后先查一次，之后每 5 分钟轮询
@@ -605,10 +626,38 @@ export async function checkForUpdates(manual = false): Promise<UpdateStatus> {
     // 首次检查等启动测速落定；之后每次检查都把 feed 对齐到当前生效节点
     await ensureUpdateNodeReady()
     applyUpdateFeed()
-    await autoUpdater.checkForUpdates()
+    const pending = autoUpdater.checkForUpdates()
+    // 超时后这次请求仍可能最终失败并 reject：先兜住，避免「未处理的 Promise 拒绝」
+    void pending.catch(() => undefined)
+    let timeoutId: ReturnType<typeof setTimeout> | null = null
+    try {
+      await Promise.race([
+        pending,
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => reject(new UpdateCheckTimeoutError()), CHECK_TIMEOUT_MS)
+        }),
+      ])
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
+    }
   } catch (err) {
+    const timedOut = err instanceof UpdateCheckTimeoutError
+    if (timedOut) resetUpdaterCheckInFlight()
     checking = false
     push({ state: 'error', message: errorMessage(err) })
+    // 检查阶段失败多半是当前节点连不上：临时切到另一节点再试一次。
+    // 每次检查只切一次（failoverRetried），两个节点都挂时不会来回跳。
+    const alt = noteUpdateNodeFailure()
+    if (alt && !failoverRetried) {
+      failoverRetried = true
+      log('warn', `检查更新失败（${errorMessage(err)}），已临时切到${alt === 'primary' ? '节点 1' : '节点 2'}，重试一次`)
+      applyUpdateFeed()
+      setTimeout(() => {
+        failoverRetried = false
+        void checkForUpdates()
+      }, 500)
+      return status
+    }
     scheduleRetry()
   }
   return status
