@@ -5,6 +5,7 @@ import { VApp } from 'vuetify/components'
 import vuetify from '@/plugins/vuetify'
 import { initDesktopScale } from '@/lib/uiScale'
 import { initDeviceMode } from '@/lib/deviceMode'
+import { initGlowPointer } from '@/lib/glowPointer'
 import { setUnauthorizedHandler, startApiBaseWatchdog } from '@/lib/api'
 import { ROUTES } from '@/lib/nav'
 import { applyStoredTheme } from '@/lib/theme'
@@ -31,6 +32,8 @@ import '@/styles/main.scss'
 initDesktopScale()
 // 设备模式检测要在缩放之后：它用「未缩放逻辑宽度」判断手机/桌面
 initDeviceMode()
+// 首页卡片的「光感」跟随指针：document 级委托，所有 .glow-track 卡片共用一套坐标
+initGlowPointer()
 
 /**
  * 白屏兜底：脚本报错或组件挂载抛异常时，#app 会留空，用户只看到一片空白。

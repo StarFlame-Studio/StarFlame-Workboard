@@ -88,8 +88,6 @@
           border
           class="glow-track grid-item-inner attendance-card"
           @click="handleCardClick('attendance')"
-          @mousemove="handleMouseMove"
-          @touchmove="handleTouchMove"
         >
           <LiquidGlass />
           <v-card-title class="d-flex align-center">
@@ -125,8 +123,6 @@
           class="glow-track grid-item-inner"
           rounded="xl"
           @click="handleCardClick('dialog', item.key)"
-          @mousemove="handleMouseMove"
-          @touchmove="handleTouchMove"
         >
           <LiquidGlass />
           <v-card-title class="sf-subject-title">{{ item.name }}</v-card-title>
@@ -571,46 +567,8 @@ function linesOf(key: string): string[] {
   return bodyLines.value[key] ?? []
 }
 
-/**
- * 卡片跟随鼠标 / 手指的高光位置。
- * 只写 CSS 变量，但 getBoundingClientRect() 会强制同步布局；滚动时 touchmove 每帧都触发，
- * 量一次缓存起来（滚动中卡片位置会变，所以按事件节流到「每帧最多量一次」）。
- */
-let rectCard: HTMLElement | null = null
-let rectAt = 0
-let rectLeft = 0
-let rectTop = 0
-let rectW = 1
-let rectH = 1
-
-function measureCard(card: HTMLElement, now: number): void {
-  if (card !== rectCard || now - rectAt > 120) {
-    const rect = card.getBoundingClientRect()
-    rectCard = card
-    rectAt = now
-    rectLeft = rect.left
-    rectTop = rect.top
-    rectW = rect.width || 1
-    rectH = rect.height || 1
-  }
-}
-
-function paintGlow(card: HTMLElement, clientX: number, clientY: number): void {
-  measureCard(card, performance.now())
-  card.style.setProperty('--x', (((clientX - rectLeft) / rectW) * 100).toFixed(2) + '%')
-  card.style.setProperty('--y', (((clientY - rectTop) / rectH) * 100).toFixed(2) + '%')
-}
-
-function handleMouseMove(event: MouseEvent): void {
-  paintGlow(event.currentTarget as HTMLElement, event.clientX, event.clientY)
-}
-
-function handleTouchMove(event: TouchEvent): void {
-  if (event.touches.length !== 1) return
-  const touch = event.touches[0]
-  if (!touch) return
-  paintGlow(event.currentTarget as HTMLElement, touch.clientX, touch.clientY)
-}
+// 光感坐标统一由 lib/glowPointer.ts 的 document 级委托写入（所有 .glow-track 卡片生效），
+// 这里不再逐卡挂事件，避免同一张卡被两套坐标逻辑重复改写。
 </script>
 
 <style scoped>

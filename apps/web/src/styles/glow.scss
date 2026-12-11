@@ -23,9 +23,32 @@
     z-index: 1;
   }
 
-  &:hover::before {
+  // 指针按下（鼠标 / 触摸 / 触控笔）时点亮；--x / --y 由 lib/glowPointer.ts 写入，
+  // 保证光斑落在按下/悬停的位置，而不是永远停在卡片正中央。
+  &.is-glow::before {
     opacity: 1;
   }
+
+  // 有精确指针（鼠标、触控板）时悬停也点亮并跟随指针
+  @media (hover: hover) and (pointer: fine) {
+    &:hover::before {
+      opacity: 1;
+    }
+  }
+}
+
+// 一体机 / 平板 / 手机：浏览器会在点按后保留「粘滞 hover」，
+// 光斑停在手指离开的旧位置，看起来就像错位；触摸设备只认真正按下的 is-glow。
+html.device-terminal .glow-track:hover::before,
+html.device-tablet .glow-track:hover::before,
+html.device-phone .glow-track:hover::before {
+  opacity: 0;
+}
+
+html.device-terminal .glow-track.is-glow::before,
+html.device-tablet .glow-track.is-glow::before,
+html.device-phone .glow-track.is-glow::before {
+  opacity: 1;
 }
 
 .glow-highlight {
