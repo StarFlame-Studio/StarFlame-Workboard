@@ -81,7 +81,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { getDataExternal } from '@/lib/api'
+import { fetchWeather } from '@/lib/weatherRequests'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges, type WeatherLocation } from '@/lib/weatherLocation'
 import SettingsCard from './SettingsCard.vue'
@@ -135,7 +135,7 @@ async function search(query: string): Promise<void> {
   searched.value = false
   searchError.value = ''
   try {
-    results.value = await getDataExternal<WeatherLocation[]>('/weather/search-city', { keyword: query })
+    results.value = await fetchWeather<WeatherLocation[]>('/weather/search-city', { keyword: query })
     searched.value = true
   } catch {
     results.value = []

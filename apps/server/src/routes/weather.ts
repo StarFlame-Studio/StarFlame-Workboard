@@ -9,15 +9,20 @@ const router = Router()
 
 /** 和风天气默认城市：北京 */
 const DEFAULT_LOCATION = '101010100'
-/** 同一 IP 每分钟最多 10 次，防止有人拿这个代理刷额度 */
-const weatherLimiter = rateLimit({ name: 'weather.now', windowMs: 60_000, max: 10 })
+/**
+ * 限流只用来挡恶意刷量：真正决定上游消耗的是 getNowWeather 等函数里的
+ * 「同一地区 60 分钟只打一次和风」缓存，响应基本都命中服务端缓存。
+ * 而一个班级/学校往往几十台设备共用一个出口 IP，看板上的天气胶囊、实时天气卡、
+ * 多日天气卡又会各取一次数据，阈值太低会互相挤占，表现为「部分天气数据获取失败」。
+ */
+const weatherLimiter = rateLimit({ name: 'weather.now', windowMs: 60_000, max: 120 })
 /** 定位反查与城市搜索都是低频操作，但同样是按次计费，单独限流 */
-const lookupLimiter = rateLimit({ name: 'weather.lookup', windowMs: 60_000, max: 15 })
-const searchLimiter = rateLimit({ name: 'weather.search', windowMs: 60_000, max: 20 })
+const lookupLimiter = rateLimit({ name: 'weather.lookup', windowMs: 60_000, max: 30 })
+const searchLimiter = rateLimit({ name: 'weather.search', windowMs: 60_000, max: 30 })
 /** 多日/逐小时/空气质量：看板卡片各取所需，但同样按次计费，分开限流 */
-const forecastLimiter = rateLimit({ name: 'weather.forecast', windowMs: 60_000, max: 12 })
-const hourlyLimiter = rateLimit({ name: 'weather.hourly', windowMs: 60_000, max: 12 })
-const airLimiter = rateLimit({ name: 'weather.air', windowMs: 60_000, max: 12 })
+const forecastLimiter = rateLimit({ name: 'weather.forecast', windowMs: 60_000, max: 60 })
+const hourlyLimiter = rateLimit({ name: 'weather.hourly', windowMs: 60_000, max: 60 })
+const airLimiter = rateLimit({ name: 'weather.air', windowMs: 60_000, max: 60 })
 
 function parseLocation(raw: unknown): string | null {
   const value = typeof raw === 'string' ? raw.trim() : ''

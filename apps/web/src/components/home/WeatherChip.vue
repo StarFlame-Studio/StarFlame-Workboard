@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getDataExternal } from '@/lib/api'
+import { fetchWeather } from '@/lib/weatherRequests'
 import { weatherLook, type WeatherNow } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
@@ -63,7 +63,7 @@ async function refresh(force = false): Promise<void> {
   loading = true
   inFlightId = id
   try {
-    const result = await getDataExternal<WeatherNow>('/weather/now', { location: id })
+    const result = await fetchWeather<WeatherNow>('/weather/now', { location: id })
     data.value = result
     lastLocationId = id
   } catch {

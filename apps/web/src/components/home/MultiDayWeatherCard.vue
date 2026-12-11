@@ -51,7 +51,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getDataExternal } from '@/lib/api'
+import { fetchWeather } from '@/lib/weatherRequests'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { aqiColor, weatherLook, type WeatherAir, type WeatherDaily } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
@@ -102,8 +102,8 @@ async function refresh(force = false): Promise<void> {
   inFlightId = id
   try {
     const [forecastResult, airResult] = await Promise.allSettled([
-      getDataExternal<WeatherDaily[]>('/weather/forecast', { location: id, days: 4 }),
-      getDataExternal<WeatherAir>('/weather/air', { location: id }),
+      fetchWeather<WeatherDaily[]>('/weather/forecast', { location: id, days: 4 }),
+      fetchWeather<WeatherAir>('/weather/air', { location: id }),
     ])
     if (forecastResult.status === 'fulfilled') {
       daily.value = forecastResult.value

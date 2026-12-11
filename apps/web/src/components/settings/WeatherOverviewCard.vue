@@ -133,7 +133,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getDataExternal } from '@/lib/api'
+import { fetchWeather } from '@/lib/weatherRequests'
 import {
   aqiColor,
   weatherLook,
@@ -221,10 +221,10 @@ async function refresh(force = false, extra?: Record<string, unknown>): Promise<
   inFlightId = id
   try {
     const [nowResult, dailyResult, hourlyResult, airResult] = await Promise.allSettled([
-      getDataExternal<WeatherNow>('/weather/now', { location: id, ...extra }),
-      getDataExternal<WeatherDaily[]>('/weather/forecast', { location: id, days: FORECAST_DAYS, ...extra }),
-      getDataExternal<WeatherHourly[]>('/weather/hourly', { location: id, hours: FORECAST_HOURS, ...extra }),
-      getDataExternal<WeatherAir>('/weather/air', { location: id, ...extra }),
+      fetchWeather<WeatherNow>('/weather/now', { location: id, ...extra }),
+      fetchWeather<WeatherDaily[]>('/weather/forecast', { location: id, days: FORECAST_DAYS, ...extra }),
+      fetchWeather<WeatherHourly[]>('/weather/hourly', { location: id, hours: FORECAST_HOURS, ...extra }),
+      fetchWeather<WeatherAir>('/weather/air', { location: id, ...extra }),
     ])
     if (nowResult.status === 'fulfilled') {
       now.value = nowResult.value

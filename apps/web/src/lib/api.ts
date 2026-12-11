@@ -244,6 +244,8 @@ export class ApiError extends Error {
     readonly code: number,
     readonly status: number,
     readonly isConnectionFailure = status >= 500 && status < 600,
+    /** 429 等响应里的 Retry-After（毫秒）；0 表示服务器没给 */
+    readonly retryAfterMs = 0,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -267,7 +269,16 @@ function normalizeAxiosError(error: unknown): unknown {
   const body = error.response?.data as { code?: number; message?: string } | undefined
   const disconnected = status === 0 && ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? '')
   const message = body?.message ?? (disconnected ? '网络不可用，请检查网络后重试' : '请求失败，请稍后重试')
-  return new ApiError(message, body?.code ?? ERROR_CODE.INTERNAL, status, disconnected || (status >= 500 && status < 600))
+  const retryAfterHeader = (error.response?.headers as Record<string, unknown> | undefined)?.['retry-after']
+  const retrySeconds = Number(Array.isArray(retryAfterHeader) ? retryAfterHeader[0] : retryAfterHeader)
+  const retryAfterMs = Number.isFinite(retrySeconds) && retrySeconds > 0 ? Math.round(retrySeconds * 1000) : 0
+  return new ApiError(
+    message,
+    body?.code ?? ERROR_CODE.INTERNAL,
+    status,
+    disconnected || (status >= 500 && status < 600),
+    retryAfterMs,
+  )
 }
 
 // One signal for this document's cloud requests. Entering local mode aborts the
