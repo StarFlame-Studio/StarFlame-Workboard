@@ -34,8 +34,8 @@ export const API_NODE_HOSTS: Record<ApiNodeId, string> = {
 }
 
 export const API_NODE_LABELS: Record<ApiNodeId, string> = {
-  primary: '节点 1 · starflameleap.com',
-  secondary: '节点 2 · yanhuoyiyou.cn',
+  primary: '节点 1',
+  secondary: '节点 2',
 }
 
 const MODE_KEY = 'sf.api.node.mode'

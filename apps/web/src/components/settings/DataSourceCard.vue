@@ -289,8 +289,8 @@ const currentProvider = ref(props.provider)
 
 const nodeModes = [
   { title: '自动选择（推荐）', value: 'auto' },
-  { title: '节点 1 · starflameleap.com', value: 'primary' },
-  { title: '节点 2 · yanhuoyiyou.cn', value: 'secondary' },
+  { title: '节点 1', value: 'primary' },
+  { title: '节点 2', value: 'secondary' },
 ]
 const node = ref(apiNodeState())
 const nodeBusy = ref(false)
