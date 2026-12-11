@@ -288,18 +288,26 @@ export async function setUpdateNodeMode(next: UpdateNodeMode): Promise<UpdateNod
 }
 
 /**
- * 检查更新失败（网络类）时调用：临时换到另一节点并开始回探。
+ * 检查更新 / 下载更新失败（网络类）时调用：临时换到另一节点。
+ *
+ * 检查失败会开始 60 秒回探（回探只发 latest.yml 请求，能覆盖“清单不可达”）；
+ * 下载失败则不回探：下载走的是安装包文件，清单可达不代表文件可取，
+ * 60 秒后贸然切回会让节点之间反复横跳。此时交给自动复测（自动模式）或下次启动重新衡量。
+ *
  * 返回新的生效节点；已经在换道状态或没有可换的节点时返回 null。
  */
-export function noteUpdateNodeFailure(): UpdateNodeId | null {
+export function noteUpdateNodeFailure(source: 'check' | 'download' = 'check'): UpdateNodeId | null {
   if (degraded) return null
   const alt = otherNode(effective)
-  log('warn', `${UPDATE_NODE_LABELS[effective]} 检查更新失败，临时切到 ${UPDATE_NODE_LABELS[alt]}`)
+  log(
+    'warn',
+    `${UPDATE_NODE_LABELS[effective]} ${source === 'download' ? '下载更新失败' : '检查更新失败'}，临时切到 ${UPDATE_NODE_LABELS[alt]}`,
+  )
   degraded = true
   effective = alt
   persist()
   push()
-  armRecovery()
+  if (source === 'check') armRecovery()
   return alt
 }
 

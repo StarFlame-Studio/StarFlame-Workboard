@@ -249,7 +249,7 @@ const nodeHint = computed(() => {
   const preferred = NODE_LABEL[state.preferred]
   const effective = NODE_LABEL[state.effective]
   if (state.degraded) {
-    return preferred + ' 暂时连不上，已临时使用 ' + effective + '；' + preferred + ' 恢复后会自动切回。'
+    return preferred + ' 暂时不可用，已临时使用 ' + effective + '。'
   }
   if (state.mode === 'auto') {
     return (

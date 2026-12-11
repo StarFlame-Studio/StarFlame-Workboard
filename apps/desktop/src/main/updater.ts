@@ -158,6 +158,10 @@ let pauseTimer: ReturnType<typeof setTimeout> | null = null
 let statusListener: ((next: UpdateStatus) => void) | null = null
 /** 已经为当前这次检查换过节点：避免两个都挂时来回切换、反复重试 */
 let failoverRetried = false
+/** 已经为当前这轮下载换过节点：避免一次失败里重复换道 */
+let downloadFailoverUsed = false
+/** 当前这轮下载失败已经处理过：error 事件与 downloadUpdate() 的 reject 只处理一次 */
+let downloadFailureHandled = false
 
 /** 一次性状态标记：防止并发检查、重复下载、重复安装 */
 let checking = false
@@ -280,9 +284,7 @@ function armStallTimer(): void {
     stallTimer = null
     if (!downloading) return
     log('warn', `下载进度停在 ${currentPercent}%，重新下载`)
-    downloading = false
-    push({ state: 'error', message: '下载超时，稍后自动重试', percent: currentPercent })
-    void startDownload()
+    onDownloadFailure('下载超时，稍后自动重试')
   }, STALL_TIMEOUT_MS)
 }
 
@@ -360,6 +362,37 @@ function maybeDownload(version?: string, manual = false): void {
   void startDownload(manual)
 }
 
+/**
+ * 下载阶段的失败统一处理：先尝试临时换到另一节点，重新检查后从新节点下载。
+ *
+ * 下载地址是检查时 electron-updater 抓下来的快照（updateInfoAndProvider），
+ * 只 setFeedURL 不会改已经开始的下载，所以换道后必须重新 checkForUpdates，
+ * 让下一次下载基于新节点的清单重新开始。
+ */
+function onDownloadFailure(message: string): void {
+  if (downloadFailureHandled) return
+  downloadFailureHandled = true
+  downloading = false
+  disarmStallTimer()
+  push({ state: 'error', message })
+  if (downloadFailoverUsed) {
+    scheduleRetry()
+    return
+  }
+  const alt = noteUpdateNodeFailure('download')
+  if (!alt) {
+    scheduleRetry()
+    return
+  }
+  downloadFailoverUsed = true
+  log('warn', `下载更新失败（${message}），已临时切到${alt === 'primary' ? '节点 1' : '节点 2'}，重新检查后重试下载`)
+  applyUpdateFeed()
+  setTimeout(() => {
+    downloadFailureHandled = false
+    void checkForUpdates()
+  }, 500)
+}
+
 /** 主动下载（autoDownload 之外再兜一层，某些代理/镜像配置下不会自动触发） */
 async function startDownload(manual = false): Promise<void> {
   if (!app.isPackaged || downloading || installStarted) return
@@ -370,14 +403,12 @@ async function startDownload(manual = false): Promise<void> {
   }
   downloading = true
   currentPercent = -1
+  downloadFailureHandled = false
   armStallTimer()
   try {
     await autoUpdater.downloadUpdate()
   } catch (err) {
-    downloading = false
-    disarmStallTimer()
-    push({ state: 'error', message: errorMessage(err) })
-    scheduleRetry()
+    onDownloadFailure(errorMessage(err))
   }
 }
 
@@ -547,7 +578,6 @@ export function setupAutoUpdate(): void {
   })
   autoUpdater.on('update-available', (info) => {
     checking = false
-    retries = 0
     failoverRetried = false
     push({ state: 'available', version: info.version })
     maybeDownload(info.version, immediateUpdate)
@@ -564,6 +594,9 @@ export function setupAutoUpdate(): void {
     push({ state: 'downloading', percent: currentPercent })
   })
   autoUpdater.on('update-downloaded', (info) => {
+    retries = 0
+    downloadFailoverUsed = false
+    downloadFailureHandled = false
     push({ state: 'downloaded', version: info.version })
     scheduleInstall(info.version, immediateUpdate, immediateUpdate)
     immediateUpdate = false
@@ -571,14 +604,19 @@ export function setupAutoUpdate(): void {
   autoUpdater.on('error', (err) => {
     const message = errorMessage(err)
     const wasChecking = checking
+    const wasDownloading = downloading
     log('error', message)
     checking = false
-    downloading = false
-    disarmStallTimer()
-    push({ state: 'error', message })
     // 检查阶段失败由 checkForUpdates 的 catch 统一处理（含超时换节点），
-    // 这里只给下载/安装阶段的错误排重试，避免两处各排一个定时器。
-    if (!wasChecking) scheduleRetry()
+    // 下载阶段失败走统一的换节点/重试处理，安装阶段错误只排一次重试。
+    if (wasDownloading) {
+      onDownloadFailure(message)
+    } else {
+      downloading = false
+      disarmStallTimer()
+      push({ state: 'error', message })
+      if (!wasChecking) scheduleRetry()
+    }
   })
 
   // 启动 6 秒后先查一次，之后每 5 分钟轮询
@@ -622,6 +660,7 @@ export async function checkForUpdates(manual = false): Promise<UpdateStatus> {
   // 用户主动检查更新时，之前点过「稍后」的版本也应该重新提示
   if (manual) resetUpdatePopupDismissal()
   checking = true
+  downloadFailureHandled = false
   try {
     // 首次检查等启动测速落定；之后每次检查都把 feed 对齐到当前生效节点
     await ensureUpdateNodeReady()
