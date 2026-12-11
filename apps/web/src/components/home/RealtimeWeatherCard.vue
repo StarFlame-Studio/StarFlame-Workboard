@@ -70,6 +70,7 @@ import {
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
 import { navigateWithQuery } from '@/lib/nav'
+import { startWeatherAutoRefresh } from '@/lib/weatherAutoRefresh'
 import WeatherIcon from '@/components/WeatherIcon.vue'
 
 /** 点卡片进设置-天气页，方便直接改地区 */
@@ -77,15 +78,12 @@ function openWeatherSettings(): void {
   navigateWithQuery('settings', { tab: 'weather' })
 }
 
-/** 后端同一地区 60 分钟内只打一次上游；前端 15 分钟刷一次只是读服务端缓存 */
-const REFRESH_MS = 15 * 60 * 1000
-
 const loc = useWeatherLocation()
 const now = ref<WeatherNow | null>(null)
 const hours = ref<WeatherHourly[]>([])
 const air = ref<WeatherAir | null>(null)
 const failed = ref(false)
-let timer: number | undefined
+let stopAutoRefresh: (() => void) | undefined
 let lastLocationId = ''
 let loading = false
 /** 正在请求的地区：用来判断「加载中又换了地区」的新请求要不要补一次 */
@@ -112,21 +110,22 @@ function hourLabel(time: string): string {
   return match ? match[1] + '时' : time
 }
 
-async function refresh(force = false): Promise<void> {
+async function refresh(force = false, fresh = false): Promise<boolean> {
   const id = loc.location.value.id
   if (loading) {
     // 正在取的是旧地区：记一笔，等这次结束后立刻按新地区再取，别让看板停在旧城市
     if (id !== inFlightId) pendingReload = true
-    return
+    return false
   }
-  if (!force && id === lastLocationId) return
+  if (!force && id === lastLocationId) return false
   loading = true
   inFlightId = id
   try {
+    const params = fresh ? { location: id, fresh: 1 } : { location: id }
     const [nowResult, hourlyResult, airResult] = await Promise.allSettled([
-      fetchWeather<WeatherNow>('/weather/now', { location: id }),
-      fetchWeather<WeatherHourly[]>('/weather/hourly', { location: id, hours: 5 }),
-      fetchWeather<WeatherAir>('/weather/air', { location: id }),
+      fetchWeather<WeatherNow>('/weather/now', params),
+      fetchWeather<WeatherHourly[]>('/weather/hourly', { ...params, hours: 5 }),
+      fetchWeather<WeatherAir>('/weather/air', params),
     ])
     if (nowResult.status === 'fulfilled') {
       now.value = nowResult.value
@@ -137,12 +136,13 @@ async function refresh(force = false): Promise<void> {
     }
     hours.value = hourlyResult.status === 'fulfilled' ? hourlyResult.value : []
     air.value = airResult.status === 'fulfilled' ? airResult.value : null
+    return nowResult.status === 'fulfilled'
   } finally {
     loading = false
     inFlightId = ''
     if (pendingReload) {
       pendingReload = false
-      void refresh(true)
+      void refresh(true, fresh)
     }
   }
 }
@@ -162,12 +162,12 @@ onMounted(async () => {
   await loc.resolve()
   await refresh(true)
   stopLocationWatch = watchWeatherLocationChanges(onLocationChanged)
-  timer = window.setInterval(() => void refresh(true), REFRESH_MS)
+  stopAutoRefresh = startWeatherAutoRefresh((fresh) => refresh(true, fresh))
 })
 
 onBeforeUnmount(() => {
+  stopAutoRefresh?.()
   stopLocationWatch?.()
-  if (timer !== undefined) window.clearInterval(timer)
 })
 </script>
 

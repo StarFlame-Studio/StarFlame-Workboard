@@ -24,6 +24,7 @@ import { weatherLook, type WeatherNow } from '@/lib/weather'
 import { useWeatherLocation } from '@/lib/useWeatherLocation'
 import { locationLabel, watchWeatherLocationChanges } from '@/lib/weatherLocation'
 import { navigateWithQuery } from '@/lib/nav'
+import { startWeatherAutoRefresh } from '@/lib/weatherAutoRefresh'
 import WeatherIcon from '@/components/WeatherIcon.vue'
 
 /** 点胶囊进设置-天气页，方便直接改地区 */
@@ -31,12 +32,9 @@ function openWeatherSettings(): void {
   navigateWithQuery('settings', { tab: 'weather' })
 }
 
-/** 后端同一地区 60 分钟内只打一次上游；前端 15 分钟刷一次只是读服务端缓存 */
-const REFRESH_MS = 15 * 60 * 1000
-
 const loc = useWeatherLocation()
 const data = ref<WeatherNow | null>(null)
-let timer: number | undefined
+let stopAutoRefresh: (() => void) | undefined
 let lastLocationId = ''
 let loading = false
 /** 正在请求的地区：用来判断「加载中又换了地区」的新请求要不要补一次 */
@@ -59,28 +57,31 @@ const tooltip = computed(() => {
     .join(' · ')
 })
 
-async function refresh(force = false): Promise<void> {
+async function refresh(force = false, fresh = false): Promise<boolean> {
   const id = loc.location.value.id
   if (loading) {
     // 正在取的是旧地区：记一笔，等这次结束后立刻按新地区再取，别让看板停在旧城市
     if (id !== inFlightId) pendingReload = true
-    return
+    return false
   }
-  if (!force && id === lastLocationId) return
+  if (!force && id === lastLocationId) return false
   loading = true
   inFlightId = id
   try {
-    const result = await fetchWeather<WeatherNow>('/weather/now', { location: id })
+    const params = fresh ? { location: id, fresh: 1 } : { location: id }
+    const result = await fetchWeather<WeatherNow>('/weather/now', params)
     data.value = result
     lastLocationId = id
+    return true
   } catch {
     // 本地模式 / 离线 / 上游不可用时整块隐藏，天气不影响看板可用性
+    return false
   } finally {
     loading = false
     inFlightId = ''
     if (pendingReload) {
       pendingReload = false
-      void refresh(true)
+      void refresh(true, fresh)
     }
   }
 }
@@ -101,12 +102,12 @@ onMounted(async () => {
   await loc.resolve()
   await refresh(true)
   stopLocationWatch = watchWeatherLocationChanges(onLocationChanged)
-  timer = window.setInterval(() => void refresh(true), REFRESH_MS)
+  stopAutoRefresh = startWeatherAutoRefresh((fresh) => refresh(true, fresh))
 })
 
 onBeforeUnmount(() => {
+  stopAutoRefresh?.()
   stopLocationWatch?.()
-  if (timer !== undefined) window.clearInterval(timer)
 })
 </script>
 
