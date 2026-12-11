@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson, writeJson } from './store'
 import { showMainWindow } from './tray'
@@ -41,6 +42,8 @@ let dragStart: { winX: number; winY: number; x: number; y: number } | null = nul
 let stored: StoredFloating = { enabled: false, items: [...FLOATING_ITEMS] }
 /** 小球圆心（屏幕坐标）：展开/收起都围绕它换窗口，避免收起时跳到展开窗口的几何中心 */
 let anchor: { x: number; y: number } | null = null
+/** 极端情况下窗口一直不可见时，重建一次窗口（每次运行只尝试一次） */
+let recreateTried = false
 
 const iconSvg = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="sfg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA53A"/><stop offset="1" stop-color="#F4511E"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="#1A1310"/><path fill="url(#sfg)" d="M18 14c.8 5.8 2.8 7.8 8.6 8.6-5.8.8-7.8 2.8-8.6 8.6-.8-5.8-2.8-7.8-8.6-8.6 5.8-.8 7.8-2.8 8.6-8.6z"/><rect x="29" y="20" width="25" height="6" rx="3" fill="url(#sfg)"/><rect x="17" y="34" width="37" height="6" rx="3" fill="#F7E9DC" opacity=".58"/><rect x="17" y="44" width="21" height="6" rx="3" fill="#F7E9DC" opacity=".3"/></svg>`
 
@@ -308,9 +311,52 @@ function applyExpanded(next: boolean): boolean {
   expanded = next
   if (win && !win.isDestroyed()) {
     win.setBounds(boundsFor(next), false)
-    if (next) win.showInactive()
+    if (next) revealFloating(4)
   }
   return expanded
+}
+
+function logFloating(message: string): void {
+  try {
+    appendFileSync(join(app.getPath('userData'), 'floating.log'), `[${new Date().toISOString()}] ${message}\n`)
+  } catch {
+    /* 诊断日志写不进去不影响功能 */
+  }
+}
+
+/**
+ * 透明无边框窗口在部分 Windows 显卡/驱动上会「show 了但整窗不上屏」或首帧不重绘。
+ * 这里统一兜底：showInactive 失败再 show，Windows 上轻推一次尺寸触发重绘，最后挪到最上层。
+ */
+function revealFloating(attempt: number): void {
+  const target = win
+  if (!target || target.isDestroyed()) return
+  try {
+    if (!target.isVisible()) {
+      target.showInactive()
+      if (!target.isVisible()) target.show()
+    }
+    if (process.platform === 'win32') {
+      const b = target.getBounds()
+      target.setBounds({ x: b.x, y: b.y, width: b.width + 1, height: b.height }, false)
+      target.setBounds(b, false)
+    }
+    target.moveTop()
+  } catch (error) {
+    logFloating(`reveal#${attempt} 失败：${String(error)}`)
+  }
+  logFloating(
+    `reveal#${attempt} visible=${target.isVisible()} bounds=${JSON.stringify(target.getBounds())} platform=${process.platform}`,
+  )
+  if (!target.isVisible() && attempt >= 3 && !recreateTried) {
+    recreateTried = true
+    logFloating('多次 show 后仍不可见，销毁并重建悬浮窗')
+    target.destroy()
+    win = null
+    setTimeout(() => {
+      if (stored.enabled) createWindow()
+    }, 500)
+  }
 }
 
 function createWindow(): void {
@@ -323,6 +369,7 @@ function createWindow(): void {
     height: COLLAPSED,
     frame: false,
     transparent: true,
+    backgroundColor: '#00000000',
     resizable: false,
     movable: true,
     minimizable: false,
@@ -345,14 +392,17 @@ function createWindow(): void {
   // ready-to-show 在个别显卡驱动上可能不触发（主窗口踩过同一个坑），
   // 没有兜底时悬浮球窗口会一直保持 show:false，用户只看到「开了开关但没有球」。
   const self = win
-  const showOnce = (): void => {
-    if (self.isDestroyed() || self.isVisible()) return
-    self.showInactive()
-  }
-  self.once('ready-to-show', showOnce)
-  const showFallback = setTimeout(showOnce, 3000)
+  // 透明无边框窗口在部分 Windows 显卡/驱动上会出现「show 了但整窗不上屏」，
+  // 或者首帧不重绘；这里多次兜底，并在 Windows 上轻推一次尺寸强制重绘。
+  self.once('ready-to-show', () => revealFloating(1))
+  const revealTimer2 = setTimeout(() => revealFloating(2), 1200)
+  const revealTimer3 = setTimeout(() => revealFloating(3), 4000)
+  self.webContents.on('render-process-gone', (_event, details) => {
+    logFloating(`渲染进程退出：${details.reason} exitCode=${details.exitCode}`)
+  })
   self.on('closed', () => {
-    clearTimeout(showFallback)
+    clearTimeout(revealTimer2)
+    clearTimeout(revealTimer3)
     win = null
   })
   void self.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
@@ -469,7 +519,7 @@ function applyConfig(config: { enabled?: boolean; items?: unknown }): void {
   writeJson(CONFIG_FILE, stored)
   if (stored.enabled) {
     createWindow()
-    if (win && !win.isDestroyed() && !win.isVisible()) win.showInactive()
+    revealFloating(0)
     pushConfig()
   } else {
     destroyWindow()
@@ -483,7 +533,7 @@ export function initFloating(): void {
   const reposition = (): void => {
     if (!win || win.isDestroyed()) return
     win.setBounds(boundsFor(expanded), false)
-    if (!win.isVisible()) win.showInactive()
+    revealFloating(5)
   }
   screen.on('display-metrics-changed', reposition)
   screen.on('display-added', reposition)
