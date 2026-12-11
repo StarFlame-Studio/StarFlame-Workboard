@@ -153,59 +153,13 @@ html.ct-glass .layout-edit-dock .act.act:hover {
   box-shadow: var(--glass-shadow) !important;
 }
 
-/* ---------- 滚动中的降级：只把模糊半径收一档 ----------
-   实测（headless Edge，1440×900，20 张玻璃卡、滚动中）：
-     blur(18px) 30fps ｜ blur(10px) 43fps ｜ blur(6px) 49fps ｜ 无模糊 60fps
-   曾经的做法是把实时模糊换成不透明静态底（帧率最高），代价是卡片的半透明也没了 ——
-   滚动时整块玻璃变成实心板，「玻璃效果消失」。
-   现在只降半径：半透明、描边、投影、模糊全部保留，滚动中仍是同一块玻璃，
-   只是背后的虚化浅一档，肉眼几乎不察觉。
-   由 lib/scrollPerf.ts 在滚动时挂 html.sf-scrolling、停手 140ms 后摘掉。 */
-html.ct-glass.sf-scrolling {
-  .grid-item > .v-card.v-card,
-  .empty-subject-card.v-card.v-card,
-  .time-card.v-card.v-card,
-  .hitokoto-card.v-card.v-card,
-  .notice-card.v-card.v-card,
-  .wall-notice.v-card.v-card,
-  .concise-exam-card.v-card.v-card,
-  .theme-intro-card.v-card.v-card,
-  .tutorial-card.v-card.v-card,
-  .pwa-install-card.v-card.v-card,
-  .tool-card.v-card.v-card,
-  .countdown-card.v-card.v-card,
-  .wall-rail-time.v-card.v-card,
-  .wall-rail-hitokoto.v-card.v-card,
-  .wall-card {
-    --glass-blur: 10px;
-  }
-}
-
-/* ---------- 滚动中的固定层：顶栏与两角角标 ----------
-   这一条针对的是「位置不动、背后内容在滚」的元素。
-   它们每次滚动都要重新采样整条/整块的背景，弱 GPU 上表现为顶栏拖影、
-   角标闪黑、文字边缘抖。位置固定的元素本来也不需要跟着内容实时虚化，
-   所以在滚动期间直接摘掉 backdrop-filter，改用一档更实的半透明底
-   （停手 140ms 后由 scrollPerf 摘掉 sf-scrolling，模糊自动回来）。
-
-   底色必须用 rgba(var(--v-theme-surface), α)：Vuetify 的这个变量只存
-   「R, G, B」三个通道值，不是完整颜色。之前写成
-   color-mix(in srgb, var(--v-theme-surface) 82%, transparent)，
-   变量替换后得到非法颜色，该声明在 computed-value 阶段整条失效并回落到
-   background 初始值（透明）——滚动时顶栏就成了全透明，内容直接穿模。 */
-html.ct-glass.sf-scrolling {
-  .board-bar {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    background: rgba(var(--v-theme-surface), 0.82) !important;
-  }
-
-  .board-corner-badge {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    background: rgba(var(--v-theme-surface), 0.78) !important;
-  }
-}
+/* ---------- 滚动期间不再降级磨砂玻璃 ----------
+   这里曾经在滚动时收小模糊半径，并给顶栏/两角角标换一档更实的半透明底。
+   实测滚动一开始整块玻璃会「跳」一下：透明度、模糊、描边同时变，停手再变回来；
+   快速滑动时还会叠加层重绘，出现闪动和组件显示异常。
+   现在滚动中保持与静止时完全一致的模糊、透明度与底色，交给合成层平滑过渡。
+   要省性能请改合成层（will-change / contain / 减少实时采样面积），
+   不要再用滚动状态去改材质参数——那必然破坏「不滑动与滑动时一致」。 */
 
 /* 1) 弹窗打开时：遮罩与背景卡片都在视口里，和弹窗自身的模糊叠加成十几层重采样。
       html:has(弹窗) 时把背景卡片的实时模糊摘掉——弹窗自身的模糊保留，

@@ -19,7 +19,6 @@ import { initDataSource } from '@/lib/dataSource'
 import { initDesktopFloating } from '@/lib/desktopFloating'
 import { initSilentUpdatePreference } from '@/lib/updatePreference'
 import { initNoticePositionSync } from '@/lib/noticeDisplay'
-import { initScrollPerf } from '@/lib/scrollPerf'
 import { loadReleaseNotes } from '@/lib/changelogStore'
 import { installDiagnostics } from '@/lib/diagnostics'
 import { initOffline } from '@/lib/offline'
@@ -206,14 +205,8 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     console.error('[boot] 离线模块初始化失败：', err)
   }
 
-  // 滚动中临时摘掉大面积的实时模糊（磨砂玻璃），停手 140ms 后自动恢复，见 lib/scrollPerf.ts
-  try {
-    initScrollPerf()
-    // 更新日志的后台覆盖层：异步拉取，拉不到就用 bundle 里的默认内容
-    void loadReleaseNotes()
-  } catch (err) {
-    console.error('[boot] 滚动优化初始化失败：', err)
-  }
+  // 更新日志的后台覆盖层：异步拉取，拉不到就用 bundle 里的默认内容
+  void loadReleaseNotes()
 
   // 反馈用的诊断日志：只记在内存里，用户勾选后才随反馈提交，见 lib/diagnostics.ts
   try {

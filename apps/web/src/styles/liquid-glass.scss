@@ -260,7 +260,7 @@ html.ct-liquid .grid-masonry.no-card-hover .grid-item > .v-card.v-card {
       由 BoardPage 在没开自定义背景时挂上）——纯色/渐变背景被推开还是同一个颜色，
       位移本来就看不出，留着只是空烧 CPU。这个状态肉眼等同于完整版。
 
-   滚动中（html.sf-scrolling）不再做任何降级：透镜、色散、模糊全部保留。
+   滚动与静止一视同仁：不再有滚动降级状态，透镜、色散、模糊全部保留。
    ============================================================ */
 html.ct-liquid.sf-glass-flat .lg-layer.lg-layer {
   -webkit-backdrop-filter: saturate(var(--glass-saturation, 1)) blur(var(--lg-blur, 2.5px));
