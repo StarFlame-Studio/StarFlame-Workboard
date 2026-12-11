@@ -23,7 +23,7 @@
       </v-list-item>
 
       <template v-if="!isLocal">
-        <v-list-item>
+        <v-list-item data-setting-key="server.node">
           <template #prepend><v-icon class="mr-3" icon="mdi-sitemap" /></template>
           <v-list-item-title>接口节点</v-list-item-title>
           <v-list-item-subtitle class="text-caption">{{ nodeHint }}</v-list-item-subtitle>

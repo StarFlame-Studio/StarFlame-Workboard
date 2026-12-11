@@ -4,7 +4,7 @@
     subtitle="看板天气地区：优先自动定位，失败时回退默认城市；也可以手动搜索并保存，只对本机生效"
     title="天气地区"
   >
-    <v-list-item class="px-0">
+    <v-list-item class="px-0" data-setting-key="weather.location">
       <template #prepend>
         <v-icon class="mr-3" icon="mdi-map-marker" />
       </template>

@@ -36,6 +36,8 @@ const TAB_BY_PREFIX: Array<[string, string]> = [
   ['randomPicker.', 'randomPicker'],
   ['timeSync.', 'timeSync'],
   ['server.', 'server'],
+  ['floating.', 'floating'],
+  ['weather.', 'weather'],
 ]
 
 /** 前缀推断不合适的键，单独指定 */
@@ -58,6 +60,41 @@ const EXTRA_SETTINGS: SearchableSetting[] = [
     desc: '收到通知时播放的声音音色，可选铃声、提示音或自定义音色',
     icon: 'mdi-music-note',
     tab: 'notification',
+  },
+  {
+    key: 'weather.location',
+    title: '天气地区',
+    desc: '看板天气的地区：优先自动定位，失败时回退默认城市，也可以手动搜索并保存',
+    icon: 'mdi-map-marker',
+    tab: 'weather',
+  },
+  {
+    key: 'floating.enabled',
+    title: '桌面悬浮球',
+    desc: '开启后屏幕边缘常驻星焰图标，点一下展开菜单；桌面端专用',
+    icon: 'mdi-dots-horizontal-circle-outline',
+    tab: 'floating',
+  },
+  {
+    key: 'floating.items',
+    title: '悬浮球菜单功能',
+    desc: '悬浮球展开后显示的功能：作业看板、布置作业、随机点名、计时器、秒表',
+    icon: 'mdi-format-list-checks',
+    tab: 'floating',
+  },
+  {
+    key: 'floating.corner',
+    title: '计时器/秒表最小化位置',
+    desc: '计时器或秒表最小化后停靠在屏幕的哪个角落',
+    icon: 'mdi-dock-bottom',
+    tab: 'floating',
+  },
+  {
+    key: 'server.node',
+    title: '接口节点',
+    desc: '自动测速选择节点，或固定使用节点 1 / 节点 2，可重新测速',
+    icon: 'mdi-sitemap',
+    tab: 'server',
   },
 ]
 
@@ -90,6 +127,11 @@ const ALIASES: Record<string, string[]> = {
   'display.lateStudentsArePresent': ['迟到', '出勤', '考勤'],
   'randomPicker.excludeLate': ['迟到', '排除'],
   'randomPicker.excludeAbsent': ['缺勤', '排除'],
+  'weather.location': ['城市', '地区', '定位', '天气城市'],
+  'floating.enabled': ['悬浮球', '浮球', '小球', '圆球', '桌面球'],
+  'floating.items': ['悬浮球', '菜单', '功能项'],
+  'floating.corner': ['悬浮球', '计时器', '秒表', '停靠', '角落', '最小化'],
+  'server.node': ['节点', '线路', '测速', '接口节点', '节点 1', '节点 2'],
 }
 
 /** 全量可搜索设置项：SETTING_DEFS 在前，补充项只在键名不重复时追加 */

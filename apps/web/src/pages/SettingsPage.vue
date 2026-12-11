@@ -48,8 +48,21 @@
               </v-list-item-subtitle>
             </v-list-item>
           </v-list>
-          <p v-if="settingResults.length === 0" class="settings-no-results" role="status">
-            没有匹配的设置项，试试「音量」「标题」或键名 notification.volume。
+          <!-- 分类本身也可以搜到：新加的设置分类即使还没登记到设置项索引，也能从这里进去 -->
+          <v-list v-if="categoryResults.length > 0" class="settings-nav" density="compact" nav>
+            <v-list-subheader>分类 · {{ categoryResults.length }} 个</v-list-subheader>
+            <v-list-item
+              v-for="tab in categoryResults"
+              :key="'category-' + tab.value"
+              :prepend-icon="tab.icon"
+              :title="tab.title"
+              @click="selectTab(tab.value)"
+            >
+              <v-list-item-subtitle>{{ tab.hint }}</v-list-item-subtitle>
+            </v-list-item>
+          </v-list>
+          <p v-if="settingResults.length === 0 && categoryResults.length === 0" class="settings-no-results" role="status">
+            没有匹配的设置项或分类，试试「音量」「壁纸」或键名 notification.volume。
           </p>
         </template>
         <!-- 未输入关键词：分类导航（输入关键词时也仍然过滤分类，保留原有习惯） -->
@@ -443,7 +456,27 @@ function tabTitleOf(value: string): string {
   return tabs.find((tab) => tab.value === value)?.title ?? value
 }
 /** 搜索命中的设置项（标题 / 说明 / 键名任一命中） */
-const settingResults = computed(() => (queryMode.value ? searchSettings(tabQuery.value, tabTitleOf) : []))
+const settingResults = computed(() => {
+  if (!queryMode.value) return []
+  return searchSettings(tabQuery.value, tabTitleOf).filter(
+    (item) =>
+      !(item.tab === 'notification' && noticeUnsupported.value) &&
+      !(item.tab === 'floating' && !isDesktop),
+  )
+})
+/** 搜索命中的分类：新分类即使暂未登记设置项，也能通过标题/说明/分组名搜到 */
+const categoryResults = computed(() => {
+  const query = tabQuery.value.trim().toLowerCase()
+  if (!query) return []
+  return tabGroups
+    .flatMap((section) => section.items)
+    .filter(
+      (tab) =>
+        (tab.title + ' ' + tab.hint).toLowerCase().includes(query) &&
+        !(noticeUnsupported.value && tab.value === 'notification') &&
+        !(tab.value === 'floating' && !isDesktop),
+    )
+})
 const visibleGroups = computed(() => {
   const query = tabQuery.value.trim().toLowerCase()
   return tabGroups.map((section) => ({

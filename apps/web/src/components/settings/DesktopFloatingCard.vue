@@ -3,7 +3,7 @@
   默认关闭；开启后主进程在屏幕边缘常驻一个小球，点开是扇形菜单。
 -->
 <template>
-  <v-card class="settings-card" rounded="lg" variant="outlined">
+  <v-card class="settings-card" data-setting-key="floating.enabled" rounded="lg" variant="outlined">
     <v-card-title class="d-flex align-center">
       <v-icon class="mr-2" color="primary">mdi-circle</v-icon>
       桌面悬浮球
@@ -35,7 +35,7 @@
         <span v-if="resetHint" class="text-caption text-medium-emphasis">已重置到默认位置</span>
       </div>
 
-      <div class="text-subtitle-2 mb-2">菜单功能</div>
+      <div class="text-subtitle-2 mb-2" data-setting-key="floating.items">菜单功能</div>
       <div class="d-flex flex-wrap ga-2">
         <v-chip
           v-for="option in FLOATING_MENU_OPTIONS"
@@ -53,7 +53,7 @@
       </p>
 
       <v-divider class="my-4" />
-      <div class="text-subtitle-2 mb-2">计时器/秒表最小化位置</div>
+      <div class="text-subtitle-2 mb-2" data-setting-key="floating.corner">计时器/秒表最小化位置</div>
       <div class="d-flex flex-wrap ga-2">
         <v-chip
           v-for="corner in CORNER_OPTIONS"
