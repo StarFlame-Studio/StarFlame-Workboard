@@ -237,20 +237,25 @@
     <h2 class="section-title">Linux 桌面端</h2>
     <p class="sub">与 Windows 版同一套界面与功能；仅提供 x86_64（amd64）架构，要求 glibc 2.28 及以上。</p>
 
+    <div class="smart-actions">
+      <button class="btn" type="button" data-linux-file="StarflameWorkboard-1.4.0-1022-x64.AppImage">智能选择下载通道</button>
+      <span>自动测速并选择可用通道，首个成功即选中，5 秒后自动开始下载（默认推荐 AppImage，也可点下方对应格式按钮）。</span>
+    </div>
+
     <div class="grid">
-      <div class="card">
+      <div class="card" id="card-linux-appimage">
         <h2>Linux · AppImage <span class="tag">推荐</span></h2>
         <p>通用格式，适用于大多数发行版。需要系统已安装 <code>libfuse2</code>（Ubuntu 24.04 为 <code>libfuse2t64</code>）；若无法直接运行，可用 <code>--appimage-extract-and-run</code> 启动。</p>
         <div class="meta">文件约 119 MB · 版本 1.4.0 · 支持应用内更新</div>
-        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.AppImage">下载 AppImage</a>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.AppImage" data-linux-file="StarflameWorkboard-1.4.0-1022-x64.AppImage">下载 AppImage</a>
         <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.AppImage.asc">下载 .asc 签名</a>
       </div>
 
-      <div class="card">
+      <div class="card" id="card-linux-deb">
         <h2>Linux · deb 安装包</h2>
         <p>适用于 Debian / Ubuntu 系：<code>sudo apt install ./StarflameWorkboard-*.deb</code>；卸载用 <code>sudo apt remove starflame-workboard</code>。deb 版不参与应用内更新，新版本请回到本页下载。</p>
         <div class="meta">文件约 97 MB · 版本 1.4.0 · amd64</div>
-        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.deb">下载 deb</a>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.deb" data-linux-file="StarflameWorkboard-1.4.0-1022-x64.deb">下载 deb</a>
         <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.deb.asc">下载 .asc 签名</a>
       </div>
     </div>
@@ -500,7 +505,8 @@
           }
         }
         // 频道卡片里的安装包/便携版按钮走多通道选择弹窗；安装引导按钮直接下载 Setup（由 Setup 内部选择通道）
-        document.querySelectorAll('.grid .card a.btn[href]').forEach(function (link) {
+        // 只接管 Windows 卡片，Linux 卡片由下方独立的测速选择器处理
+        document.querySelectorAll('.grid .card[id^="card-win"] a.btn[href]').forEach(function (link) {
           link.addEventListener('click', function (event) {
             event.preventDefault()
             modal.open(targetFromLink(link))
@@ -508,6 +514,33 @@
         })
         var query = new URLSearchParams(location.search)
         if (query.get('download') === '1' || query.get('open') === '1') openModal()
+      })()
+    </script>
+    <script>
+      // Linux 下载同样走多通道测速弹窗：GitHub 代理 5 条 + 七牛 CDN + 主节点 + 备用节点
+      (function () {
+        var api = window.StarflameDownloadModal
+        if (!api || typeof api.mountDownloadModal !== 'function') return
+        var modal = api.mountDownloadModal(document.body, { autoOpen: false })
+
+        function linuxTarget(file) {
+          var match = file.match(/-(\d+\.\d+\.\d+)-\d+/)
+          var version = match ? match[1] : '1.4.0'
+          return {
+            version: version,
+            platform: 'linux',
+            filename: file,
+            channelTag: 'linux-x64',
+            githubReleaseUrl: 'https://github.com/StarFlame-Studio/StarFlame-Workboard/releases/download/v' + version + '/' + file
+          }
+        }
+
+        document.querySelectorAll('[data-linux-file]').forEach(function (el) {
+          el.addEventListener('click', function (event) {
+            if (event) event.preventDefault()
+            modal.open(linuxTarget(el.getAttribute('data-linux-file')))
+          })
+        })
       })()
     </script>
     <script>
