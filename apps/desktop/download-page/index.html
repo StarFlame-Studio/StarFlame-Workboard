@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>星焰作业板 · Windows 桌面端下载</title>
+    <title>星焰作业板 · 桌面端下载（Windows / Linux）</title>
     <link rel="icon" href="/favicon.ico" />
-    <meta name="description" content="星焰作业板 Windows 桌面端下载：Win10/11 64 位、Win10/11 32 位、Win7/8 通用版。" />
+    <link rel="stylesheet" href="./download-modal/style.css?v=20261211a" />
+    <meta name="description" content="星焰作业板桌面端下载：Windows（Win10/11 64 位、32 位、Win7/8 通用版）与 Linux（AppImage、deb）。" />
     <style>
       :root {
         color-scheme: dark;
@@ -103,6 +104,18 @@
       .smart b { display: block; font-size: 15px; margin-bottom: 4px; }
       .smart span { color: var(--muted); font-size: 13px; line-height: 1.6; }
       .smart .btn { margin-top: 0; flex: 0 0 auto; padding: 0 22px; }
+      .smart-actions {
+        width: 100%;
+        max-width: 940px;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin: -4px 0 20px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .smart-actions .btn { margin-top: 0; padding: 0 22px; }
       .tips {
         max-width: 940px;
         width: 100%;
@@ -159,57 +172,118 @@
       .hist-links a:hover { text-decoration: underline; }
       footer { margin-top: 30px; color: #6f6157; font-size: 12px; text-align: center; line-height: 1.8; }
       footer a { color: #8c7c70; }
+      .section-title {
+        width: 100%;
+        max-width: 940px;
+        margin: 44px 0 6px;
+        font-size: 20px;
+        color: var(--text);
+        letter-spacing: 0.5px;
+      }
+      .section-title + .sub { margin: 4px 0 20px; }
     </style>
   </head>
   <body>
     <header>
       <img src="/logo.svg" alt="星焰作业板" />
-      <h1>星焰作业板 · Windows 桌面端</h1>
+      <h1>星焰作业板 · 桌面端</h1>
     </header>
     <p class="sub">
       与网页端同一套界面与功能，开机即用，支持自动更新。<br />
-      不确定该下哪个？直接选第一个「Win10/11 64 位版」，大多数电脑都适用。
+      Windows：不确定该下哪个，直接选第一个「Win10/11 64 位版」，大多数电脑都适用。<br />
+      Linux：优先选 AppImage（支持应用内更新），需要包管理器安装时选 deb。
     </p>
 
     <div class="smart">
       <div class="txt">
         <b>不知道选哪个？用这个</b>
-        <span>一键安装引导会自己判断系统版本与位数，自动下载并启动正确的安装包。约 283 KB，需要联网。</span>
+        <span>一键安装引导会自己判断系统版本与位数，自动下载并启动对应安装包；若系统弹出安全提示请允许运行。约 328 KB，需要联网。</span>
       </div>
-      <a class="btn" href="./StarflameWorkboard-Setup-1.3.5-1020.exe">一键安装（推荐新手）</a>
+      <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-Setup-1.4.0-1022.exe?v=20261211a">一键安装（推荐新手）</a>
+    </div>
+
+    <div class="smart-actions">
+      <button class="btn" type="button" data-open-download>智能选择下载通道</button>
+      <span>自动测速并选择可用通道，首个成功即选中，5 秒后自动开始下载。</span>
     </div>
 
     <div class="grid">
       <div class="card recommend" id="card-win10-x64">
         <h2>Win10 / 11 · 64 位 <span class="tag">推荐</span></h2>
         <p>适用于绝大多数教室一体机与办公电脑（Windows 10 / 11，64 位）。</p>
-        <div class="meta">安装包约 99 MB · 版本 1.3.5</div>
-        <a class="btn" href="./win10-x64/StarflameWorkboard-1.3.5-1020-x64.exe">下载安装包</a>
-        <a class="btn secondary" href="./win10-x64/StarflameWorkboard-1.3.5-1020-x64.zip">下载便携版（免安装）</a>
+        <div class="meta">安装包约 103 MB · 版本 1.4.0</div>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-1.4.0-1022-x64.exe">下载安装包</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-1.4.0-1022-x64.zip">下载便携版（免安装）</a>
       </div>
 
       <div class="card" id="card-win10-ia32">
         <h2>Win10 / 11 · 32 位</h2>
         <p>适用于 32 位的 Win10 / Win11 老一体机（系统属性里显示「32 位操作系统」）。</p>
-        <div class="meta">安装包约 94 MB · 版本 1.3.5</div>
-        <a class="btn" href="./win10-ia32/StarflameWorkboard-1.3.5-1020-ia32.exe">下载安装包</a>
-        <a class="btn secondary" href="./win10-ia32/StarflameWorkboard-1.3.5-1020-ia32.zip">下载便携版（免安装）</a>
+        <div class="meta">安装包约 99 MB · 版本 1.4.0</div>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-1.4.0-1022-ia32.exe">下载安装包</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-1.4.0-1022-ia32.zip">下载便携版（免安装）</a>
       </div>
 
       <div class="card" id="card-win7">
         <h2>Win7 / 8 / 8.1 通用版</h2>
         <p>适用于 Windows 7 SP1 及以上的老系统，32 位与 64 位系统都能安装。</p>
-        <div class="meta">安装包约 83 MB · 版本 1.3.5</div>
-        <a class="btn" href="./win7-ia32/StarflameWorkboard-1.3.5-1020-win7-ia32.exe">下载安装包</a>
-        <a class="btn secondary" href="./win7-ia32/StarflameWorkboard-1.3.5-1020-ia32.zip">下载便携版（免安装）</a>
+        <div class="meta">安装包约 86 MB · 版本 1.4.0</div>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-1.4.0-1022-win7-ia32.exe">下载安装包</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-1.4.0-1022-win7-ia32.zip">下载便携版（免安装）</a>
       </div>
     </div>
 
 
+    <h2 class="section-title">Linux 桌面端</h2>
+    <p class="sub">与 Windows 版同一套界面与功能；仅提供 x86_64（amd64）架构，要求 glibc 2.28 及以上。</p>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Linux · AppImage <span class="tag">推荐</span></h2>
+        <p>通用格式，适用于大多数发行版。需要系统已安装 <code>libfuse2</code>（Ubuntu 24.04 为 <code>libfuse2t64</code>）；若无法直接运行，可用 <code>--appimage-extract-and-run</code> 启动。</p>
+        <div class="meta">文件约 119 MB · 版本 1.4.0 · 支持应用内更新</div>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.AppImage">下载 AppImage</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.AppImage.asc">下载 .asc 签名</a>
+      </div>
+
+      <div class="card">
+        <h2>Linux · deb 安装包</h2>
+        <p>适用于 Debian / Ubuntu 系：<code>sudo apt install ./StarflameWorkboard-*.deb</code>；卸载用 <code>sudo apt remove starflame-workboard</code>。deb 版不参与应用内更新，新版本请回到本页下载。</p>
+        <div class="meta">文件约 97 MB · 版本 1.4.0 · amd64</div>
+        <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.deb">下载 deb</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/StarflameWorkboard-1.4.0-1022-x64.deb.asc">下载 .asc 签名</a>
+      </div>
+    </div>
+
+    <div class="tips">
+      <b>Linux 签名与校验</b><br />
+      AppImage 与 deb 都用「焰火工作室」自签名 GPG 密钥签名（deb 另带内嵌 origin 签名），公钥与校验清单如下：<br />
+      <code>gpg --import starflame-signing-key.asc</code><br />
+      <code>gpg --verify StarflameWorkboard-1.4.0-1022-x64.AppImage.asc StarflameWorkboard-1.4.0-1022-x64.AppImage</code><br />
+      <code>sha256sum -c SHA256SUMS</code><br />
+      deb 的包内签名用 <code>debsig-verify</code> 校验，政策文件见 debsig/ 目录。
+      <div class="fix-links">
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/SHA256SUMS">SHA256SUMS</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/SHA256SUMS.asc">SHA256SUMS.asc</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/starflame-signing-key.asc">公钥</a>
+        <a class="btn secondary" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/linux/debsig/starflame.pol">debsig 政策</a>
+      </div>
+    </div>
+
     <div class="history">
       <b>历史版本</b>
-      <span>下表为 1.0.0 – 1.3.4 的更新内容。安装包归档在 GitHub 与 Gitee 的发行版页面（GitHub 保留全部通道与版本，Gitee 受 1 GB 附件配额限制，早期版本只保留安装引导程序与增量更新文件）。</span>
+      <span>下表为 1.0.0 – 1.3.5 的更新内容。安装包归档在 GitHub 与 Gitee 的发行版页面（GitHub 保留全部通道与版本，Gitee 受 1 GB 附件配额限制，早期版本只保留安装引导程序与增量更新文件）。</span>
       <ul>
+        <li>
+          <div class="hist-head">
+            <b>v1.3.5</b><span class="hist-date">2026-12-07</span>
+          </div>
+          <p>大幅优化了液态玻璃的性能，液态玻璃可选 SVG 与 WebGL 两种折射渲染方式，更新功能集中在设置里，后台可编辑每个版本的更新日志</p>
+          <div class="hist-links">
+            <a href="https://github.com/StarFlame-Studio/StarFlame-Workboard/releases/tag/v1.3.5" target="_blank" rel="noopener">GitHub 发行版与安装包</a>
+            <a href="https://gitee.com/starflame-studio/starflame-workboard/releases/tag/v1.3.5" target="_blank" rel="noopener">Gitee 发行版</a>
+          </div>
+        </li>
         <li>
           <div class="hist-head">
             <b>v1.3.4</b><span class="hist-date">2026-12-04</span>
@@ -382,7 +456,7 @@
         然后回到「星焰作业板 → 设置 → 关于」点「检查更新」，这次会正常下载并自动安装。<br />
         脚本失败时手动导入：右键 <code>starflame.cer</code> → 安装证书 → 当前用户 →
         「将所有的证书都放入下列存储」→ 浏览 → 受信任的根证书颁发机构。<br />
-        也可以直接用上面的 1.3.4 安装包覆盖安装，已绑定的班级与本地缓存都不会丢。
+        也可以直接用上面的安装包覆盖安装，已绑定的班级与本地缓存都不会丢。
       </span>
       <div class="fix-links">
         <a class="btn secondary" href="./install-cert.bat">下载证书一键导入（.bat）</a>
@@ -391,10 +465,51 @@
     </div>
 
     <footer>
-      焰火工作室 · 星焰作业板 1.3.4（构建 1019）<br />
+      焰火工作室 · 星焰作业板 1.4.0（构建 1022）<br />
       <a href="/">返回网页版</a>
     </footer>
 
+    <script src="./download-modal/starflame-download-modal.iife.js?v=20261211a"></script>
+    <script>
+      // 智能下载通道弹窗：复用 download-experience 构建产物
+      (function () {
+        var api = window.StarflameDownloadModal
+        if (!api || typeof api.mountDownloadModal !== 'function') return
+        var modal = api.mountDownloadModal(document.body, { autoOpen: false })
+        function openModal(event) {
+          if (event) event.preventDefault()
+          modal.open()
+        }
+        document.querySelectorAll('[data-open-download]').forEach(function (el) {
+          el.addEventListener('click', openModal)
+        })
+        // 频道卡片里的安装包/便携版按钮也走同一套多通道选择：按链接文件名生成目标
+        function targetFromLink(link) {
+          var href = (link.getAttribute('href') || '').split('?')[0]
+          var filename = href.split('/').pop()
+          var match = filename.match(/-(\d+\.\d+\.\d+)-\d+/)
+          var version = match ? match[1] : '1.4.0'
+          var card = link.closest('.card')
+          var channelTag = card && card.id ? card.id.replace(/^card-/, '') : ''
+          return {
+            version: version,
+            platform: 'windows',
+            filename: filename,
+            channelTag: channelTag || undefined,
+            githubReleaseUrl: 'https://github.com/StarFlame-Studio/StarFlame-Workboard/releases/download/v' + version + '/' + filename
+          }
+        }
+        // 频道卡片里的安装包/便携版按钮走多通道选择弹窗；安装引导按钮直接下载 Setup（由 Setup 内部选择通道）
+        document.querySelectorAll('.grid .card a.btn[href]').forEach(function (link) {
+          link.addEventListener('click', function (event) {
+            event.preventDefault()
+            modal.open(targetFromLink(link))
+          })
+        })
+        var query = new URLSearchParams(location.search)
+        if (query.get('download') === '1' || query.get('open') === '1') openModal()
+      })()
+    </script>
     <script>
       // 32 位系统上把「Win10/11 32 位」卡片高亮，避免用户下错架构
       (function () {
