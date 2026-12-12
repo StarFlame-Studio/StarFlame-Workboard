@@ -157,6 +157,38 @@ node apps/desktop/scripts/pack.mjs linux-x64
 
 `process.env.APPIMAGE` 存在时才会启用应用内更新；因此从源码运行或 deb 安装时，「检查更新」返回的是禁用状态而不是报错。
 
+### 签名与校验（自签名）
+
+发布产物使用项目自签名 GPG 密钥签名，**在 `pack.mjs` 之后执行**：
+
+```bash
+node apps/desktop/scripts/sign-linux.mjs linux-x64
+# 等价于 npm run sign:linux-x64
+```
+
+脚本会：
+
+1. 给 deb 写入内嵌 `_gpgorigin` 签名（SHA-512）——等价于 `debsigs --sign=origin`，但显式用 SHA-512，因为新版 `debsig-verify` 默认拒绝 SHA-1；
+2. 把签名后的 deb 的 `sha512` / `size` 写回 `latest-linux.yml`；
+3. 生成 `SHA256SUMS`，并对 AppImage / deb / `latest-linux.yml` / `SHA256SUMS` 各出一份 `*.asc` 分离签名；
+4. 导出公钥与 debsig 校验政策：`starflame-signing-key.asc`、`debsig/starflame.pol`、`debsig/starflame.gpg`。
+
+使用者校验：
+
+```bash
+gpg --import starflame-signing-key.asc
+gpg --verify StarflameWorkboard-1.4.0-1022-x64.AppImage.asc StarflameWorkboard-1.4.0-1022-x64.AppImage
+sha256sum -c SHA256SUMS
+
+# deb 内嵌签名（需要 debsig 政策目录，keyring 目录名 = 密钥长 ID）
+sudo mkdir -p /etc/debsig/policies/13DF83C91C7F2F28 /usr/share/debsig/keyrings/13DF83C91C7F2F28
+sudo cp debsig/starflame.pol /etc/debsig/policies/13DF83C91C7F2F28/
+sudo cp debsig/starflame.gpg /usr/share/debsig/keyrings/13DF83C91C7F2F28/
+debsig-verify StarflameWorkboard-1.4.0-1022-x64.deb
+```
+
+注意：单独下载 `.deb` 时 apt 不会校验包内签名（apt 只校验仓库的 `Release` 签名）；内嵌签名主要给 `debsig-verify` 与离线分发用。密钥私钥只保存在构建机 `~/.gnupg`，不要入库。
+
 ## 主进程能力（window.sfDesktop）
 
 | 命名空间 | 方法 |

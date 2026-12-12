@@ -3,6 +3,8 @@
   "private": true,
   "version": "1.4.0",
   "description": "星焰作业板桌面端（Electron，Windows / Linux）",
+  "homepage": "https://zy.starflameleap.com",
+  "desktopName": "starflame-workboard.desktop",
   "author": {
     "name": "焰火工作室"
   },
@@ -18,7 +20,8 @@
     "pack:win10-x64": "node scripts/pack.mjs win10-x64",
     "pack:win10-ia32": "node scripts/pack.mjs win10-ia32",
     "pack:all": "node scripts/pack.mjs all",
-    "pack:linux-x64": "node scripts/pack.mjs linux-x64"
+    "pack:linux-x64": "node scripts/pack.mjs linux-x64",
+    "sign:linux-x64": "node scripts/sign-linux.mjs linux-x64"
   },
   "dependencies": {
     "electron-updater": "6.8.11"

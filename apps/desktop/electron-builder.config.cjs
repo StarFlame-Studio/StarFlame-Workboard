@@ -107,6 +107,8 @@ module.exports = {
   // Linux：AppImage 走应用内自更新，deb 交给系统包管理器（应用内只提示，不 pkexec 安装）
   linux: {
     icon: 'build/icon.png',
+    // 让窗口能关联到 .desktop 条目（任务栏图标/启动器分组），否则 Electron 用可执行名兜底
+    syncDesktopName: true,
     target: [
       { target: 'AppImage', arch: [ch.arch] },
       ...(ch.arch === 'x64' ? [{ target: 'deb', arch: ['x64'] }] : []),
