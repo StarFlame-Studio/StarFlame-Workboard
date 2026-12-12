@@ -197,9 +197,9 @@
     <div class="smart">
       <div class="txt">
         <b>不知道选哪个？用这个</b>
-        <span>一键安装引导会自己判断系统版本与位数，自动下载并启动对应安装包；若系统弹出安全提示请允许运行。约 328 KB，需要联网。</span>
+        <span>一键安装引导会自己判断系统版本与位数，自动下载并启动对应安装包；下载前会先测速选通道，若系统弹出安全提示请允许运行。约 328 KB，需要联网。</span>
       </div>
-      <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-Setup-1.4.0-1022.exe?v=20261211a">一键安装（推荐新手）</a>
+      <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.4.0/windows/StarflameWorkboard-Setup-1.4.0-1022.exe?v=20261211a" data-setup-download>一键安装（推荐新手）</a>
     </div>
 
     <div class="smart-actions">
@@ -510,6 +510,23 @@
           link.addEventListener('click', function (event) {
             event.preventDefault()
             modal.open(targetFromLink(link))
+          })
+        })
+        // 一键安装引导（Setup）也先进多通道弹窗：引导包同样从最快镜像取，Setup 再按系统自行选包体通道
+        document.querySelectorAll('[data-setup-download]').forEach(function (el) {
+          el.addEventListener('click', function (event) {
+            event.preventDefault()
+            var href = (el.getAttribute('href') || '').split('?')[0]
+            var filename = href.split('/').pop()
+            var match = filename.match(/-(\d+\.\d+\.\d+)-\d+/)
+            var version = match ? match[1] : '1.4.0'
+            modal.open({
+              version: version,
+              platform: 'windows',
+              filename: filename,
+              channelTag: 'win10-x64',
+              githubReleaseUrl: 'https://github.com/StarFlame-Studio/StarFlame-Workboard/releases/download/v' + version + '/' + filename
+            })
           })
         })
         var query = new URLSearchParams(location.search)
