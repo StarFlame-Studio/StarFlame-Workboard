@@ -477,6 +477,8 @@
     <script src="./download-modal/starflame-download-modal.iife.js?v=20261211a"></script>
     <script>
       // 智能下载通道弹窗：复用 download-experience 构建产物
+      // 约定（用户 2026-12-12 明确）：本页所有安装包/程序下载按钮都必须进多通道测速弹窗；
+      // 证书与签名校验类文件（.cer/.bat/.asc/SHA256SUMS/公钥/debsig 政策）保持直链，不进弹窗。
       (function () {
         var api = window.StarflameDownloadModal
         if (!api || typeof api.mountDownloadModal !== 'function') return
