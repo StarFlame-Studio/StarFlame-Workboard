@@ -1,5 +1,5 @@
 <template>
-  <template v-if="bg.enabled && wallpaperUrl">
+  <template v-if="bg.enabled && wallpaperUrl && (wallpaperBlobUrl || wallpaperSamplingBlocked)">
     <div class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
     <!-- 共享 WebGL 需要一张真实 <img> 当纹理源；只参与采样，肉眼不可见 -->
@@ -9,7 +9,7 @@
       alt=""
       aria-hidden="true"
       class="bg-image bg-image--source"
-      :src="wallpaperUrl"
+      :src="wallpaperDisplayUrl"
       @error="onBackdropImageError"
     />
   </template>
@@ -728,7 +728,7 @@ import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 import GlassSceneLayer from '@/components/ui/GlassSceneLayer.vue'
 import { glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig } from '@/lib/liquidGlassSettings'
-import { requestRedraw } from '@/lib/glassScene'
+import { failScene, requestRedraw } from '@/lib/glassScene'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
 import TimeCard from '@/components/TimeCard.vue'
@@ -1364,19 +1364,59 @@ watchEffect(() => {
 const backdropBroken = ref(false)
 const backdropReady = ref(false)
 
-function preloadWallpaper(url: string): void {
-  backdropBroken.value = false
-  backdropReady.value = false
-  if (!url) return
-  const probe = new Image()
-  probe.onload = () => {
-    backdropReady.value = true
+/**
+ * 壁纸统一入口：页面显示和 WebGL 采样必须是同一份字节。
+ *
+ * 以前同一张壁纸会被加载多次（预加载 Image、CSS background、隐藏 img、
+ * glassScene 里再 new Image 一次）。随机壁纸服务按请求随机时，
+ * 几次拿到的不是同一张图 —— 卡片里就会显示和背景完全不同的壁纸。
+ *
+ * 这里只取一次：fetch → blob → objectURL，背景与采样都指向它。
+ * 取不到（CORS / 404）时背景仍用原 URL 显示，但采样层放弃并回退逐卡 SVG。
+ */
+const wallpaperBlobUrl = ref('')
+const wallpaperSamplingBlocked = ref(false)
+/** 等待释放的旧 blob：用定时器而不是 rAF —— 后台标签页 rAF 会暂停，卸载后也会漏掉 */
+const pendingRevoke = new Set<string>()
+
+function scheduleRevoke(url: string): void {
+  pendingRevoke.add(url)
+  window.setTimeout(() => {
+    if (!pendingRevoke.delete(url)) return
+    URL.revokeObjectURL(url)
+  }, 0)
+}
+/** 请求序号：晚到的旧响应不能覆盖新壁纸 */
+let wallpaperSeq = 0
+
+async function prepareWallpaperBlob(url: string): Promise<void> {
+  const seq = ++wallpaperSeq
+  wallpaperSamplingBlocked.value = false
+  if (!url) {
+    backdropReady.value = false
+    return
   }
-  probe.onerror = () => {
+  try {
+    // 不传 credentials：默认 same-origin（同源带 Cookie，跨域本来就不带）
+    const res = await fetch(url)
+    if (!res.ok) throw new Error('HTTP ' + res.status)
+    const blob = await res.blob()
+    if (seq !== wallpaperSeq) return
+    const previous = wallpaperBlobUrl.value
+    wallpaperBlobUrl.value = URL.createObjectURL(blob)
+    backdropReady.value = true
+    backdropBroken.value = false
+    if (previous) scheduleRevoke(previous)
+  } catch {
+    if (seq !== wallpaperSeq) return
+    wallpaperSamplingBlocked.value = true
+    backdropReady.value = false
     backdropBroken.value = true
   }
-  probe.src = url
 }
+
+/** 页面背景实际使用的地址：优先 blob（与采样同源），否则退回原始 URL */
+const wallpaperDisplayUrl = computed(() => wallpaperBlobUrl.value || wallpaperUrl.value)
 
 // 作息时间表 -> 桌面主进程：上课时段暂停静默更新（网页端为空操作）
 watch(
@@ -1546,7 +1586,7 @@ const wallpaperUrl = computed(() => {
 })
 
 const bgImageStyle = computed(() => ({
-  backgroundImage: 'url(' + wallpaperUrl.value + ')',
+  backgroundImage: 'url(' + wallpaperDisplayUrl.value + ')',
   filter: 'blur(' + bg.value.blur + 'px)',
 }))
 
@@ -1605,11 +1645,16 @@ watch(
 watch(
   wallpaperUrl,
   (url) => {
-    preloadWallpaper(url)
+    void prepareWallpaperBlob(url)
     // 液态玻璃 WebGL 折射需要的背景纹理（SVG 模式不读它）
   },
   { immediate: true },
 )
+
+// CORS 拿不到字节时，采样层无法保证「和背景是同一张图」→ 直接永久失败、回退 SVG
+watch(wallpaperSamplingBlocked, (blocked) => {
+  if (blocked) failScene('wallpaper-cors')
+})
 
 /**
  * 性能：没有背景图时给 <html> 挂 .sf-glass-flat。
@@ -2682,6 +2727,13 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  // 让仍在飞行中的壁纸请求作废：它 resolve 后会比对 seq 直接退出，
+  // 否则会在组件卸载后创建出一个永远没人释放的 blob
+  wallpaperSeq += 1
+  // 释放当前与所有待释放的 blob，避免反复进出页面累积
+  if (wallpaperBlobUrl.value) URL.revokeObjectURL(wallpaperBlobUrl.value)
+  for (const url of pendingRevoke) URL.revokeObjectURL(url)
+  pendingRevoke.clear()
   window.clearTimeout(revealFallbackTimer)
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (autoDateTimer) window.clearInterval(autoDateTimer)
