@@ -112,6 +112,14 @@ const MIN_FREE_BYTES = 700 * 1024 * 1024
 const SPACE_RETRY_MS = 15 * 60 * 1000
 
 /**
+ * Linux 只有 AppImage 能在应用内自更新（electron-updater 的 AppImageUpdater 依赖
+ * $APPIMAGE 指向可写文件）。deb/rpm 由系统包管理器维护，应用内下载会要求提权、
+ * 还会和 apt 状态打架，所以这类安装直接关闭应用内更新，只提示走包管理器。
+ */
+const APPIMAGE_PATH = process.env.APPIMAGE && process.env.APPIMAGE.length > 0 ? process.env.APPIMAGE : ''
+const AUTO_UPDATE_SUPPORTED = process.platform !== 'linux' || APPIMAGE_PATH !== ''
+
+/**
  * 单次「检查更新」的最长等待（毫秒）。
  *
  * electron-updater 的 HTTP 请求没有设置超时：当首选更新节点被防火墙丢弃 SYN（黑洞）时，
@@ -415,8 +423,9 @@ async function startDownload(manual = false): Promise<void> {
 /**
  * 下载完成 → 静默安装。
  *
- * quitAndInstall(true, true) 会用 `/S --force-run --updated` 启动 NSIS 安装包：
- * 全程无界面、覆盖原目录、装完自动把应用重新拉起来，所以用户不需要点任何东西。
+ * Windows：quitAndInstall(true, true) 会用 `/S --force-run --updated` 启动 NSIS 安装包，
+ * 全程无界面、覆盖原目录、装完自动把应用重新拉起来，用户不需要点任何东西。
+ * Linux AppImage：安装器原地替换 AppImage 文件，静默参数无意义，传 false 即可。
  */
 function scheduleInstall(version?: string, force = false, ignoreGate = false): void {
   if (installStarted) return
@@ -454,7 +463,9 @@ function scheduleInstall(version?: string, force = false, ignoreGate = false): v
  * 空间不够等于把用户的应用删掉却装不回新版本。
  */
 async function hasEnoughDiskSpace(): Promise<{ ok: boolean; freeMb: number; installDir: string }> {
-  const installDir = dirname(app.getPath('exe'))
+  // AppImage 运行时 exe 位于只读临时挂载点，要看 AppImage 文件所在分区的空间；
+  // deb 安装则看真实安装目录
+  const installDir = APPIMAGE_PATH ? dirname(APPIMAGE_PATH) : dirname(app.getPath('exe'))
   try {
     const info = await statfs(installDir)
     const freeBytes = Number(info.bavail) * Number(info.bsize)
@@ -484,7 +495,7 @@ async function performInstall(version?: string): Promise<void> {
   try {
     // 先标记退出：否则「关闭即收进托盘」的逻辑会把退出拦下来
     setQuitting(true)
-    autoUpdater.quitAndInstall(true, true)
+    autoUpdater.quitAndInstall(process.platform === 'linux' ? false : true, true)
   } catch (err) {
     installStarted = false
     setQuitting(false)
@@ -533,6 +544,10 @@ function applyUpdateFeed(): void {
 export function setupAutoUpdate(): void {
   if (!app.isPackaged) {
     status = { state: 'disabled', message: '开发模式不检查更新' }
+    return
+  }
+  if (!AUTO_UPDATE_SUPPORTED) {
+    status = { state: 'disabled', message: 'deb 安装版请通过系统包管理器更新' }
     return
   }
   disableSignatureCheck()
@@ -656,6 +671,10 @@ export function stopAutoUpdate(): void {
 }
 
 export async function checkForUpdates(manual = false): Promise<UpdateStatus> {
+  if (!AUTO_UPDATE_SUPPORTED) {
+    push({ state: 'disabled', message: 'deb 安装版请通过系统包管理器更新' })
+    return status
+  }
   if (!app.isPackaged || checking || downloading || installStarted) return status
   // 用户主动检查更新时，之前点过「稍后」的版本也应该重新提示
   if (manual) resetUpdatePopupDismissal()

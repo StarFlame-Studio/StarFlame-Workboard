@@ -2,7 +2,7 @@
   "name": "@starflame/desktop",
   "private": true,
   "version": "1.4.0",
-  "description": "星焰作业板 Windows 桌面端（Electron）",
+  "description": "星焰作业板桌面端（Electron，Windows / Linux）",
   "author": {
     "name": "焰火工作室"
   },
@@ -17,7 +17,8 @@
     "pack:win7": "node scripts/pack.mjs win7-ia32",
     "pack:win10-x64": "node scripts/pack.mjs win10-x64",
     "pack:win10-ia32": "node scripts/pack.mjs win10-ia32",
-    "pack:all": "node scripts/pack.mjs all"
+    "pack:all": "node scripts/pack.mjs all",
+    "pack:linux-x64": "node scripts/pack.mjs linux-x64"
   },
   "dependencies": {
     "electron-updater": "6.8.11"

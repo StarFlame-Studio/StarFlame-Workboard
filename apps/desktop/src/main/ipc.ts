@@ -12,6 +12,7 @@ import { registerUpdateScheduleIpc } from './updateSchedule'
 import { destroyTray, hasTray, showMainWindow } from './tray'
 import { setQuitting } from './appState'
 import { uninstallSelf } from './uninstall'
+import { getAutostart, setAutostart } from './autostart'
 import { reflowNoticePopup, registerNoticePopupIpc, setNoticePosition } from './noticePopup'
 import { registerSystemVolumeIpc } from './systemVolume'
 import { hideUpdatePopup, reflowUpdatePopup, registerUpdatePopupIpc, setUpdatePopupActions } from './updatePopup'
@@ -104,22 +105,13 @@ export function registerIpcHandlers(): void {
     return true
   })
 
-  // 开机自启动：写入当前用户的 Run 项（与安装器里的勾选同一个开关）
-  ipcMain.handle('sf:app:autostart', () => {
-    try {
-      return { openAtLogin: app.getLoginItemSettings().openAtLogin }
-    } catch {
-      return { openAtLogin: false }
-    }
-  })
+  // 开机自启动：Windows 写注册表 Run 项，Linux 写 ~/.config/autostart/*.desktop
+  // （Electron 的 setLoginItemSettings 在 Linux 上是空操作，见 autostart.ts）
+  ipcMain.handle('sf:app:autostart', () => ({ openAtLogin: getAutostart() }))
   ipcMain.handle('sf:app:setAutostart', (_e, value: unknown) => {
     const open = value === true
-    try {
-      app.setLoginItemSettings({ openAtLogin: open, args: ['--autostart'] })
-      return { openAtLogin: app.getLoginItemSettings().openAtLogin }
-    } catch {
-      return { openAtLogin: !open }
-    }
+    setAutostart(open)
+    return { openAtLogin: getAutostart() }
   })
 
   // 后台远程卸载：静默运行卸载程序后退出，网页端不会走到这里

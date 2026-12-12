@@ -1,20 +1,22 @@
-# 星焰作业板 · Windows 桌面端
+# 星焰作业板 · Windows / Linux 桌面端
 
-Electron 包壳，直接复用 `apps/web` 的同一份 Vue 3 + Vuetify 3 渲染代码，UI、布局、交互逻辑与网页端完全一致。
+Electron 包壳，直接复用 `apps/web` 的同一份 Vue 3 + Vuetify 3 渲染代码，UI、布局、交互逻辑与网页端、各平台之间完全一致。
 
 ## 为什么是 Electron
 
 - 前端是 HTML/CSS/Vuetify 技术栈，换成 C++/Qt 或 Python 必须整套重画界面，无法做到「和网页端一样」；
 - Electron 自带 Chromium，Win7 SP1 与 Win10/11 都能跑，一体机触摸、全屏、离线缓存可复用同一套前端逻辑；
-- 用 CEF 手写浏览器壳的成本与直接使用 Electron 等价，还要自己解决打包、签名、自动更新。
+- 用 CEF 手写浏览器壳的成本与直接使用 Electron 等价，还要自己解决打包、签名、自动更新；
+- Linux 教室一体机越来越多，Electron 的 AppImage / deb 方案能复用同一套前端，不必为 Linux 单独维护另一套 UI。
 
-## 三通道（同一份源码，三套产物）
+## 通道（同一份源码，多套产物）
 
 | 通道 | Electron | 架构 | 适用系统 | 说明 |
 | --- | --- | --- | --- | --- |
 | `win7-ia32` | 22.3.27 | ia32 | Win7 SP1 / 8 / 8.1 / 10 / 11（32+64 位） | Chromium 108，Win7 最后被支持的 Electron 大版本 |
 | `win10-x64` | 33.4.11 | x64 | Win10 / 11 64 位 | 主力通道，性能与硬件加速最好 |
 | `win10-ia32` | 33.4.11 | ia32 | Win10 / 11 32 位老一体机 | 系统太老装不了 x64 版时使用 |
+| `linux-x64` | 33.4.11 | x64 | 主流 64 位发行版（Ubuntu / Debian / 统信 UOS / deepin 等） | 同时产出 AppImage（应用内自更新）与 deb（交给包管理器） |
 
 通道定义集中在 `scripts/channels.cjs`，新增通道只需在这里加一项。
 
@@ -33,7 +35,7 @@ Vite 构建目标见 `apps/web/vite.config.ts`（`build.target`）。
 
 ```
 apps/desktop
-├─ build/                NSIS 图标与安装校验片段（Win7 / Win10 各一份）
+├─ build/                NSIS 图标与安装校验片段（Win7 / Win10 各一份）、Linux 图标
 ├─ renderer/             渲染进程产物（由 apps/web 构建而来，不纳入版本库）
 ├─ scripts/
 │  ├─ channels.cjs       通道定义与更新源地址
@@ -59,8 +61,11 @@ node apps/desktop/scripts/build-renderer.mjs
 # 打包（产物在 apps/desktop/release/<channel>/）
 node apps/desktop/scripts/pack.mjs win10-x64
 node apps/desktop/scripts/pack.mjs win7-ia32
+node apps/desktop/scripts/pack.mjs linux-x64
 node apps/desktop/scripts/pack.mjs all
 ```
+
+`all` 只打当前构建机所属平台的通道（Windows 构建机打三个 Windows 通道，Linux 构建机打 `linux-x64`）。
 
 打包会用 npmmirror 的 Electron / electron-builder 二进制镜像，可用环境变量覆盖：
 `ELECTRON_MIRROR`、`ELECTRON_BUILDER_BINARIES_MIRROR`。
@@ -87,9 +92,17 @@ node apps/desktop/scripts/pack.mjs all
 
 每个通道产出：
 
+Windows 通道：
+
 - `StarflameWorkboard-<version>-<versionCode>-<arch>.exe`：NSIS 安装包（可选安装目录、创建桌面与开始菜单快捷方式）
 - `StarflameWorkboard-<version>-<versionCode>-<arch>.zip`：便携版（解压即用）
 - `latest.yml`：electron-updater 的更新清单（含 sha512 与 blockMap，以及客户端用来做数字比较的 `versionCode`）
+
+Linux 通道：
+
+- `StarflameWorkboard-<version>-<versionCode>-x64.AppImage`：单文件免安装版，支持应用内自动更新
+- `StarflameWorkboard-<version>-<versionCode>-x64.deb`：Debian 系安装包，更新交给 `apt`（应用内只提示，不弹提权）
+- `latest-linux.yml`：AppImage 的更新清单（字段与 `latest.yml` 相同，含 `versionCode`）
 
 打包脚本会自动把 `packages/shared/src/constants.ts` 里的 `APP_VERSION_CODE` 写成 `latest.yml` 的 `versionCode`，
 并校验 `APP_VERSION` 与 `apps/desktop/package.json` 的 `version` 一致（不一致直接报错退出）。
@@ -113,6 +126,37 @@ NSIS 安装包内的 `nsis-require-win7.nsh` / `nsis-require-win10.nsh` 会在�
 不满足时直接提示并中止，避免用户在错误系统上装出打不开的程序。
 覆盖发布时先上传带构建号的新文件，再切换 `latest.yml`；不要覆盖旧清单还在引用的包。显示版本号更低但构建号更高时（如 1.2.2/1012 → 1.2.1/1013），旧客户端仍按数字版本号自动升级。
 
+## Linux 版
+
+### 构建
+
+Linux 版**在 Linux 构建机上直接构建**，不需要 wine / NSIS：
+
+```bash
+node apps/desktop/scripts/pack.mjs linux-x64
+# 产物在 apps/desktop/release/linux-x64/
+```
+
+构建机需要 `fuse`（仅运行 AppImage 时需要，打包不需要）、`dpkg`/`fakeroot`（electron-builder 生成 deb 时自动使用）。
+图标是 `build/icon.png`（512×512，从 `apps/web/public/pwa-512.png` 复制而来），可执行名为 `starflame-workboard`。
+
+### 安装与运行
+
+- AppImage：`chmod +x StarflameWorkboard-*.AppImage` 后双击即可；部分发行版需先装 `libfuse2`（Ubuntu 24.04 为 `libfuse2t64`）；
+- deb：`sudo apt install ./StarflameWorkboard-*.deb`，装完在应用菜单出现「星焰作业板」，卸载用 `sudo apt remove starflame-workboard`；
+- 桌面端仍通过 `app://local` 加载前端、走平台层判断能力，网页端业务代码无需改。
+
+### 平台差异
+
+| 能力 | Windows | Linux |
+| --- | --- | --- |
+| 开机自启 | 注册表 `Run`（`loginItemSettings`） | 写 `~/.config/autostart/starflame-workboard.desktop`（XDG） |
+| 系统音量 | Core Audio（`svcl.exe` / WASAPI） | `wpctl` → `pactl` → `amixer` 三级回退，取不到时静默降级 |
+| 应用内更新 | NSIS 静默安装 | 仅 AppImage 自更新；deb 版提示走包管理器 |
+| 卸载 | 调用 NSIS 卸载器 | deb 走 `apt remove`，AppImage 直接删除文件（应用内提示） |
+
+`process.env.APPIMAGE` 存在时才会启用应用内更新；因此从源码运行或 deb 安装时，「检查更新」返回的是禁用状态而不是报错。
+
 ## 主进程能力（window.sfDesktop）
 
 | 命名空间 | 方法 |
@@ -122,6 +166,7 @@ NSIS 安装包内的 `nsis-require-win7.nsh` / `nsis-require-win10.nsh` 会在�
 | `cache` | `read(key)` `write(key, value)` `remove(key)` `list()`（userData/cache/*.json，单键上限 4MB） |
 | `update` | `status()` `check()` `download()` `install()` `onStatus(cb)` |
 | `print` | `page()` |
+| `autostart` | `autostart()` `setAutostart(on)`（Windows 注册表 / Linux XDG autostart） |
 
 前端通过 `apps/web/src/lib/platform` 访问：网页端自动降级为 Fullscreen API / localStorage / 空操作，
 因此**业务代码不要直接判断 `window.sfDesktop`**，统一走平台层。
@@ -158,4 +203,3 @@ node apps/desktop/scripts/build-bootstrap.mjs
 
 > `build/bootstrap.nsi` 必须保存为 **UTF-8 带 BOM**（`Unicode true` 要求），否则 makensis 报
 > `Bad text encoding`。`NSISdl` 只能下 http，不能用 https。
-

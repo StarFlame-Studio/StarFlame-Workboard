@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { app, ipcMain } from 'electron'
+import { getLinuxSystemVolume, setLinuxSystemVolume } from './systemVolumeLinux'
 
 /**
  * 系统主音量（Windows Core Audio）。
@@ -151,6 +152,8 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 
 /** 读取系统主音量（0~100）；不支持或失败返回 null */
 export function getSystemVolume(): Promise<number | null> {
+  // Linux 走 wpctl/pactl/amixer，与 Windows 共用同一条串行队列
+  if (process.platform === 'linux') return enqueue(getLinuxSystemVolume)
   if (!supported()) return Promise.resolve(null)
   return enqueue(async () => {
     const text = await run(['-Action', 'get'])
@@ -162,6 +165,10 @@ export function getSystemVolume(): Promise<number | null> {
 
 /** 设置系统主音量（0~100）；成功返回 true */
 export function setSystemVolume(level: number): Promise<boolean> {
+  if (process.platform === 'linux') {
+    const target = Math.max(0, Math.min(100, Math.round(level)))
+    return enqueue(() => setLinuxSystemVolume(target))
+  }
   if (!supported()) return Promise.resolve(false)
   const target = Math.max(0, Math.min(100, Math.round(level)))
   return enqueue(async () => {

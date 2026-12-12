@@ -171,6 +171,11 @@ function scheduleUninstaller(found: UninstallCommand, args: string[]): boolean {
 
 /** 静默卸载并退出应用 */
 export function uninstallSelf(): UninstallResult {
+  // Linux 没有 NSIS 卸载器：deb 由包管理器移除，AppImage 直接删文件。
+  // 远程卸载入口在 Linux 上返回明确原因，网页端设备页能看懂而不是「未找到卸载程序」。
+  if (process.platform !== 'win32') {
+    return { ok: false, message: 'Linux 版请通过包管理器卸载（deb）或删除 AppImage 文件' }
+  }
   const found = locateUninstaller()
   if (!found) {
     // 把安装目录带回回执：后台设备页能直接看到这台机器上找的是哪个目录，便于排查

@@ -4,6 +4,7 @@ const { CHANNELS, UPDATE_BASE_URL } = require('./scripts/channels.cjs')
 const channel = process.env.DESKTOP_CHANNEL || 'win10-x64'
 const ch = CHANNELS[channel]
 if (!ch) throw new Error('未知通道：' + channel)
+const isWin = ch.platform !== 'linux'
 
 const { versionCode } = require('./scripts/release-version.cjs')
 
@@ -67,12 +68,12 @@ module.exports = {
   files: ['dist/**/*', 'package.json', 'build/icon.ico'],
   extraResources: [
     { from: 'renderer', to: 'renderer' },
-    { from: 'build/icon.ico', to: 'icon.ico' },
+    isWin ? { from: 'build/icon.ico', to: 'icon.ico' } : { from: 'build/icon.png', to: 'icon.png' },
   ],
   asar: true,
   // 非 Windows 构建机（Linux/macOS）：让 electron-builder 自己下载便携版 Wine 11，
   // 用于编译 NSIS 安装包与生成卸载器；Windows 构建机上完全不使用
-  ...(process.platform === 'win32' ? {} : { toolsets: { wine: '1.0.1' } }),
+  ...(isWin && process.platform !== 'win32' ? { toolsets: { wine: '1.0.1' } } : {}),
   // normal 在体积上仅比 maximum 大约 8%，但打包速度提升数倍
   compression: 'normal',
   win: {
@@ -102,6 +103,33 @@ module.exports = {
     installerHeader: 'build/installerHeader.bmp',
     deleteAppDataOnUninstall: false,
     include: nsisExtra,
+  },
+  // Linux：AppImage 走应用内自更新，deb 交给系统包管理器（应用内只提示，不 pkexec 安装）
+  linux: {
+    icon: 'build/icon.png',
+    target: [
+      { target: 'AppImage', arch: [ch.arch] },
+      ...(ch.arch === 'x64' ? [{ target: 'deb', arch: ['x64'] }] : []),
+    ],
+    // 可执行名与包名都走 ASCII 小写，避免 deb 包名/中文路径兼容问题
+    executableName: 'starflame-workboard',
+    category: 'Education',
+    artifactName: 'StarflameWorkboard-${version}-' + versionCode + '-' + ch.arch + '.${ext}',
+    desktop: {
+      // electron-builder 26 的 desktop 结构是 { entry: { ... } }
+      entry: {
+        Name: '星焰作业板',
+        Comment: '教室作业看板',
+        Categories: 'Education;',
+      },
+    },
+  },
+  deb: {
+    // deb 必须带 Maintainer（邮箱），这里显式给，避免依赖 package.json 的 author.email
+    maintainer: '焰火工作室 <dev@starflameleap.com>',
+    priority: 'optional',
+    // 中文 productName 不能直接当 Debian 包名，这里固定 ASCII 小写
+    packageName: 'starflame-workboard',
   },
   publish: [{ provider: 'generic', url: UPDATE_BASE_URL + '/' + channel + '/', channel: 'latest' }],
 }
