@@ -1,4 +1,4 @@
-name: Build Windows EXE
+name: Build & Release Desktop
 
 on:
   workflow_dispatch:
@@ -9,10 +9,19 @@ on:
 permissions:
   contents: write
 
+env:
+  ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+  ELECTRON_BUILDER_BINARIES_MIRROR: https://npmmirror.com/mirrors/electron-builder-binaries/
+
 jobs:
-  build-windows-exe:
+  windows:
+    name: Windows ${{ matrix.channel }}
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [win10-x64, win10-ia32, win7-ia32]
     defaults:
       run:
         shell: pwsh
@@ -40,52 +49,146 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @starflame/shared build
 
-      - name: Build Windows EXE (win10-x64)
-        run: pnpm --filter @starflame/desktop pack:win10-x64
+      - name: Build ${{ matrix.channel }}
+        run: node apps/desktop/scripts/pack.mjs ${{ matrix.channel }}
 
-      - name: Stage release artifacts
+      - name: Build bootstrap installer
+        if: matrix.channel == 'win10-x64'
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = (Get-Content 'apps/desktop/package.json' -Raw | ConvertFrom-Json).version
-          $releaseDir = 'apps/desktop/release/win10-x64'
-          $stageDir = 'apps/desktop/release/dist-win'
+          if (-not $env:MAKENSIS -and -not (Test-Path 'apps/desktop/scripts/build-bootstrap.mjs')) {
+            throw '缺少 apps/desktop/scripts/build-bootstrap.mjs'
+          }
+          $cache = Join-Path $env:LOCALAPPDATA 'electron-builder\Cache'
+          if (-not $env:MAKENSIS -and (Test-Path $cache)) {
+            $found = Get-ChildItem $cache -Recurse -Filter makensis.exe -ErrorAction SilentlyContinue |
+              Select-Object -First 1 -ExpandProperty FullName
+            if ($found) {
+              $env:MAKENSIS = $found
+              "MAKENSIS=$found" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+          if (-not $env:MAKENSIS) {
+            choco install nsis -y --no-progress
+            $env:MAKENSIS = 'C:\Program Files (x86)\NSIS\makensis.exe'
+            "MAKENSIS=$($env:MAKENSIS)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          node apps/desktop/scripts/build-bootstrap.mjs
+
+      - name: Stage release artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $channel = '${{ matrix.channel }}'
+          $releaseDir = "apps/desktop/release/$channel"
+          $stageDir = "apps/desktop/release/dist-$channel"
           if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
           New-Item -ItemType Directory -Path $stageDir | Out-Null
 
-          $exe = Get-ChildItem $releaseDir -Filter 'StarflameWorkboard-*-x64.exe' | Select-Object -First 1
-          $zip = Get-ChildItem $releaseDir -Filter 'StarflameWorkboard-*-x64.zip' | Select-Object -First 1
-          if (-not $exe -or -not $zip) { throw "未找到 win10-x64 构建产物: $releaseDir" }
+          Get-ChildItem $releaseDir -File |
+            Where-Object { $_.Extension -in '.exe', '.zip', '.blockmap' -or $_.Name -eq 'latest.yml' } |
+            Copy-Item -Destination $stageDir
 
-          # 保留原始通道命名：应用内更新从 GitHub Release 下载时按 latest.yml 中的文件名取包
-          Copy-Item $exe.FullName (Join-Path $stageDir $exe.Name)
-          Copy-Item $zip.FullName (Join-Path $stageDir $zip.Name)
-          Copy-Item (Join-Path $releaseDir 'latest.yml') (Join-Path $stageDir 'latest.yml')
-          $blockmap = Get-ChildItem $releaseDir -Filter '*.blockmap' | Select-Object -First 1
-          if ($blockmap) { Copy-Item $blockmap.FullName (Join-Path $stageDir $blockmap.Name) }
+          if ($channel -eq 'win10-x64') {
+            Get-ChildItem 'apps/desktop/release/bootstrap' -Filter 'StarflameWorkboard-Setup-*.exe' -File |
+              Copy-Item -Destination $stageDir
+            Get-ChildItem 'apps/desktop/release/bootstrap' -Filter 'StarflameWorkboard-Setup-*.exe' -File |
+              ForEach-Object { Copy-Item $_.FullName (Join-Path $stageDir "Starflame-Workboard-Setup.exe") }
+          }
 
-          # 固定命名产物：安装包与便携版分开
-          Copy-Item $exe.FullName (Join-Path $stageDir "Starflame-Workboard-Setup-$version.exe")
-          Copy-Item $zip.FullName (Join-Path $stageDir "Starflame-Workboard-Portable-$version.zip")
+          Get-ChildItem $stageDir -File | Format-Table Name, Length
 
-          Get-ChildItem $stageDir | Format-Table Name, Length
-
-      - name: Upload Windows EXE artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Starflame-Workboard-Windows
-          path: apps/desktop/release/dist-win/*
+          name: windows-${{ matrix.channel }}
+          path: apps/desktop/release/dist-${{ matrix.channel }}/*
           if-no-files-found: error
           retention-days: 30
 
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+          run_install: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install Linux packaging tools
+        run: sudo apt-get update && sudo apt-get install -y fakeroot dpkg
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @starflame/shared build
+
+      - name: Build linux-x64
+        run: node apps/desktop/scripts/pack.mjs linux-x64
+
+      - name: Stage release artifacts
+        shell: bash
+        run: |
+          set -e
+          stage="apps/desktop/release/dist-linux-x64"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          find apps/desktop/release/linux-x64 -maxdepth 1 -type f \
+            \( -name '*.AppImage' -o -name '*.deb' -o -name '*.blockmap' -o -name 'latest-linux.yml' \) \
+            -exec cp -t "$stage" {} +
+          ls -la "$stage"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64
+          path: apps/desktop/release/dist-linux-x64/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Collect release assets
+        shell: bash
+        run: |
+          set -e
+          mkdir -p release-assets
+          find dist -type f \
+            \( -name '*.exe' -o -name '*.zip' -o -name '*.blockmap' \
+               -o -name '*.AppImage' -o -name '*.deb' \) \
+            -exec cp -n {} release-assets/ \;
+          ls -la release-assets
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            apps/desktop/release/dist-win/Starflame-Workboard-Setup-*.exe
-            apps/desktop/release/dist-win/Starflame-Workboard-Portable-*.zip
-            apps/desktop/release/dist-win/StarflameWorkboard-*-x64.exe
-            apps/desktop/release/dist-win/StarflameWorkboard-*-x64.exe.blockmap
-            apps/desktop/release/dist-win/latest.yml
+          files: release-assets/*
           fail_on_unmatched_files: false
           generate_release_notes: true
