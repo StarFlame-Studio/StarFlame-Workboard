@@ -1,0 +1,91 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+          run_install: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @starflame/shared build
+
+      - name: Build Windows EXE (win10-x64)
+        run: pnpm --filter @starflame/desktop pack:win10-x64
+
+      - name: Stage release artifacts
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content 'apps/desktop/package.json' -Raw | ConvertFrom-Json).version
+          $releaseDir = 'apps/desktop/release/win10-x64'
+          $stageDir = 'apps/desktop/release/dist-win'
+          if (Test-Path $stageDir) { Remove-Item $stageDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $stageDir | Out-Null
+
+          $exe = Get-ChildItem $releaseDir -Filter 'StarflameWorkboard-*-x64.exe' | Select-Object -First 1
+          $zip = Get-ChildItem $releaseDir -Filter 'StarflameWorkboard-*-x64.zip' | Select-Object -First 1
+          if (-not $exe -or -not $zip) { throw "未找到 win10-x64 构建产物: $releaseDir" }
+
+          # 保留原始通道命名：应用内更新从 GitHub Release 下载时按 latest.yml 中的文件名取包
+          Copy-Item $exe.FullName (Join-Path $stageDir $exe.Name)
+          Copy-Item $zip.FullName (Join-Path $stageDir $zip.Name)
+          Copy-Item (Join-Path $releaseDir 'latest.yml') (Join-Path $stageDir 'latest.yml')
+          $blockmap = Get-ChildItem $releaseDir -Filter '*.blockmap' | Select-Object -First 1
+          if ($blockmap) { Copy-Item $blockmap.FullName (Join-Path $stageDir $blockmap.Name) }
+
+          # 固定命名产物：安装包与便携版分开
+          Copy-Item $exe.FullName (Join-Path $stageDir "Starflame-Workboard-Setup-$version.exe")
+          Copy-Item $zip.FullName (Join-Path $stageDir "Starflame-Workboard-Portable-$version.zip")
+
+          Get-ChildItem $stageDir | Format-Table Name, Length
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Starflame-Workboard-Windows
+          path: apps/desktop/release/dist-win/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            apps/desktop/release/dist-win/Starflame-Workboard-Setup-*.exe
+            apps/desktop/release/dist-win/Starflame-Workboard-Portable-*.zip
+            apps/desktop/release/dist-win/StarflameWorkboard-*-x64.exe
+            apps/desktop/release/dist-win/StarflameWorkboard-*-x64.exe.blockmap
+            apps/desktop/release/dist-win/latest.yml
+          fail_on_unmatched_files: false
+          generate_release_notes: true
