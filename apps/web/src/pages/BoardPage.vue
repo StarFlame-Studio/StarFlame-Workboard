@@ -210,19 +210,42 @@
   <template v-if="layoutMode === 'wall'">
     <v-container class="wall-window no-select" fluid>
       <div class="wall">
-        <aside class="wall-rail">
-          <time-card
+        <aside class="wall-rail" :class="{ 'is-editing': layoutEditing }">
+          <div
             v-if="showTime"
-            class="wall-rail-time"
-            :bell="bellOffsetConfig"
-            :use12h="clock12h"
-            :weekly="weeklySchedule"
-          />
+            class="wall-rail-item wall-rail-time"
+            :class="{ 'is-editing': layoutEditing }"
+          >
+            <time-card
+              :bell="bellOffsetConfig"
+              :use12h="clock12h"
+              :weekly="weeklySchedule"
+            />
+            <div v-if="layoutEditing" class="wall-rail-controls">
+              <button
+                class="rail-ctrl"
+                title="编辑时间卡片"
+                type="button"
+                @click.stop="editRailCard('time')"
+              >
+                <v-icon size="16">mdi-pencil-outline</v-icon>
+              </button>
+              <button
+                class="rail-ctrl rail-ctrl-danger"
+                title="移除时间卡片"
+                type="button"
+                @click.stop="removeRailCard(TIME_CARD_KEY, '时间卡片')"
+              >
+                <v-icon size="16">mdi-delete-outline</v-icon>
+              </button>
+            </div>
+          </div>
 
           <div
             v-if="!isMobile && showAttendance && board.students.length > 0"
-            class="wall-att"
-            @click="attDialogOpen = true"
+            class="wall-rail-item wall-att"
+            :class="{ 'is-editing': layoutEditing }"
+            @click="!layoutEditing && (attDialogOpen = true)"
           >
             <LiquidGlass />
             <div class="wall-att-head">
@@ -238,21 +261,87 @@
               <span v-if="attendance.lateCount > 0" class="text-warning">迟到 {{ attendance.lateCount }}</span>
               <span v-if="attendance.absent === 0 && attendance.lateCount === 0" class="text-success">全勤</span>
             </div>
+            <div v-if="layoutEditing" class="wall-rail-controls">
+              <button
+                class="rail-ctrl"
+                title="编辑出勤统计"
+                type="button"
+                @click.stop="editRailCard('attendance')"
+              >
+                <v-icon size="16">mdi-pencil-outline</v-icon>
+              </button>
+              <button
+                class="rail-ctrl rail-ctrl-danger"
+                title="移除出勤统计"
+                type="button"
+                @click.stop="removeRailCard(ATTENDANCE_CARD_KEY, '出勤统计')"
+              >
+                <v-icon size="16">mdi-delete-outline</v-icon>
+              </button>
+            </div>
           </div>
 
-          <div v-if="visibleExams.length > 0" class="wall-rail-exams">
-            <concise-exam-card
-              v-for="exam in visibleExams"
-              :key="'wall-exam-' + exam.id"
-              class="wall-rail-exam"
-              :content-style="contentStyle"
-              :exam="exam"
-              :subjects="board.subjects"
-              @open="openExamDetail"
-            />
+          <div
+            v-if="showExams"
+            class="wall-rail-item wall-rail-exams"
+            :class="{ 'is-editing': layoutEditing }"
+          >
+            <div class="wall-rail-exams-scroll">
+              <concise-exam-card
+                v-for="exam in visibleExams"
+                :key="'wall-exam-' + exam.id"
+                class="wall-rail-exam"
+                :content-style="contentStyle"
+                :exam="exam"
+                :subjects="board.subjects"
+                @open="openExamDetail"
+              />
+            </div>
+            <div v-if="layoutEditing" class="wall-rail-controls">
+              <button
+                class="rail-ctrl"
+                title="编辑考试卡片"
+                type="button"
+                @click.stop="editRailCard('exam')"
+              >
+                <v-icon size="16">mdi-pencil-outline</v-icon>
+              </button>
+              <button
+                class="rail-ctrl rail-ctrl-danger"
+                title="移除考试卡片"
+                type="button"
+                @click.stop="removeRailCard(EXAM_CARD_KEY, '考试卡片')"
+              >
+                <v-icon size="16">mdi-delete-outline</v-icon>
+              </button>
+            </div>
           </div>
 
-          <hitokoto-card v-if="showHitokoto" class="wall-rail-hitokoto" />
+          <div
+            v-if="showHitokoto"
+            class="wall-rail-item wall-rail-hitokoto"
+            :class="{ 'is-editing': layoutEditing }"
+          >
+            <hitokoto-card />
+            <div v-if="layoutEditing" class="wall-rail-controls">
+              <button
+                class="rail-ctrl"
+                title="编辑一言卡片"
+                type="button"
+                @click.stop="editRailCard('hitokoto')"
+              >
+                <v-icon size="16">mdi-pencil-outline</v-icon>
+              </button>
+              <button
+                class="rail-ctrl rail-ctrl-danger"
+                title="移除一言卡片"
+                type="button"
+                @click.stop="removeRailCard(HITOKOTO_CARD_KEY, '一言卡片')"
+              >
+                <v-icon size="16">mdi-delete-outline</v-icon>
+              </button>
+            </div>
+          </div>
         </aside>
 
         <section class="wall-main">
@@ -286,7 +375,7 @@
               :key="card.key"
               class="wall-card"
               :class="{ 'is-empty': !card.content }"
-              @click="openEditorById(card.key)"
+              @click="!layoutEditing && openEditorById(card.key)"
             >
               <LiquidGlass />
               <header class="wall-card-head">
@@ -452,14 +541,16 @@
   </v-main>
 
   <!-- ===== 布局编辑模式：底部居中的「编辑布局」按钮 / 组件库面板 ===== -->
-  <div v-if="dataReady && layoutMode === 'classic'" class="layout-edit-dock">
+  <div v-if="dataReady" class="layout-edit-dock">
     <v-expand-transition>
       <v-card v-if="layoutEditing" border class="layout-lib" elevation="6" rounded="xl">
         <LiquidGlass />
         <div class="layout-lib-head">
           <v-icon class="mr-1" color="primary" size="small">mdi-view-grid-outline</v-icon>
           <span>组件库</span>
-          <span class="layout-lib-tip">拖到卡片上放置，或点一下加到末尾</span>
+          <span class="layout-lib-tip">
+            {{ layoutMode === 'wall' ? '点一下添加或移除左栏卡片' : '拖到卡片上放置，或点一下加到末尾' }}
+          </span>
           <v-spacer />
           <v-btn icon="mdi-restore" size="x-small" title="恢复默认布局" variant="text" @click="confirmResetLayout" />
           <v-btn icon="mdi-close" size="x-small" title="完成编辑" variant="text" @click="exitLayoutEdit" />
@@ -470,7 +561,7 @@
             :key="entry.key"
             class="layout-lib-item"
             :class="{ 'is-added': entry.added }"
-            :title="entry.added ? '已在看板上' : '拖到卡片上放置'"
+            :title="entry.added ? '已在看板上' : layoutMode === 'wall' ? '点一下添加' : '拖到卡片上放置'"
             @pointerdown="startLibraryDrag($event, entry)"
             @click="tapLibraryEntry(entry)"
           >
@@ -767,6 +858,7 @@ import { boardDrag, beginBoardDrag, cancelBoardDrag, draggedRecently } from '@/l
 import {
   EXTRA_KEYS,
   ATTENDANCE_CARD_KEY,
+  EXAM_CARD_KEY,
   HITOKOTO_CARD_KEY,
   TIME_CARD_KEY,
   addCardToLayout,
@@ -2049,10 +2141,19 @@ const wallCards = computed(() => {
 })
 
 const showTime = computed(() => cardVisible(TIME_CARD_KEY, showTimeCardSetting.value))
-const showAttendance = computed(() => cardVisible(ATTENDANCE_CARD_KEY, boolSetting(settings.value, 'display.showAttendance', false)))
+const showAttendanceSetting = computed(() =>
+  boolSetting(settings.value, 'display.showAttendance', false),
+)
+const showAttendance = computed(() =>
+  cardVisible(ATTENDANCE_CARD_KEY, showAttendanceSetting.value),
+)
 // 考试期间（「考试看板联动」里开了「考试中收起一言」）自动隐藏一言卡片，考试结束后自动恢复
 const showHitokoto = computed(
   () => cardVisible(HITOKOTO_CARD_KEY, showHitokotoSetting.value) && !shouldHideHitokoto(),
+)
+// 作业墙左栏的考试卡组：布局编辑可隐藏，且必须至少选中一场考试
+const showExams = computed(
+  () => cardVisible(EXAM_CARD_KEY, true) && visibleExams.value.length > 0,
 )
 
 // ---------- 布局编辑模式 ----------
@@ -2060,7 +2161,6 @@ const showHitokoto = computed(
 const layoutEditing = ref(false)
 
 function enterLayoutEdit(): void {
-  if (layoutMode.value !== 'classic') return
   layoutEditing.value = true
 }
 
@@ -2074,10 +2174,27 @@ function toggleLayoutEdit(): void {
   else enterLayoutEdit()
 }
 
-/** 切换到作业墙布局时编辑模式不适用（侧栏结构不同），直接退出 */
-watch(layoutMode, (mode) => {
-  if (mode !== 'classic') exitLayoutEdit()
-})
+/** 切换布局时退出编辑模式，避免拖动状态残留 */
+watch(layoutMode, () => exitLayoutEdit())
+
+/** 作业墙左栏固定卡片的「编辑」按钮：跳到对应设置入口 */
+function editRailCard(kind: 'time' | 'attendance' | 'exam' | 'hitokoto'): void {
+  if (kind === 'time') {
+    navigateWithQuery('settings', { tab: 'display' })
+  } else if (kind === 'attendance') {
+    attDialogOpen.value = true
+  } else if (kind === 'exam') {
+    openExamPicker()
+  } else {
+    navigateWithQuery('settings', { tab: 'hitokoto' })
+  }
+}
+
+/** 作业墙左栏固定卡片的「移除」按钮（只是隐藏，可从组件库加回） */
+function removeRailCard(key: string, label: string): void {
+  removeCardFromLayout(key)
+  notify('已移除「' + label + '」')
+}
 
 const ghostStyle = computed(() => ({
   transform: 'translate(' + (boardDrag.x + 12) + 'px, ' + (boardDrag.y + 12) + 'px)',
@@ -2104,7 +2221,61 @@ const EXTRA_LIBRARY: Array<{ kind: ExtraKind; label: string; icon: string }> = [
   { kind: 'whiteboard', label: '手写板', icon: 'mdi-pencil-outline' },
 ]
 
+/** 作业墙左栏固定卡片的组件库条目：点一下在「添加」与「移除」之间切换 */
+const wallLibraryEntries = computed<LibraryEntry[]>(() => {
+  function toggle(key: string, label: string, fallback: boolean, needsShown: boolean): void {
+    if (cardVisible(key, fallback)) {
+      removeCardFromLayout(key)
+      notify('已移除「' + label + '」')
+      return
+    }
+    addCardToLayout(key, null, layoutKeys.value, needsShown)
+    notify('已添加「' + label + '」')
+  }
+  return [
+    {
+      key: 'lib-wall-time',
+      label: '时间卡片',
+      icon: 'mdi-clock-outline',
+      added: cardVisible(TIME_CARD_KEY, showTimeCardSetting.value),
+      onTap: () => toggle(TIME_CARD_KEY, '时间卡片', showTimeCardSetting.value, !showTimeCardSetting.value),
+    },
+    ...(isMobile.value || board.students.length === 0
+      ? []
+      : [
+          {
+            key: 'lib-wall-attendance',
+            label: '出勤统计',
+            icon: 'mdi-account-group',
+            added: cardVisible(ATTENDANCE_CARD_KEY, showAttendanceSetting.value),
+            onTap: () =>
+              toggle(
+                ATTENDANCE_CARD_KEY,
+                '出勤统计',
+                showAttendanceSetting.value,
+                !showAttendanceSetting.value,
+              ),
+          },
+        ]),
+    {
+      key: 'lib-wall-exam',
+      label: '考试卡片',
+      icon: 'mdi-calendar-check',
+      added: cardVisible(EXAM_CARD_KEY, true),
+      onTap: () => toggle(EXAM_CARD_KEY, '考试卡片', true, false),
+    },
+    {
+      key: 'lib-wall-hitokoto',
+      label: '一言卡片',
+      icon: 'mdi-comment-quote-outline',
+      added: cardVisible(HITOKOTO_CARD_KEY, showHitokotoSetting.value),
+      onTap: () => toggle(HITOKOTO_CARD_KEY, '一言卡片', showHitokotoSetting.value, !showHitokotoSetting.value),
+    },
+  ]
+})
+
 const libraryEntries = computed<LibraryEntry[]>(() => {
+  if (layoutMode.value === 'wall') return wallLibraryEntries.value
   const state = boardLayout.value
   const entries: LibraryEntry[] = [
     {
@@ -2159,6 +2330,8 @@ const libraryEntries = computed<LibraryEntry[]>(() => {
 
 function startLibraryDrag(event: PointerEvent, entry: LibraryEntry): void {
   if (!layoutEditing.value) return
+  // 作业墙左栏不支持拖拽排序，点一下即可添加 / 取消隐藏
+  if (layoutMode.value !== 'classic') return
   beginBoardDrag(event, {
     kind: 'library',
     key: entry.key,
@@ -3227,8 +3400,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
-  gap: 12px;
+  min-height: 0;
   max-height: 55%;
+}
+
+.wall-rail-exams-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -3244,6 +3425,60 @@ onBeforeUnmount(() => {
   min-height: 96px;
   max-height: 240px;
   overflow: hidden;
+}
+
+/* 左栏固定卡片的包裹层：编辑模式下的按钮挂在右上角 */
+.wall-rail-item {
+  position: relative;
+  min-width: 0;
+}
+
+.wall-rail-item > :not(.wall-rail-controls) {
+  width: 100%;
+}
+
+.wall-rail-item.is-editing > :not(.wall-rail-controls) {
+  pointer-events: none;
+}
+
+.wall-rail.is-editing .wall-rail-item {
+  border-radius: var(--r-lg, 22px);
+  outline: 1px dashed rgba(var(--v-theme-primary), 0.5);
+  outline-offset: 3px;
+}
+
+.wall-rail-controls {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+}
+
+.rail-ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 0.15s ease;
+}
+
+.rail-ctrl:hover {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.rail-ctrl-danger:hover {
+  background: rgba(220, 38, 38, 0.85);
 }
 
 .wall-att {

@@ -33,6 +33,8 @@ export const EXTRA_KEY_LIST = Object.values(EXTRA_KEYS)
 export const TIME_CARD_KEY = 'time-card'
 export const HITOKOTO_CARD_KEY = 'hitokoto-card'
 export const ATTENDANCE_CARD_KEY = 'attendance-card'
+/** 作业墙左栏的「考试卡片」组（classic 布局的考试卡各自有独立 key） */
+export const EXAM_CARD_KEY = 'exam-card'
 
 export const FONT_SCALE_MIN = 0.6
 export const FONT_SCALE_MAX = 1.8
