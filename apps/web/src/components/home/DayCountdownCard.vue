@@ -22,7 +22,8 @@
 
       <template v-if="cardItem">
         <div class="day-countdown-name">{{ cardItem.name }}</div>
-        <div v-if="cardItem.days > 0" class="day-countdown-value num">
+        <div v-if="cardItem.ongoing" class="day-countdown-value num is-today">假期中</div>
+        <div v-else-if="cardItem.days > 0" class="day-countdown-value num">
           {{ cardItem.days }}<span class="day-countdown-unit">天</span>
         </div>
         <div v-else-if="cardItem.days === 0" class="day-countdown-value num is-today">就是今天</div>
@@ -69,12 +70,15 @@
         </div>
 
         <template v-if="tab === 'holiday'">
+          <div v-if="holidays.length === 0" class="day-empty">暂无节假日数据</div>
           <div v-for="item in holidays" :key="item.id" class="day-row">
             <div class="day-row-main">
               <div class="day-row-name">{{ item.name }}</div>
               <div class="day-row-date">{{ holidayRange(item) }}</div>
             </div>
-            <div class="day-row-days" :class="{ 'is-past': item.days < 0 }">{{ daysText(item.days) }}</div>
+            <div class="day-row-days" :class="{ 'is-past': item.days < 0 && !item.ongoing }">
+              {{ item.ongoing ? '假期中' : daysText(item.days) }}
+            </div>
           </div>
         </template>
 
@@ -140,7 +144,7 @@ const manualList = ref<ManualCountdown[]>([])
 const newName = ref('')
 const newDate = ref('')
 
-const holidays = computed(() => holidayItems(now.value))
+const holidays = computed(() => holidayItems(now.value).filter((item) => item.ongoing || item.days >= 0))
 const manualItems = computed(() => manualCountdownItems(manualList.value, now.value))
 const cardItem = computed(() => pickCardItem(manualList.value, now.value))
 const cardSourceLabel = computed(() => (manualList.value.length > 0 ? '我的倒数日' : '法定节假日'))

@@ -53,6 +53,8 @@ export interface CountdownItem {
   end?: string
   /** 距今天数：正数为还有 N 天，0 为今天，负数为已过 N 天 */
   days: number
+  /** 节假日专用：今天正处在假期区间内 */
+  ongoing?: boolean
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -135,13 +137,17 @@ export function manualCountdownItems(list: ManualCountdown[], now: Date): Countd
 
 /** 全部法定节假日（按日期升序），附距今天数 */
 export function holidayItems(now: Date): CountdownItem[] {
-  return HOLIDAYS.map((holiday) => ({
-    id: holiday.name + '|' + holiday.start,
-    name: holiday.name,
-    date: holiday.start,
-    end: holiday.end,
-    days: daysUntil(holiday.start, now),
-  })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+  return HOLIDAYS.map((holiday) => {
+    const days = daysUntil(holiday.start, now)
+    return {
+      id: holiday.name + '|' + holiday.start,
+      name: holiday.name,
+      date: holiday.start,
+      end: holiday.end,
+      days,
+      ongoing: days <= 0 && daysUntil(holiday.end, now) >= 0,
+    }
+  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }
 
 /**
@@ -154,5 +160,5 @@ export function pickCardItem(manualList: ManualCountdown[], now: Date): Countdow
     return items.find((item) => item.days >= 0) ?? items[0] ?? null
   }
   const holidays = holidayItems(now)
-  return holidays.find((item) => item.days >= 0) ?? holidays[holidays.length - 1] ?? null
+  return holidays.find((item) => item.ongoing || item.days >= 0) ?? holidays[holidays.length - 1] ?? null
 }
