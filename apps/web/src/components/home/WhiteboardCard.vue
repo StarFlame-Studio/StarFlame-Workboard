@@ -19,7 +19,7 @@
     />
     <div v-if="readOnly" class="whiteboard-readonly">当前为只读模式</div>
     <div v-if="ready && !disabled && !readOnly && showSyncBadge" class="whiteboard-sync" :class="'is-' + syncState" :title="syncTitle">
-      <span class="wb-sync-dot" />{{ syncLabel }}
+      <span class="wb-sync-dot" />{{ syncLabel }}<span v-if="syncDetail" class="wb-sync-detail">{{ syncDetail }}</span>
     </div>
 
     <div v-if="ready && !started && !disabled" class="whiteboard-start">
@@ -109,6 +109,7 @@ import {
 } from '@/lib/whiteboardStore'
 import { strokesToSvg } from '@/lib/whiteboardSvg'
 import { useBoardStore } from '@/stores/board'
+import { useSessionStore } from '@/stores/session'
 import { LOCAL_CLASS_ID } from '@/lib/dataSource'
 import { isManualLocalPreferred } from '@/lib/dataModePreference'
 import { onBoardChange, onRealtimeStatus, isRealtimeConnected } from '@/lib/realtime'
@@ -128,7 +129,7 @@ const props = withDefaults(defineProps<{ cardKey: string; disabled?: boolean; re
   readOnly: false,
 })
 
-type SyncState = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'conflict' | 'readonly' | 'local'
+type SyncState = 'idle' | 'syncing' | 'synced' | 'retrying' | 'error' | 'conflict' | 'readonly' | 'local'
 
 interface ConflictState {
   remoteDoc: WhiteboardDoc
@@ -139,6 +140,7 @@ interface ConflictState {
 }
 
 const board = useBoardStore()
+const session = useSessionStore()
 const classId = computed(() => board.data?.class?.id ?? null)
 const storageKey = computed(() => whiteboardStorageKey(props.cardKey, classId.value))
 const cloudEligible = computed(
@@ -146,28 +148,39 @@ const cloudEligible = computed(
 )
 const syncState = ref<SyncState>('idle')
 const conflict = ref<ConflictState | null>(null)
+/** 最近一次同步失败的错误信息（角标上直接显示） */
+const syncError = ref('')
+/** 已连续重试次数（最多 RETRY_MAX 次） */
+const retryCount = ref(0)
+const RETRY_MAX = 5
+/** 同步完成后 3 秒隐藏角标 */
+let syncedTimer: number | undefined
 
 const syncLabel = computed(() => {
   switch (syncState.value) {
-    case 'idle':
-      return '待同步'
     case 'syncing':
-      return '同步中…'
-    case 'offline':
-      return '离线，稍后同步'
+      return '同步中'
+    case 'synced':
+      return '同步完成'
+    case 'retrying':
+      return '正在重试（' + Math.max(1, Math.min(RETRY_MAX, retryCount.value)) + '/' + RETRY_MAX + '）'
     case 'error':
-      return '同步失败，稍后重试'
+      return '同步失败'
     case 'conflict':
       return '有冲突待处理'
     default:
       return ''
   }
 })
-const showSyncBadge = computed(() => syncLabel.value !== '')
+const syncDetail = computed(() => {
+  if (syncState.value !== 'retrying' && syncState.value !== 'error') return ''
+  return syncError.value
+})
+const showSyncBadge = computed(() => cloudEligible.value && syncLabel.value !== '')
 const syncTitle = computed(() => {
   if (syncState.value === 'conflict') return '云端和本机都有新内容，点击卡片上的提示处理'
-  if (syncState.value === 'synced') return '已同步到云端'
-  return syncLabel.value
+  const detail = syncDetail.value
+  return syncLabel.value + (detail ? '：' + detail : '')
 })
 const conflictText = computed(() => {
   const current = conflict.value
@@ -411,6 +424,14 @@ async function persist(): Promise<void> {
   if (!dirty) return
   dirty = false
   doc = { ...doc, revision: doc.revision + 1, updatedAt: Date.now(), pendingSync: true }
+  if (cloudEligible.value && syncState.value !== 'conflict' && syncState.value !== 'readonly') {
+    // 写完就显示「同步中」，直到推送成功（或失败进入重试）
+    if (syncedTimer !== undefined) {
+      window.clearTimeout(syncedTimer)
+      syncedTimer = undefined
+    }
+    syncState.value = 'syncing'
+  }
   const ok = await saveWhiteboard(activeKey, doc)
   saveFailed.value = !ok
   if (!ok) dirty = true
@@ -439,11 +460,19 @@ async function backupRemoteDoc(key: string, remote: WhiteboardDoc, revision: num
 
 function markSynced(): void {
   syncState.value = 'synced'
+  syncError.value = ''
+  retryCount.value = 0
   retryDelay = 1500
   if (retryTimer !== undefined) {
     window.clearTimeout(retryTimer)
     retryTimer = undefined
   }
+  // 「同步完成」只显示 3 秒，随后清空
+  if (syncedTimer !== undefined) window.clearTimeout(syncedTimer)
+  syncedTimer = window.setTimeout(() => {
+    syncedTimer = undefined
+    if (syncState.value === 'synced') syncState.value = 'idle'
+  }, 3000)
 }
 
 function openConflict(remote: WhiteboardDoc, revision: number): void {
@@ -469,6 +498,11 @@ async function applyRemoteDoc(remote: WhiteboardDoc, revision: number, key: stri
   redraw()
 }
 
+/**
+ * 应用合并后的文档。合并保留本机撤销栈（keepHistory=true）：
+ * 同步不应该让「撤销」按钮变灰，用户刚写的笔画仍应能撤回。
+ * 只有云端覆盖 / 换文档这类整体替换才清空历史。
+ */
 async function applyLocalDoc(next: WhiteboardDoc, key: string, keepHistory = false): Promise<void> {
   doc = next
   dirty = false
@@ -476,6 +510,12 @@ async function applyLocalDoc(next: WhiteboardDoc, key: string, keepHistory = fal
     actions = []
     canUndo.value = false
     await saveHistory(key, [])
+  } else {
+    const trimmed = trimHistory(actions)
+    if (trimmed !== actions) {
+      actions = trimmed
+      persistHistory()
+    }
   }
   strokeCount.value = next.strokes.length
   await saveLocalDoc(key)
@@ -505,20 +545,28 @@ function isDrawingNow(): boolean {
   return activePointerId !== null || drawing !== null || erasing
 }
 
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.message) return error.message
+  if (error instanceof Error && error.message) return error.message
+  return '网络异常'
+}
+
 function handleSyncError(error: unknown): void {
-  const connection = isServerConnectionError(error) || (error instanceof ApiError && error.status === 0)
-  if (connection) {
-    syncState.value = 'offline'
-    scheduleRetry()
-    return
-  }
+  syncError.value = errorMessage(error)
   if (error instanceof ApiError && error.status === 403) {
     syncState.value = 'readonly'
+    retryCount.value = 0
     return
   }
-  syncState.value = 'error'
-  const retriable = !(error instanceof ApiError) || error.status === 429 || error.status >= 500
-  if (retriable) scheduleRetry()
+  const connection = isServerConnectionError(error) || (error instanceof ApiError && error.status === 0)
+  const retriable = connection || !(error instanceof ApiError) || error.status === 429 || error.status >= 500
+  if (!retriable || retryCount.value >= RETRY_MAX) {
+    syncState.value = 'error'
+    return
+  }
+  retryCount.value += 1
+  syncState.value = 'retrying'
+  scheduleRetry()
 }
 
 async function pushLocal(key: string, cid: string, allowCreateRetry = true): Promise<void> {
@@ -548,7 +596,8 @@ async function pushLocal(key: string, cid: string, allowCreateRetry = true): Pro
       else markSynced()
       return
     }
-    if (baseRevision === 0 && remoteDoc.generation === doc.generation) {
+    // 云端和本机都前进了：同代数就自动合并再推一次（和拉取路径一致），不弹冲突框
+    if (remoteDoc.generation === doc.generation) {
       const merged = mergeWhiteboardDocs(doc, remoteDoc)
       if (merged) {
         if (isDrawingNow()) {
@@ -661,7 +710,7 @@ async function reconcileRemote(remote: WhiteboardRemoteState, key: string, cid: 
   openConflict(remoteDoc, remoteRevision)
 }
 
-async function syncNow(forcePull = false): Promise<void> {
+async function syncNow(forcePull = false, quiet = false): Promise<void> {
   if (!alive || !ready.value || conflict.value) return
   if (!cloudEligible.value) {
     syncState.value = 'local'
@@ -680,7 +729,14 @@ async function syncNow(forcePull = false): Promise<void> {
   if (!key || !cid) return
   syncing = true
   pendingAfterSync = false
-  syncState.value = 'syncing'
+  if (!quiet && syncState.value !== 'conflict' && syncState.value !== 'readonly') {
+    if (syncedTimer !== undefined) {
+      window.clearTimeout(syncedTimer)
+      syncedTimer = undefined
+    }
+    syncState.value = 'syncing'
+  }
+  const beforeDoc = doc
   try {
     if (props.readOnly) {
       const remote = await fetchWhiteboard(props.cardKey, cid)
@@ -691,7 +747,8 @@ async function syncNow(forcePull = false): Promise<void> {
       const remote = await fetchWhiteboard(props.cardKey, cid)
       if (alive && activeKey === key) await reconcileRemote(remote, key, cid)
     }
-    if (!conflict.value && syncState.value === 'syncing') markSynced()
+    // 有实际变化（拉到了新内容 / 合并了）也显示一次「同步完成」
+    if (!conflict.value && (syncState.value === 'syncing' || doc !== beforeDoc)) markSynced()
   } catch (error) {
     if (alive && activeKey === key) handleSyncError(error)
   } finally {
@@ -862,16 +919,25 @@ function handleVisibility(): void {
 
 function handleOnline(): void {
   if (!cloudEligible.value) return
+  retryCount.value = 0
+  syncError.value = ''
   syncState.value = 'idle'
   void syncNow(true)
 }
 
 function handleOffline(): void {
-  if (cloudEligible.value) syncState.value = 'offline'
+  if (!cloudEligible.value) return
+  syncError.value = '网络已断开'
+  if (doc.pendingSync || syncState.value === 'syncing' || syncState.value === 'retrying') {
+    retryCount.value = Math.max(1, retryCount.value)
+    syncState.value = 'retrying'
+  }
 }
 
-function handleBoardChange(event: { scope: string }): void {
+function handleBoardChange(event: { scope: string; actor?: string }): void {
   if (event.scope !== 'whiteboard' || !cloudEligible.value || !ready.value) return
+  // 自己刚推上去的广播不用再拉一次
+  if (event.actor && event.actor === session.device?.id) return
   if (conflict.value || syncing) {
     pendingAfterSync = true
     return
@@ -987,7 +1053,7 @@ watch(storageKey, async (key) => {
   dirty = false
   redraw()
   ready.value = true
-  void syncNow(true)
+  void syncNow(true, true)
 })
 
 onMounted(async () => {
@@ -1014,9 +1080,9 @@ onMounted(async () => {
   })
   pollTimer = window.setInterval(() => {
     if (document.hidden || conflict.value || syncing || !ready.value || !cloudEligible.value) return
-    if (!isRealtimeConnected()) void syncNow(true)
+    if (!isRealtimeConnected()) void syncNow(true, true)
   }, 15000)
-  void syncNow(true)
+  void syncNow(true, true)
   ro = new ResizeObserver(() => resizeCanvas())
   if (wrapRef.value) ro.observe(wrapRef.value)
 })
@@ -1029,9 +1095,11 @@ onBeforeUnmount(() => {
   window.removeEventListener('offline', handleOffline)
   if (pushTimer !== undefined) window.clearTimeout(pushTimer)
   if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+  if (syncedTimer !== undefined) window.clearTimeout(syncedTimer)
   if (pollTimer !== undefined) window.clearInterval(pollTimer)
   pushTimer = undefined
   retryTimer = undefined
+  syncedTimer = undefined
   pollTimer = undefined
   stopRealtime?.()
   stopRealtime = null
@@ -1094,6 +1162,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  max-width: calc(100% - 16px);
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
@@ -1102,6 +1171,24 @@ onBeforeUnmount(() => {
   opacity: 0.82;
   background: rgba(127, 127, 127, 0.18);
   pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.wb-sync-detail {
+  opacity: 0.8;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-sync-detail::before {
+  content: '· ';
+}
+
+.whiteboard-sync.is-retrying,
+.whiteboard-sync.is-error {
+  opacity: 1;
 }
 
 .wb-sync-dot {
@@ -1112,8 +1199,13 @@ onBeforeUnmount(() => {
   opacity: 0.7;
 }
 
-.whiteboard-sync.is-offline .wb-sync-dot {
+.whiteboard-sync.is-retrying .wb-sync-dot,
+.whiteboard-sync.is-error .wb-sync-dot {
   background: #f59e0b;
+}
+
+.whiteboard-sync.is-error .wb-sync-dot {
+  background: #ef4444;
 }
 
 .whiteboard-sync.is-error .wb-sync-dot,
