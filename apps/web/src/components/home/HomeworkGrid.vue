@@ -66,6 +66,10 @@
           <countdown-card :bell="bell" :weekly="weekly" />
         </div>
 
+        <div v-else-if="item.type === 'day-countdown'" class="grid-item-inner">
+          <day-countdown-card :disabled="editMode || isReadOnly" />
+        </div>
+
         <div v-else-if="item.type === 'weather-daily'" class="grid-item-inner">
           <multi-day-weather-card />
         </div>
@@ -244,6 +248,7 @@ import ConciseExamCard from '@/components/home/ConciseExamCard.vue'
 import TimerCard from '@/components/home/TimerCard.vue'
 import StopwatchCard from '@/components/home/StopwatchCard.vue'
 import CountdownCard from '@/components/home/CountdownCard.vue'
+import DayCountdownCard from '@/components/home/DayCountdownCard.vue'
 import MultiDayWeatherCard from '@/components/home/MultiDayWeatherCard.vue'
 import RealtimeWeatherCard from '@/components/home/RealtimeWeatherCard.vue'
 import WhiteboardCard from '@/components/home/WhiteboardCard.vue'

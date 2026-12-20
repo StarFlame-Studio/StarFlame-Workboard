@@ -10,6 +10,7 @@ export interface GridItem {
     | 'timer'
     | 'stopwatch'
     | 'countdown'
+    | 'day-countdown'
     | 'weather-daily'
     | 'weather-realtime'
     | 'whiteboard'

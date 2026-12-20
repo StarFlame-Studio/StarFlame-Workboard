@@ -1989,7 +1989,7 @@ const sortedItems = computed<GridItem[]>(() => {
     items.push({ key: 'hitokoto-card', name: '一言', type: 'hitokoto', order: 9998 })
   }
 
-  // 组件库功能卡：计时器 / 秒表 / 放学倒计时
+  // 组件库功能卡：计时器 / 秒表 / 放学倒计时 / 倒数日
   if (hasExtra('timer')) {
     items.push({ key: EXTRA_KEYS.timer, name: '计时器', type: 'timer', order: 9990 })
   }
@@ -2007,6 +2007,9 @@ const sortedItems = computed<GridItem[]>(() => {
   }
   if (hasExtra('whiteboard')) {
     items.push({ key: EXTRA_KEYS.whiteboard, name: '手写板', type: 'whiteboard', order: 9995, rowSpan: 260 })
+  }
+  if (hasExtra('day-countdown')) {
+    items.push({ key: EXTRA_KEYS['day-countdown'], name: '倒数日', type: 'day-countdown', order: 9996 })
   }
 
   // 本机布局优先：用户拖过的顺序按 layout.order 排，没拖过的保持上面的自然顺序
@@ -2216,6 +2219,7 @@ const EXTRA_LIBRARY: Array<{ kind: ExtraKind; label: string; icon: string }> = [
   { kind: 'timer', label: '计时器', icon: 'mdi-timer-outline' },
   { kind: 'stopwatch', label: '秒表', icon: 'mdi-timer-sand' },
   { kind: 'countdown', label: '放学倒计时', icon: 'mdi-school' },
+  { kind: 'day-countdown', label: '倒数日', icon: 'mdi-calendar-today' },
   { kind: 'weather-daily', label: '多日天气', icon: 'mdi-weather-partly-cloudy' },
   { kind: 'weather-realtime', label: '实时天气', icon: 'mdi-weather-sunny' },
   { kind: 'whiteboard', label: '手写板', icon: 'mdi-pencil-outline' },
@@ -3749,4 +3753,3 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 </style>
-
