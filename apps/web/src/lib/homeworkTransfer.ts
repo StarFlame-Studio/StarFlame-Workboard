@@ -173,10 +173,50 @@ function escapeHtml(value: string): string {
 
 const FALLBACK_COLORS = ['#f4511e', '#ff8a1f', '#2e9e63', '#2f7fd1', '#8e5cf7', '#e5484d', '#0ea5a5', '#c29a19']
 
+/** 只接受 3/6 位十六进制颜色，避免把任意字符串拼进导出模板的样式 */
+function safeColor(value: string | undefined, fallback: string): string {
+  const text = String(value ?? '').trim()
+  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(text) ? text : fallback
+}
+
+/** 把十六进制颜色转成 rgba()，用于卡片的柔和底色与描边 */
+function rgba(color: string, alpha: number): string {
+  const hex = color.slice(1)
+  const full = hex.length === 3 ? hex.split('').map((ch) => ch + ch).join('') : hex
+  const r = parseInt(full.slice(0, 2), 16)
+  const g = parseInt(full.slice(2, 4), 16)
+  const b = parseInt(full.slice(4, 6), 16)
+  return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')'
+}
+
+const SHEET_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+
+interface SheetDateParts {
+  year: string
+  month: string
+  day: string
+  weekday: string
+}
+
+/** 解析作业日期，用于右上角的日期牌；日期不合法时返回 null 走文本兜底 */
+function sheetDateParts(date: string): SheetDateParts | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalizeDate(date))
+  if (!match) return null
+  const [, year, month, day] = match
+  const value = new Date(Number(year), Number(month) - 1, Number(day))
+  if (Number.isNaN(value.getTime())) return null
+  return { year, month, day, weekday: SHEET_WEEKDAYS[value.getDay()] ?? '' }
+}
+
 function sheetBodyHtml(rows: HomeworkSheetRow[], meta: SheetMeta): string {
+  const dateParts = sheetDateParts(meta.date)
+  const dateLabel = dateParts
+    ? dateParts.year + '年' + Number(dateParts.month) + '月' + Number(dateParts.day) + '日 · ' + dateParts.weekday
+    : normalizeDate(meta.date)
+
   const cards = rows
     .map((row, index) => {
-      const color = row.color || FALLBACK_COLORS[index % FALLBACK_COLORS.length]
+      const color = safeColor(row.color, FALLBACK_COLORS[index % FALLBACK_COLORS.length])
       const lines = row.content
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -185,52 +225,112 @@ function sheetBodyHtml(rows: HomeworkSheetRow[], meta: SheetMeta): string {
         ? lines
             .map(
               (line) =>
-                '<div style="margin:0 0 6px 0;font-size:26px;line-height:1.55;color:#E8DED4;word-break:break-word;">' +
+                '<div style="display:flex;margin:0 0 12px 0;">' +
+                '<span style="flex:none;width:8px;height:8px;border-radius:4px;background:' +
+                rgba(color, 0.85) +
+                ';margin:15px 14px 0 0;"></span>' +
+                '<span style="flex:1;min-width:0;font-size:25px;line-height:1.6;color:#DDD2C5;word-break:break-word;">' +
                 escapeHtml(line) +
+                '</span>' +
                 '</div>',
             )
             .join('')
-        : '<div style="font-size:24px;line-height:1.5;color:#9A8E84;">暂无作业</div>'
+        : '<div style="padding-left:2px;font-size:23px;line-height:1.6;color:#8F8174;">暂无作业</div>'
       return (
-        '<div style="box-sizing:border-box;width:100%;border:1px solid #3A2C22;border-radius:20px;padding:22px 26px;margin:0 0 20px 0;background:#221B17;">' +
-        '<div style="display:flex;align-items:center;margin:0 0 12px 0;">' +
-        '<span style="display:inline-block;width:14px;height:14px;border-radius:7px;background:' +
+        '<div style="display:flex;align-items:stretch;border-radius:26px;margin:0 0 22px 0;background:linear-gradient(135deg,rgba(255,255,255,0.058) 0%,rgba(255,255,255,0.022) 100%);border:1px solid rgba(255,255,255,0.08);overflow:hidden;">' +
+        '<div style="flex:none;width:8px;background:linear-gradient(180deg,' +
         color +
-        ';margin-right:12px;"></span>' +
-        '<span style="font-size:32px;font-weight:700;color:#F5EDE4;letter-spacing:0.5px;">' +
+        ' 0%,' +
+        rgba(color, 0.25) +
+        ' 100%);"></div>' +
+        '<div style="flex:1;min-width:0;padding:26px 30px 24px 28px;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 16px 0;">' +
+        '<div style="display:flex;align-items:center;min-width:0;">' +
+        '<span style="flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:14px;background:' +
+        rgba(color, 0.18) +
+        ';margin-right:14px;">' +
+        '<span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:' +
+        color +
+        ';"></span>' +
+        '</span>' +
+        '<span style="font-size:32px;font-weight:800;color:#F7F0E5;letter-spacing:0.5px;">' +
         escapeHtml(row.subject) +
         '</span>' +
         '</div>' +
+        '<span style="flex:none;font-size:18px;font-weight:700;color:rgba(255,255,255,0.26);letter-spacing:2px;">' +
+        String(index + 1).padStart(2, '0') +
+        '</span>' +
+        '</div>' +
+        '<div style="padding-left:42px;">' +
         body +
+        '</div>' +
+        '</div>' +
         '</div>'
       )
     })
     .join('')
 
-  return (
-    '<div style="box-sizing:border-box;width:' +
-    SHEET_WIDTH +
-    'px;min-height:1754px;padding:56px 60px 48px 60px;background:#16130F;font-family:' +
-    SHEET_FONT +
-    ';">'
-    + '<div style="display:flex;align-items:flex-end;justify-content:space-between;margin:0 0 8px 0;">'
-    + '<div>'
-    + '<div style="font-size:46px;font-weight:800;color:#F5EDE4;letter-spacing:1px;">今日作业</div>'
-    + '<div style="margin-top:10px;font-size:26px;color:#B9AEA4;">'
-    + escapeHtml(meta.className || '班级') +
-    ' · ' +
-    escapeHtml(normalizeDate(meta.date)) +
+  const emptyBlock =
+    '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:150px 0 130px 0;text-align:center;">' +
+    '<div style="width:120px;height:120px;border-radius:38px;background:linear-gradient(150deg,rgba(255,122,51,0.20),rgba(255,122,51,0.06));border:1px solid rgba(255,138,51,0.30);display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:900;color:#FF9A52;">空</div>' +
+    '<div style="margin-top:30px;font-size:30px;font-weight:700;color:#EDE3D7;letter-spacing:1px;">这一天没有作业</div>' +
+    '<div style="margin-top:10px;font-size:21px;color:#94867A;">换个日期看看，或先导出空模板</div>' +
     '</div>'
-    + '</div>'
-    + '<div style="font-size:24px;font-weight:700;color:#FF7A3C;letter-spacing:2px;">星焰作业板</div>'
-    + '</div>'
-    + '<div style="height:4px;width:120px;border-radius:2px;background:#FF7A3C;margin:0 0 30px 0;"></div>'
-    + (cards || '<div style="font-size:28px;color:#9A8E84;">这一天没有作业</div>')
-    + '<div style="margin-top:26px;padding-top:18px;border-top:1px solid #3A2C22;font-size:20px;color:#9A8E84;display:flex;justify-content:space-between;">'
-    + '<span>导出时间：' + escapeHtml(new Date().toLocaleString('zh-CN')) + '</span>'
-    + '<span>共 ' + rows.length + ' 项作业</span>'
-    + '</div>'
-    + '</div>'
+
+  const dateTile = dateParts
+    ? '<div style="flex:none;width:158px;padding:18px 0 16px 0;border-radius:28px;background:linear-gradient(150deg,#FF8A33 0%,#F4511E 58%,#D63F0C 100%);text-align:center;color:#FFF8F1;">' +
+      '<div style="font-size:20px;font-weight:700;letter-spacing:2px;opacity:0.92;">' +
+      Number(dateParts.month) +
+      '月</div>' +
+      '<div style="margin:2px 0 4px 0;font-size:58px;line-height:1;font-weight:900;letter-spacing:1px;">' +
+      dateParts.day +
+      '</div>' +
+      '<div style="font-size:19px;font-weight:600;letter-spacing:2px;opacity:0.9;">' +
+      escapeHtml(dateParts.weekday) +
+      '</div>' +
+      '</div>'
+    : '<div style="flex:none;padding:16px 22px;border-radius:24px;background:linear-gradient(150deg,#FF8A33 0%,#F4511E 58%,#D63F0C 100%);color:#FFF8F1;font-size:24px;font-weight:800;">' +
+      escapeHtml(normalizeDate(meta.date)) +
+      '</div>'
+
+  return (
+    '<div style="box-sizing:border-box;display:flex;flex-direction:column;width:' +
+    SHEET_WIDTH +
+    'px;min-height:1754px;padding:56px 60px 46px 60px;font-family:' +
+    SHEET_FONT +
+    ';background:radial-gradient(900px 620px at 92% -8%,rgba(255,122,51,0.22) 0%,rgba(255,122,51,0) 70%),radial-gradient(760px 520px at -4% 106%,rgba(255,154,60,0.12) 0%,rgba(255,154,60,0) 70%),linear-gradient(180deg,#191510 0%,#15120E 52%,#120F0C 100%);">' +
+    '<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 42px 0;">' +
+    '<div style="display:flex;align-items:center;">' +
+    '<div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#FF8A33 0%,#E4581A 100%);display:flex;align-items:center;justify-content:center;margin-right:14px;font-size:24px;font-weight:800;color:#FFF7EE;">星</div>' +
+    '<div style="font-size:22px;font-weight:600;color:#D9C7B5;letter-spacing:4px;">星焰作业板</div>' +
+    '</div>' +
+    '<span style="display:inline-flex;align-items:center;padding:7px 16px;border-radius:999px;background:rgba(255,122,51,0.12);font-size:19px;font-weight:600;color:#FFB37F;letter-spacing:0.5px;">共 ' +
+    rows.length +
+    ' 项作业</span>' +
+    '</div>' +
+    '<div style="display:flex;align-items:flex-end;justify-content:space-between;margin:0 0 32px 0;">' +
+    '<div style="min-width:0;">' +
+    '<div style="font-size:66px;line-height:1.08;font-weight:900;color:#FBF5EC;letter-spacing:3px;">今日作业</div>' +
+    '<div style="display:flex;align-items:center;gap:12px;margin-top:20px;flex-wrap:wrap;">' +
+    '<span style="display:inline-flex;align-items:center;padding:9px 20px;border-radius:999px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);font-size:22px;font-weight:600;color:#EFE5D9;">' +
+    escapeHtml(meta.className || '班级') +
+    '</span>' +
+    '<span style="display:inline-flex;align-items:center;padding:9px 20px;border-radius:999px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);font-size:21px;font-weight:500;color:#C9BBAE;">' +
+    escapeHtml(dateLabel) +
+    '</span>' +
+    '</div>' +
+    '</div>' +
+    dateTile +
+    '</div>' +
+    '<div style="height:3px;border-radius:2px;background:linear-gradient(90deg,#FF7A33 0%,rgba(255,122,51,0.35) 38%,rgba(255,255,255,0.06) 100%);margin:0 0 34px 0;"></div>' +
+    (cards || emptyBlock) +
+    '<div style="margin-top:auto;padding-top:22px;border-top:1px solid rgba(255,255,255,0.08);font-size:19px;color:#9B8D80;display:flex;align-items:center;justify-content:space-between;">' +
+    '<span>导出时间：' +
+    escapeHtml(new Date().toLocaleString('zh-CN')) +
+    '</span>' +
+    '<span style="letter-spacing:2px;color:#8C7E71;">星焰作业板</span>' +
+    '</div>' +
+    '</div>'
   )
 }
 
