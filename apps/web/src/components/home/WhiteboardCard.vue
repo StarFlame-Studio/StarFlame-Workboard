@@ -7,6 +7,7 @@
 -->
 <template>
   <div ref="wrapRef" class="whiteboard" :class="'whiteboard--' + tool">
+    <div v-if="isLiquid" class="whiteboard-board" aria-hidden="true" />
     <canvas
       ref="canvasRef"
       class="whiteboard-canvas"
@@ -45,7 +46,7 @@
         :style="{ background: c.preview }"
         :title="c.label"
         type="button"
-        @click="color = c.value"
+        @click="pickColor(c.value)"
       />
       <span class="wb-sep" />
       <button class="wb-btn" :title="widthRatio === THIN ? '细笔' : '粗笔'" type="button" @click="toggleWidth">
@@ -108,6 +109,8 @@ import {
   type WhiteboardDoc,
 } from '@/lib/whiteboardStore'
 import { strokesToSvg } from '@/lib/whiteboardSvg'
+import { cardThemeMode } from '@/lib/cardTheme'
+import { liquidGlassConfig } from '@/lib/liquidGlassSettings'
 import { useBoardStore } from '@/stores/board'
 import { useSessionStore } from '@/stores/session'
 import { LOCAL_CLASS_ID } from '@/lib/dataSource'
@@ -222,10 +225,34 @@ const palette = [
   { value: '#2563eb', label: '蓝色', preview: '#2563eb' },
 ]
 
-function themeInk(): string {
-  const dark = typeof document !== 'undefined' && document.documentElement.classList.contains('v-theme--dark')
-  return dark ? '#ffffff' : '#111827'
+/** 仅液态玻璃主题显示手写板板面（底色 + 背景模糊） */
+const isLiquid = computed(() => cardThemeMode.value === 'liquid')
+
+/** 板面是否为深色底：黑 / 深绿 / 深蓝 恒为深色；跟随主题时看当前主题 */
+function boardIsDark(): boolean {
+  const tone = liquidGlassConfig.value.whiteboardBg
+  if (isLiquid.value && (tone === 'black' || tone === 'green' || tone === 'blue')) return true
+  return typeof document !== 'undefined' && document.documentElement.classList.contains('v-theme--dark')
 }
+
+function themeInk(): string {
+  return boardIsDark() ? '#ffffff' : '#111827'
+}
+
+/** 用户手动选过颜色后，换板面底色不再改墨色 */
+let colorPicked = false
+function pickColor(value: string): void {
+  colorPicked = true
+  color.value = value
+}
+
+// 换了板面底色（黑 / 深绿 / 深蓝 / 跟随主题）时，没手动选过颜色就跟着换墨色，保证对比度
+watch(
+  () => [liquidGlassConfig.value.whiteboardBg, cardThemeMode.value],
+  () => {
+    if (!colorPicked) color.value = themeInk()
+  },
+)
 
 /**
  * 文档模型（见 lib/whiteboardStore.ts）：
@@ -1121,13 +1148,36 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
+/* 手写板板面：液态玻璃下给笔迹垫的底色 + 对壁纸的背景模糊；SVG / WebGL 两种折射方式都生效 */
+.whiteboard-board {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--lg-wb-bg, transparent);
+  -webkit-backdrop-filter: blur(var(--lg-wb-blur, 12px));
+  backdrop-filter: blur(var(--lg-wb-blur, 12px));
+  pointer-events: none;
+}
+
 .whiteboard-canvas {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+  z-index: 1;
   /* 只在画布内阻止滚动，画布外照常滚动看板 */
   touch-action: none;
   cursor: crosshair;
+}
+
+.whiteboard-start,
+.whiteboard-tools,
+.whiteboard-sync,
+.whiteboard-readonly,
+.whiteboard-warn,
+.whiteboard-conflict {
+  z-index: 2;
 }
 
 /* 未点「开始书写」前画布不接收指针：从卡片上滑过照常滚动页面、不会误写 */

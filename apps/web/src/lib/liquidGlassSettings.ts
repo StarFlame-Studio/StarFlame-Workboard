@@ -42,10 +42,17 @@ export interface LiquidGlassConfig {
   pillFrostDark: number
   pillSheenLight: number
   pillSheenDark: number
+  /** 手写板板面：底色主题（theme/black/green/blue）、不透明度、背景模糊半径 */
+  whiteboardBg: string
+  whiteboardOpacity: number
+  whiteboardBlur: number
 }
 
+/** 数值型字段（whiteboardBg 是字符串，不在这张表里） */
+type NumericField = Exclude<keyof LiquidGlassConfig, 'whiteboardBg'>
+
 /** 每个字段对应的设置 key + 兜底值（兜底只在设置项被删掉时用得上；数值与 settingDefs 的默认值保持一致） */
-const PARAMS: Array<{ field: keyof LiquidGlassConfig; key: string; fallback: number }> = (
+const PARAMS: Array<{ field: NumericField; key: string; fallback: number }> = (
   [
     ['distortionScale', 'liquid.distortionScale', -70],
     ['borderWidth', 'liquid.borderWidth', 0.05],
@@ -74,6 +81,8 @@ const PARAMS: Array<{ field: keyof LiquidGlassConfig; key: string; fallback: num
     ['pillFrostDark', 'liquid.pillFrostDark', 0.3],
     ['pillSheenLight', 'liquid.pillSheenLight', 0.85],
     ['pillSheenDark', 'liquid.pillSheenDark', 0.9],
+    ['whiteboardOpacity', 'liquid.whiteboardOpacity', 0.5],
+    ['whiteboardBlur', 'liquid.whiteboardBlur', 12],
   ] as const
 ).map(([field, key, fallback]) => ({ field, key, fallback }))
 
@@ -82,10 +91,20 @@ function defaultOf(item: { key: string; fallback: number }): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : item.fallback
 }
 
-export const LIQUID_GLASS_DEFAULTS: LiquidGlassConfig = PARAMS.reduce((acc, item) => {
-  acc[item.field] = defaultOf(item)
-  return acc
-}, {} as LiquidGlassConfig)
+const WHITEBOARD_BG_VALUES = ['theme', 'black', 'green', 'blue']
+
+function readWhiteboardBg(value: unknown): string {
+  return typeof value === 'string' && WHITEBOARD_BG_VALUES.includes(value) ? value : 'theme'
+}
+
+export const LIQUID_GLASS_DEFAULTS: LiquidGlassConfig = (() => {
+  const config = PARAMS.reduce((acc, item) => {
+    acc[item.field] = defaultOf(item)
+    return acc
+  }, {} as LiquidGlassConfig)
+  config.whiteboardBg = readWhiteboardBg(getDefault('liquid.whiteboardBg'))
+  return config
+})()
 
 /** 共享渲染器采样用的壁纸元素（隐藏的 <img>，见 BoardPage） */
 export const glassBackdrop = shallowRef<HTMLImageElement | null>(null)
@@ -129,6 +148,7 @@ export function readLiquidGlassConfig(settings: Record<string, unknown> | undefi
     const raw = Number(settings?.[item.key])
     result[item.field] = Number.isFinite(raw) ? raw : defaultOf(item)
   }
+  result.whiteboardBg = readWhiteboardBg(settings?.['liquid.whiteboardBg'] ?? getDefault('liquid.whiteboardBg'))
   return result
 }
 
@@ -171,6 +191,21 @@ function varsBlock(config: LiquidGlassConfig, dark: boolean): string {
   /** 外投影的墨色：两种主题都是暗色 */
   const shadowInk = dark ? '0, 0, 0' : '17, 17, 26'
 
+  // 手写板板面：底色（theme 跟随主题，其余是给手写笔迹垫的深色）
+  const wbTone = config.whiteboardBg
+  const wbBase =
+    wbTone === 'black'
+      ? '10, 12, 14'
+      : wbTone === 'green'
+        ? '15, 46, 34'
+        : wbTone === 'blue'
+          ? '13, 32, 52'
+          : dark
+            ? '24, 22, 20'
+            : '255, 255, 255'
+  const wbAlpha = round(clampAlpha(config.whiteboardOpacity))
+  const wbBlur = round(Math.max(0, config.whiteboardBlur))
+
   // 高光渐变的 4 个色标，倍率作用在 alpha 上（暗色本身就更淡）
   const sheenStops = dark ? [0.16, 0.03, 0, 0.08] : [0.46, 0.08, 0.01, 0.22]
   const sheenAt = (index: number): number => round(clampAlpha(sheenStops[index]! * sheen))
@@ -183,6 +218,8 @@ function varsBlock(config: LiquidGlassConfig, dark: boolean): string {
   --lg-pill-frost: rgba(${pillBase}, ${round(clampAlpha(pillFrost))});
   --lg-rim: rgba(255, 255, 255, ${round(clampAlpha(rim))});
   --lg-blur: ${round(Math.max(0, config.backdropBlur))}px;
+  --lg-wb-bg: rgba(${wbBase}, ${wbAlpha});
+  --lg-wb-blur: ${wbBlur}px;
   --lg-sheen: linear-gradient(
     135deg,
     rgba(255, 255, 255, ${sheenAt(0)}) 0%,

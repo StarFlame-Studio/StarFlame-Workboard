@@ -81,6 +81,13 @@ export const SETTING_DEFS: SettingDef[] = [
   num('liquid.pillSheenLight', '胶囊高光（亮色）', 0.85, 0, 2, 0.05, 'mdi-pill', '胶囊反光的倍率'),
   num('liquid.pillSheenDark', '胶囊高光（暗色）', 0.9, 0, 2, 0.05, 'mdi-pill', ''),
 
+  // ---- 手写板板面：仅液态玻璃生效，SVG / WebGL 两种折射方式都吃同一层 CSS 底色与模糊 ----
+  { key: 'liquid.whiteboardBg', title: '手写板底色', icon: 'mdi-palette', type: 'select', default: 'theme',
+    desc: '手写板背后的板面颜色；深色底会默认配白色墨迹',
+    options: [{ title: '跟随主题', value: 'theme' }, { title: '黑色', value: 'black' }, { title: '深绿色', value: 'green' }, { title: '深蓝色', value: 'blue' }] },
+  num('liquid.whiteboardOpacity', '手写板底色不透明度', 0.5, 0, 1, 0.02, 'mdi-circle-opacity', '板面底色占的比例；0 为完全透明'),
+  num('liquid.whiteboardBlur', '手写板背景模糊（px）', 12, 0, 40, 1, 'mdi-blur', '手写板背后壁纸的模糊半径；越大字越清楚'),
+
   bool('timeCard.enabled', '启用时间卡片', true, 'mdi-clock-outline', '大号时钟与日期'),
   { key: TIME_CARD_ROTATE_KEY, title: '时间卡片右侧轮换', desc: '选择时间卡片右半部分轮流展示的组件，并设置每个组件的停留时间', icon: 'mdi-rotate-3d-variant', type: 'json', default: DEFAULT_TIME_CARD_ROTATION },
   { key: 'display.emptySubjectDisplay', title: '空科目的显示方式', desc: '当日无作业的科目如何展示', icon: 'mdi-card-plus-outline', type: 'select', default: 'button',
