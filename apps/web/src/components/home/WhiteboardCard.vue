@@ -231,7 +231,8 @@ const isLiquid = computed(() => cardThemeMode.value === 'liquid')
 /** 板面是否为深色底：黑 / 深绿 / 深蓝 恒为深色；跟随主题时看当前主题 */
 function boardIsDark(): boolean {
   const tone = liquidGlassConfig.value.whiteboardBg
-  if (isLiquid.value && (tone === 'black' || tone === 'green' || tone === 'blue')) return true
+  // 注意：这里不能读 isLiquid（它比 themeInk 晚声明，setup 初始化时会 TDZ 报错）
+  if (cardThemeMode.value === 'liquid' && (tone === 'black' || tone === 'green' || tone === 'blue')) return true
   return typeof document !== 'undefined' && document.documentElement.classList.contains('v-theme--dark')
 }
 
