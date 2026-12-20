@@ -33,10 +33,26 @@ export function toCloudDoc(doc: WhiteboardDoc): WhiteboardDoc {
   }
 }
 
-/** 统一字段顺序后比较两份云端文档是否完全一致 */
+/** 递归按 key 排序后序列化：忽略对象字段顺序差异，避免服务端/数据库回读后误判「内容变了」 */
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize)
+  if (value && typeof value === 'object') {
+    const source = value as Record<string, unknown>
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(source).sort()) {
+      const item = source[key]
+      if (item === undefined) continue
+      out[key] = canonicalize(item)
+    }
+    return out
+  }
+  return value
+}
+
+/** 比较两份云端文档是否完全一致（与字段顺序无关） */
 export function sameWhiteboardDoc(a: WhiteboardDoc, b: WhiteboardDoc): boolean {
   try {
-    return JSON.stringify(toCloudDoc(a)) === JSON.stringify(toCloudDoc(b))
+    return JSON.stringify(canonicalize(toCloudDoc(a))) === JSON.stringify(canonicalize(toCloudDoc(b)))
   } catch {
     return false
   }

@@ -469,13 +469,15 @@ async function applyRemoteDoc(remote: WhiteboardDoc, revision: number, key: stri
   redraw()
 }
 
-async function applyLocalDoc(next: WhiteboardDoc, key: string): Promise<void> {
+async function applyLocalDoc(next: WhiteboardDoc, key: string, keepHistory = false): Promise<void> {
   doc = next
   dirty = false
-  actions = []
-  canUndo.value = false
+  if (!keepHistory) {
+    actions = []
+    canUndo.value = false
+    await saveHistory(key, [])
+  }
   strokeCount.value = next.strokes.length
-  await saveHistory(key, [])
   await saveLocalDoc(key)
   redraw()
 }
@@ -554,7 +556,7 @@ async function pushLocal(key: string, cid: string, allowCreateRetry = true): Pro
           return
         }
         await backupLocalDoc(key)
-        await applyLocalDoc({ ...merged, baseRevision: result.revision, pendingSync: true }, key)
+        await applyLocalDoc({ ...merged, baseRevision: result.revision, pendingSync: true }, key, true)
         await pushLocal(key, cid, false)
         return
       }
@@ -603,9 +605,22 @@ async function reconcileRemote(remote: WhiteboardRemoteState, key: string, cid: 
   }
 
   if (!hasWhiteboardContent(remoteDoc)) {
-    doc = { ...doc, baseRevision: remoteRevision, pendingSync: true }
-    await saveLocalDoc(key)
-    await pushLocal(key, cid)
+    // 云端是空的：本机也没内容时只对齐版本号，避免空文档之间来回推送死循环
+    if (!hasWhiteboardContent(doc)) {
+      if (localBase !== remoteRevision || doc.pendingSync) {
+        doc = { ...doc, baseRevision: remoteRevision, pendingSync: false }
+        await saveLocalDoc(key)
+      }
+      return
+    }
+    // 本机有未上传改动（或从未同步过）才把本机内容推上去；否则说明云端已被清空/撤回，应以云端为准
+    if (doc.pendingSync || localBase === 0) {
+      doc = { ...doc, baseRevision: remoteRevision, pendingSync: true }
+      await saveLocalDoc(key)
+      await pushLocal(key, cid)
+      return
+    }
+    await applyRemoteDoc(remoteDoc, remoteRevision, key)
     return
   }
 
@@ -637,7 +652,7 @@ async function reconcileRemote(remote: WhiteboardRemoteState, key: string, cid: 
         return
       }
       await backupLocalDoc(key)
-      await applyLocalDoc({ ...merged, baseRevision: remoteRevision, pendingSync: true }, key)
+      await applyLocalDoc({ ...merged, baseRevision: remoteRevision, pendingSync: true }, key, true)
       await pushLocal(key, cid)
       return
     }
@@ -710,7 +725,7 @@ async function resolveConflict(choice: 'merge' | 'cloud' | 'local'): Promise<voi
     if (!merged) return
     conflict.value = null
     await backupLocalDoc(key)
-    await applyLocalDoc({ ...merged, baseRevision: current.remoteRevision, pendingSync: true }, key)
+    await applyLocalDoc({ ...merged, baseRevision: current.remoteRevision, pendingSync: true }, key, true)
     void syncNow()
     return
   }
@@ -877,6 +892,8 @@ function undo(): void {
   if (action.type === 'add') {
     const index = doc.strokes.findIndex((s) => s.id === action.stroke.id)
     if (index >= 0) doc.strokes.splice(index, 1)
+    // 撤销新增 = 删除这一笔：写入墓碑，避免云端合并时把已撤回的笔画复活
+    if (!doc.deleted.includes(action.stroke.id)) doc.deleted.push(action.stroke.id)
   } else if (action.type === 'erase') {
     for (const item of action.items.slice().sort((a, b) => a.index - b.index)) {
       doc.strokes.splice(Math.min(item.index, doc.strokes.length), 0, item.stroke)
