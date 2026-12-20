@@ -279,3 +279,17 @@ html.ct-liquid.sf-glass-flat .lg-layer.lg-layer {
   -webkit-backdrop-filter: saturate(var(--glass-saturation, 1)) blur(var(--lg-blur, 2.5px));
   backdrop-filter: saturate(var(--glass-saturation, 1)) blur(var(--lg-blur, 2.5px));
 }
+
+/* ---------- 手写板板面（仅液态玻璃） ----------
+   底色叠在霜层之上、高光之下（background-image 的第一层），背景模糊加在卡片自身：
+   玻璃折射层（<LiquidGlass>）是卡片的子元素，画在它们之上，所以折射/描边/厚度都还在。
+   两个变量由 lib/liquidGlassSettings.ts 注入（设置：主题 → 液态玻璃 → 手写板）。 */
+html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card {
+  /* 高光（sheen）必须在板面底色之上：background-image 的第一层叠在最上面，
+     写反了高光会被底色盖掉，卡片就没有玻璃反光了。 */
+  background-image:
+    var(--lg-sheen, none),
+    linear-gradient(var(--lg-wb-bg, transparent), var(--lg-wb-bg, transparent)) !important;
+  -webkit-backdrop-filter: blur(var(--lg-wb-blur, 12px));
+  backdrop-filter: blur(var(--lg-wb-blur, 12px));
+}

@@ -7,7 +7,6 @@
 -->
 <template>
   <div ref="wrapRef" class="whiteboard" :class="'whiteboard--' + tool">
-    <div v-if="isLiquid" class="whiteboard-board" aria-hidden="true" />
     <canvas
       ref="canvasRef"
       class="whiteboard-canvas"
@@ -224,9 +223,6 @@ const palette = [
   { value: '#dc2626', label: '红色', preview: '#dc2626' },
   { value: '#2563eb', label: '蓝色', preview: '#2563eb' },
 ]
-
-/** 仅液态玻璃主题显示手写板板面（底色 + 背景模糊） */
-const isLiquid = computed(() => cardThemeMode.value === 'liquid')
 
 /** 板面是否为深色底：黑 / 深绿 / 深蓝 恒为深色；跟随主题时看当前主题 */
 function boardIsDark(): boolean {
@@ -1147,18 +1143,6 @@ onBeforeUnmount(() => {
   min-height: 120px;
   border-radius: inherit;
   overflow: hidden;
-}
-
-/* 手写板板面：液态玻璃下给笔迹垫的底色 + 对壁纸的背景模糊；SVG / WebGL 两种折射方式都生效 */
-.whiteboard-board {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  background: var(--lg-wb-bg, transparent);
-  -webkit-backdrop-filter: blur(var(--lg-wb-blur, 12px));
-  backdrop-filter: blur(var(--lg-wb-blur, 12px));
-  pointer-events: none;
 }
 
 .whiteboard-canvas {
