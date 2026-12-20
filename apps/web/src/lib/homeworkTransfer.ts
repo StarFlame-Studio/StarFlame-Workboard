@@ -301,7 +301,15 @@ function sheetBodyHtml(rows: HomeworkSheetRow[], meta: SheetMeta): string {
     ';background:radial-gradient(900px 620px at 92% -8%,rgba(255,122,51,0.22) 0%,rgba(255,122,51,0) 70%),radial-gradient(760px 520px at -4% 106%,rgba(255,154,60,0.12) 0%,rgba(255,154,60,0) 70%),linear-gradient(180deg,#191510 0%,#15120E 52%,#120F0C 100%);">' +
     '<div style="display:flex;align-items:center;justify-content:space-between;margin:0 0 42px 0;">' +
     '<div style="display:flex;align-items:center;">' +
-    '<div style="width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#FF8A33 0%,#E4581A 100%);display:flex;align-items:center;justify-content:center;margin-right:14px;font-size:24px;font-weight:800;color:#FFF7EE;">星</div>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 64 64" style="flex:none;display:block;margin-right:14px;" aria-hidden="true">' +
+    '<defs><linearGradient id="sf-sheet-logo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA53A"/><stop offset="1" stop-color="#F4511E"/></linearGradient></defs>' +
+    '<rect width="64" height="64" rx="15" fill="#1A1310"/>' +
+    '<g><path fill="url(#sf-sheet-logo)" d="M18 14c.8 5.8 2.8 7.8 8.6 8.6-5.8.8-7.8 2.8-8.6 8.6-.8-5.8-2.8-7.8-8.6-8.6 5.8-.8 7.8-2.8 8.6-8.6z"/>' +
+    '<rect x="29" y="20" width="25" height="6" rx="3" fill="url(#sf-sheet-logo)"/>' +
+    '<rect x="17" y="34" width="37" height="6" rx="3" fill="#F7E9DC" opacity=".58"/>' +
+    '<rect x="17" y="44" width="21" height="6" rx="3" fill="#F7E9DC" opacity=".3"/>' +
+    '<g transform="translate(50.5 47.5) rotate(45)"><rect x="-3" y="-12.5" width="6" height="16.5" rx="2" fill="#F7E9DC" opacity=".95"/><path d="M-3 4 L0 12 L3 4 Z" fill="url(#sf-sheet-logo)"/></g></g>' +
+    '</svg>' +
     '<div style="font-size:22px;font-weight:600;color:#D9C7B5;letter-spacing:4px;">星焰作业板</div>' +
     '</div>' +
     '<span style="display:inline-flex;align-items:center;padding:7px 16px;border-radius:999px;background:rgba(255,122,51,0.12);font-size:19px;font-weight:600;color:#FFB37F;letter-spacing:0.5px;">共 ' +
