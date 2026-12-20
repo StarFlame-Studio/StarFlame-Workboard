@@ -81,8 +81,8 @@ const PARAMS: Array<{ field: NumericField; key: string; fallback: number }> = (
     ['pillFrostDark', 'liquid.pillFrostDark', 0.3],
     ['pillSheenLight', 'liquid.pillSheenLight', 0.85],
     ['pillSheenDark', 'liquid.pillSheenDark', 0.9],
-    ['whiteboardOpacity', 'liquid.whiteboardOpacity', 0.5],
-    ['whiteboardBlur', 'liquid.whiteboardBlur', 12],
+    ['whiteboardOpacity', 'liquid.whiteboardOpacity', 0.3],
+    ['whiteboardBlur', 'liquid.whiteboardBlur', 6],
   ] as const
 ).map(([field, key, fallback]) => ({ field, key, fallback }))
 

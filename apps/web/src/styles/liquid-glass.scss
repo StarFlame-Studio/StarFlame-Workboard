@@ -290,6 +290,6 @@ html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card {
   background-image:
     var(--lg-sheen, none),
     linear-gradient(var(--lg-wb-bg, transparent), var(--lg-wb-bg, transparent)) !important;
-  -webkit-backdrop-filter: blur(var(--lg-wb-blur, 12px));
+  -webkit-backdrop-filter: blur(var(--lg-wb-blur, 6px));
   backdrop-filter: blur(var(--lg-wb-blur, 12px));
 }
