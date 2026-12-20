@@ -10,6 +10,7 @@ import adminRouter from './routes/admin.js'
 import deviceRouter from './routes/device.js'
 import feedbackRouter from './routes/feedback.js'
 import boardRouter from './routes/board.js'
+import whiteboardRouter from './routes/whiteboard.js'
 import miscRouter from './routes/misc.js'
 import publicRouter from './routes/public.js'
 import ttsRouter from './routes/tts.js'
@@ -49,6 +50,8 @@ export function createApp() {
   app.use(API_PREFIX + '/auth', authRouter)
   app.use(API_PREFIX + '/admin', adminRouter)
   app.use(API_PREFIX + '/device', deviceRouter)
+  // 手写板接口先于 /board 挂载，避免落入 /board 的鉴权链重复执行；路径仍为 /api/board/whiteboard/:key
+  app.use(API_PREFIX + '/board/whiteboard', whiteboardRouter)
   app.use(API_PREFIX + '/board', boardRouter)
   app.use(API_PREFIX + '/feedback', feedbackRouter)
   app.use(API_PREFIX + '/votes', votesRouter)

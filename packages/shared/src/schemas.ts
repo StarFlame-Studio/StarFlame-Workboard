@@ -1,4 +1,11 @@
 import { z } from 'zod'
+import {
+  WHITEBOARD_MAX_DELETED,
+  WHITEBOARD_MAX_DOC_BYTES,
+  WHITEBOARD_MAX_KEY_LENGTH,
+  WHITEBOARD_MAX_POINTS_PER_STROKE,
+  WHITEBOARD_MAX_STROKES,
+} from './constants.js'
 
 const code = (min: number, max: number, field: string) =>
   z
@@ -350,3 +357,57 @@ export const quickClassCreateSchema = z.object({
 export const classClaimSchema = z.object({
   claimCode: z.string().trim().min(4, '请输入绑定码').max(32),
 })
+
+/** 手写板文档：与前端 lib/whiteboardStore.ts 的数据结构保持一致，服务端只信任校验后的字段 */
+export const whiteboardStrokePointSchema = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  p: z.number().min(0).max(1).optional(),
+})
+
+export const whiteboardStrokeSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  color: z.string().trim().min(1).max(32),
+  width: z.number().positive().max(0.1),
+  points: z.array(whiteboardStrokePointSchema).min(1).max(WHITEBOARD_MAX_POINTS_PER_STROKE),
+})
+
+export const whiteboardDocSchema = z.object({
+  generation: z.number().int().nonnegative(),
+  revision: z.number().int().nonnegative(),
+  strokes: z.array(whiteboardStrokeSchema).max(WHITEBOARD_MAX_STROKES),
+  deleted: z.array(z.string().trim().min(1).max(64)).max(WHITEBOARD_MAX_DELETED),
+  updatedAt: z.number().nonnegative(),
+})
+
+export type WhiteboardDocPayload = z.infer<typeof whiteboardDocSchema>
+
+export const whiteboardSaveSchema = z
+  .object({
+    classId: z.string().min(1).optional(),
+    /** 客户端已知的云端版本号，用于乐观锁 */
+    baseRevision: z.number().int().nonnegative(),
+    doc: whiteboardDocSchema,
+  })
+  .superRefine((value, ctx) => {
+    let bytes = 0
+    try {
+      bytes = JSON.stringify(value.doc).length
+    } catch {
+      bytes = Number.MAX_SAFE_INTEGER
+    }
+    if (bytes > WHITEBOARD_MAX_DOC_BYTES) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['doc'],
+        message: '手写板内容超过 ' + Math.round(WHITEBOARD_MAX_DOC_BYTES / 1024) + 'KB 上限',
+      })
+    }
+  })
+
+export const whiteboardKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(WHITEBOARD_MAX_KEY_LENGTH)
+  .regex(/^[A-Za-z0-9_.:-]+$/, '手写板标识不合法')

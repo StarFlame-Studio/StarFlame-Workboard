@@ -8,6 +8,12 @@
  * - revision：本地每次改动 +1，将来与服务端版本比对做乐观锁
  * 坐标归一化 0~1、线宽为短边比例，换设备/换尺寸按比例还原。
  */
+import {
+  WHITEBOARD_MAX_DELETED,
+  WHITEBOARD_MAX_DOC_BYTES,
+  WHITEBOARD_MAX_POINTS_PER_STROKE,
+  WHITEBOARD_MAX_STROKES,
+} from '@starflame/shared'
 
 export interface StrokePoint {
   /** 归一化坐标 0~1，随卡片尺寸缩放 */
@@ -35,6 +41,13 @@ export interface WhiteboardDoc {
   /** 已删除笔画的 id（墓碑），合并时用来防止被远端复活 */
   deleted: string[]
   updatedAt: number
+  /**
+   * 已同步到的云端版本号（服务端乐观锁 revision）。
+   * 0 表示尚未同步过；旧版本文档没有该字段，按 0 处理。
+   */
+  baseRevision?: number
+  /** 本机是否存在尚未上传成功的改动（离线队列靠它持久化重试） */
+  pendingSync?: boolean
 }
 
 /** 撤销 / 重做栈里的一步操作（本机保存，不参与云端合并） */
@@ -52,17 +65,25 @@ export type WhiteboardAction =
 export const MAX_HISTORY = 50
 export const MAX_HISTORY_BYTES = 256 * 1024
 
-/** 单卡上限：超出后丢弃最早的笔画，避免无限增长 */
-export const MAX_STROKES = 500
+/** 单卡上限：超出后丢弃最早的笔画，避免无限增长（与云端校验共用同一组常量） */
+export const MAX_STROKES = WHITEBOARD_MAX_STROKES
 /** 单笔上限：超出后不再追加点 */
-export const MAX_POINTS_PER_STROKE = 2000
+export const MAX_POINTS_PER_STROKE = WHITEBOARD_MAX_POINTS_PER_STROKE
 /** 文档序列化后的字节上限（超出时同样丢最早的笔画） */
-export const MAX_DOC_BYTES = 512 * 1024
+export const MAX_DOC_BYTES = WHITEBOARD_MAX_DOC_BYTES
 /** 删除墓碑上限：反复擦除不能让 deleted 无限增长 */
-export const MAX_DELETED = 1000
+export const MAX_DELETED = WHITEBOARD_MAX_DELETED
 
 export function emptyDoc(): WhiteboardDoc {
-  return { generation: 0, revision: 0, strokes: [], deleted: [], updatedAt: 0 }
+  return { generation: 0, revision: 0, strokes: [], deleted: [], updatedAt: 0, baseRevision: 0, pendingSync: false }
+}
+
+/**
+ * 本机存储键：按班级隔离，避免同一浏览器切换班级后把上一个班的手写内容带过去。
+ * 没有班级（尚未加载看板）时沿用旧键，兼容历史数据。
+ */
+export function whiteboardStorageKey(cardKey: string, classId?: string | null): string {
+  return classId ? 'class:' + classId + ':' + cardKey : cardKey
 }
 
 export function newStrokeId(): string {
@@ -229,6 +250,8 @@ export function sanitizeDoc(value: unknown): WhiteboardDoc {
     strokes: sanitizeStrokes(raw.strokes),
     deleted: [...new Set(deleted)],
     updatedAt: typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
+    baseRevision: intField(raw.baseRevision),
+    pendingSync: raw.pendingSync === true,
   }
 }
 

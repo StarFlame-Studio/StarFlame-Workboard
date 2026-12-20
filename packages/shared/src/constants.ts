@@ -171,6 +171,13 @@ export const DEFAULT_SCHEDULE_SETTINGS: Record<string, unknown> = {
 /** 属于「作息安排」的键（全局同步，不落设备设置） */
 export const SCHEDULE_SETTING_KEYS = Object.keys(DEFAULT_SCHEDULE_SETTINGS)
 
+/** 手写板文档的同步上限（前后端共用，服务端校验以此为准） */
+export const WHITEBOARD_MAX_STROKES = 500
+export const WHITEBOARD_MAX_POINTS_PER_STROKE = 2000
+export const WHITEBOARD_MAX_DELETED = 1000
+export const WHITEBOARD_MAX_DOC_BYTES = 512 * 1024
+export const WHITEBOARD_MAX_KEY_LENGTH = 64
+
 /** 判断某个设置键是否属于全局作息安排 */
 export function isScheduleSettingKey(key: string): boolean {
   return SCHEDULE_SETTING_KEYS.includes(key)

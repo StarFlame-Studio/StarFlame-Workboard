@@ -11,7 +11,7 @@ import { markDeviceSocketClosed, markDeviceSocketOpen } from '../services/device
 
 export interface BoardEventPayload {
   classId: string
-  scope: 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance'
+  scope: 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance' | 'whiteboard'
   action?: 'create' | 'update' | 'delete'
   actor?: string
 }

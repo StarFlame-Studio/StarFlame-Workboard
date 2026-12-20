@@ -3,7 +3,7 @@ import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
 import { apiBase, onApiBaseChange } from './api'
 import { isManualLocalPreferred, onDataModePreferenceChange } from './dataModePreference'
 
-export type BoardScope = 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance'
+export type BoardScope = 'homework' | 'notice' | 'exam' | 'students' | 'settings' | 'attendance' | 'whiteboard'
 
 export interface BoardChangeEvent {
   scope: BoardScope

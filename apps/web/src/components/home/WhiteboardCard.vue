@@ -18,6 +18,9 @@
       @pointerup="onPointerUp"
     />
     <div v-if="readOnly" class="whiteboard-readonly">当前为只读模式</div>
+    <div v-if="ready && !disabled && !readOnly && showSyncBadge" class="whiteboard-sync" :class="'is-' + syncState" :title="syncTitle">
+      <span class="wb-sync-dot" />{{ syncLabel }}
+    </div>
 
     <div v-if="ready && !started && !disabled" class="whiteboard-start">
       <button class="wb-start-btn" type="button" @click="started = true">
@@ -64,6 +67,24 @@
     </div>
 
     <div v-if="saveFailed" class="whiteboard-warn">保存失败：本机存储空间不足</div>
+
+    <div v-if="conflict" class="whiteboard-conflict" @pointerdown.stop @pointerup.stop>
+      <div class="wb-conflict-card">
+        <div class="wb-conflict-title">手写板同步冲突</div>
+        <div class="wb-conflict-desc">{{ conflictText }}</div>
+        <div class="wb-conflict-actions">
+          <button v-if="conflict.canMerge" class="wb-conflict-btn is-primary" type="button" @click="resolveConflict('merge')">
+            合并
+          </button>
+          <button class="wb-conflict-btn" :class="{ 'is-primary': !conflict.canMerge }" type="button" @click="resolveConflict('cloud')">
+            使用云端
+          </button>
+          <button class="wb-conflict-btn" type="button" @click="resolveConflict('local')">保留本机</button>
+        </div>
+        <div v-if="conflict.canMerge" class="wb-conflict-tip">“保留本机”会覆盖云端，“使用云端”会丢弃本机未上传的笔画。</div>
+        <div v-else class="wb-conflict-tip">两边内容属于不同批次，无法自动合并；“保留本机”会覆盖云端。</div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -75,20 +96,90 @@ import {
   loadHistory,
   loadWhiteboard,
   newStrokeId,
+  sanitizeDoc,
   saveHistory,
   saveWhiteboard,
   trimDoc,
   trimHistory,
+  whiteboardStorageKey,
   type Stroke,
   type StrokePoint,
   type WhiteboardAction,
   type WhiteboardDoc,
 } from '@/lib/whiteboardStore'
 import { strokesToSvg } from '@/lib/whiteboardSvg'
+import { useBoardStore } from '@/stores/board'
+import { LOCAL_CLASS_ID } from '@/lib/dataSource'
+import { isManualLocalPreferred } from '@/lib/dataModePreference'
+import { onBoardChange, onRealtimeStatus, isRealtimeConnected } from '@/lib/realtime'
+import { ApiError, isServerConnectionError } from '@/lib/api'
+import {
+  fetchWhiteboard,
+  hasWhiteboardContent,
+  mergeWhiteboardDocs,
+  sameWhiteboardDoc,
+  saveWhiteboardRemote,
+  snapshotCloudDoc,
+  type WhiteboardRemoteState,
+} from '@/lib/whiteboardSync'
 
 const props = withDefaults(defineProps<{ cardKey: string; disabled?: boolean; readOnly?: boolean }>(), {
   disabled: false,
   readOnly: false,
+})
+
+type SyncState = 'idle' | 'syncing' | 'synced' | 'offline' | 'error' | 'conflict' | 'readonly' | 'local'
+
+interface ConflictState {
+  remoteDoc: WhiteboardDoc
+  remoteRevision: number
+  canMerge: boolean
+  localGeneration: number
+  remoteGeneration: number
+}
+
+const board = useBoardStore()
+const classId = computed(() => board.data?.class?.id ?? null)
+const storageKey = computed(() => whiteboardStorageKey(props.cardKey, classId.value))
+const cloudEligible = computed(
+  () => Boolean(classId.value) && classId.value !== LOCAL_CLASS_ID && !isManualLocalPreferred(),
+)
+const syncState = ref<SyncState>('idle')
+const conflict = ref<ConflictState | null>(null)
+
+const syncLabel = computed(() => {
+  switch (syncState.value) {
+    case 'idle':
+      return '待同步'
+    case 'syncing':
+      return '同步中…'
+    case 'offline':
+      return '离线，稍后同步'
+    case 'error':
+      return '同步失败，稍后重试'
+    case 'conflict':
+      return '有冲突待处理'
+    default:
+      return ''
+  }
+})
+const showSyncBadge = computed(() => syncLabel.value !== '')
+const syncTitle = computed(() => {
+  if (syncState.value === 'conflict') return '云端和本机都有新内容，点击卡片上的提示处理'
+  if (syncState.value === 'synced') return '已同步到云端'
+  return syncLabel.value
+})
+const conflictText = computed(() => {
+  const current = conflict.value
+  if (!current) return ''
+  if (current.canMerge) return '云端和本机都有新的笔画，可以合并，或只保留其中一方。'
+  if (current.localGeneration < current.remoteGeneration) {
+    return '云端内容已清空并重新书写，本机还是旧内容。建议使用云端。'
+  }
+  if (current.localGeneration > current.remoteGeneration) {
+    return '本机已清空并重新书写，云端还是旧内容。保留本机会覆盖云端。'
+  }
+  return '云端和本机内容不一致，请选择要保留的一方。'
 })
 
 /** 线宽按卡片短边比例存，缩放后观感一致 */
@@ -139,6 +230,18 @@ let erased: Array<{ index: number; stroke: Stroke }> = []
 let dirty = false
 let ro: ResizeObserver | null = null
 const ctx = shallowRef<CanvasRenderingContext2D | null>(null)
+
+let activeKey = ''
+let alive = false
+let syncing = false
+let pushTimer: number | undefined
+let retryTimer: number | undefined
+let retryDelay = 1500
+let pendingAfterSync = false
+let deferredSync = false
+let pollTimer: number | undefined
+let stopRealtime: (() => void) | null = null
+let stopRealtimeStatus: (() => void) | null = null
 
 const widthPxPreview = computed(() => (widthRatio.value === THIN ? 4 : 7))
 
@@ -300,17 +403,344 @@ function eraseAt(point: StrokePoint): void {
 function persistHistory(): void {
   actions = trimHistory(actions)
   canUndo.value = actions.length > 0
-  void saveHistory(props.cardKey, actions)
+  void saveHistory(activeKey, actions)
 }
 
 /** 写盘：revision +1，记录更新时间；失败时提示用户，并保留 dirty 以便下次重试 */
 async function persist(): Promise<void> {
   if (!dirty) return
   dirty = false
-  doc = { ...doc, revision: doc.revision + 1, updatedAt: Date.now() }
-  const ok = await saveWhiteboard(props.cardKey, doc)
+  doc = { ...doc, revision: doc.revision + 1, updatedAt: Date.now(), pendingSync: true }
+  const ok = await saveWhiteboard(activeKey, doc)
   saveFailed.value = !ok
   if (!ok) dirty = true
+}
+
+async function saveLocalDoc(key: string): Promise<void> {
+  const ok = await saveWhiteboard(key, doc)
+  saveFailed.value = !ok
+}
+
+async function backupLocalDoc(key: string): Promise<void> {
+  try {
+    await saveWhiteboard(key + ':backup', { ...doc, pendingSync: false })
+  } catch {
+    // 备份失败不阻塞用户处理冲突
+  }
+}
+
+async function backupRemoteDoc(key: string, remote: WhiteboardDoc, revision: number): Promise<void> {
+  try {
+    await saveWhiteboard(key + ':cloud-backup', { ...sanitizeDoc(remote), baseRevision: revision, pendingSync: false })
+  } catch {
+    // 备份失败不阻塞用户处理冲突
+  }
+}
+
+function markSynced(): void {
+  syncState.value = 'synced'
+  retryDelay = 1500
+  if (retryTimer !== undefined) {
+    window.clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+}
+
+function openConflict(remote: WhiteboardDoc, revision: number): void {
+  const remoteDoc = sanitizeDoc(remote)
+  conflict.value = {
+    remoteDoc,
+    remoteRevision: revision,
+    canMerge: doc.generation === remoteDoc.generation,
+    localGeneration: doc.generation,
+    remoteGeneration: remoteDoc.generation,
+  }
+  syncState.value = 'conflict'
+}
+
+async function applyRemoteDoc(remote: WhiteboardDoc, revision: number, key: string): Promise<void> {
+  doc = { ...sanitizeDoc(remote), baseRevision: revision, pendingSync: false }
+  dirty = false
+  actions = []
+  canUndo.value = false
+  strokeCount.value = doc.strokes.length
+  await saveHistory(key, [])
+  await saveLocalDoc(key)
+  redraw()
+}
+
+async function applyLocalDoc(next: WhiteboardDoc, key: string): Promise<void> {
+  doc = next
+  dirty = false
+  actions = []
+  canUndo.value = false
+  strokeCount.value = next.strokes.length
+  await saveHistory(key, [])
+  await saveLocalDoc(key)
+  redraw()
+}
+
+function scheduleSync(delay = 1200): void {
+  if (!alive || !ready.value || conflict.value) return
+  if (pushTimer !== undefined) window.clearTimeout(pushTimer)
+  pushTimer = window.setTimeout(() => {
+    pushTimer = undefined
+    void syncNow()
+  }, delay)
+}
+
+function scheduleRetry(): void {
+  if (!alive || retryTimer !== undefined) return
+  const delay = retryDelay
+  retryDelay = Math.min(retryDelay * 2, 60000)
+  retryTimer = window.setTimeout(() => {
+    retryTimer = undefined
+    void syncNow()
+  }, delay)
+}
+
+function isDrawingNow(): boolean {
+  return activePointerId !== null || drawing !== null || erasing
+}
+
+function handleSyncError(error: unknown): void {
+  const connection = isServerConnectionError(error) || (error instanceof ApiError && error.status === 0)
+  if (connection) {
+    syncState.value = 'offline'
+    scheduleRetry()
+    return
+  }
+  if (error instanceof ApiError && error.status === 403) {
+    syncState.value = 'readonly'
+    return
+  }
+  syncState.value = 'error'
+  const retriable = !(error instanceof ApiError) || error.status === 429 || error.status >= 500
+  if (retriable) scheduleRetry()
+}
+
+async function pushLocal(key: string, cid: string, allowCreateRetry = true): Promise<void> {
+  const localRevision = doc.revision
+  const baseRevision = doc.baseRevision ?? 0
+  const payload = snapshotCloudDoc(doc)
+  syncState.value = 'syncing'
+  const result = await saveWhiteboardRemote(props.cardKey, cid, baseRevision, payload)
+  if (!alive || activeKey !== key) return
+  const remoteDoc = sanitizeDoc(result.doc)
+  if (result.conflict) {
+    if (result.revision === 0 && !hasWhiteboardContent(remoteDoc)) {
+      if (!allowCreateRetry) {
+        openConflict(remoteDoc, 0)
+        return
+      }
+      doc = { ...doc, baseRevision: 0 }
+      await saveLocalDoc(key)
+      await pushLocal(key, cid, false)
+      return
+    }
+    if (sameWhiteboardDoc(payload, remoteDoc)) {
+      const unchanged = doc.revision === localRevision
+      doc = { ...doc, baseRevision: result.revision, pendingSync: unchanged ? false : doc.pendingSync }
+      await saveLocalDoc(key)
+      if (doc.pendingSync) scheduleSync(600)
+      else markSynced()
+      return
+    }
+    if (baseRevision === 0 && remoteDoc.generation === doc.generation) {
+      const merged = mergeWhiteboardDocs(doc, remoteDoc)
+      if (merged) {
+        if (isDrawingNow()) {
+          deferredSync = true
+          return
+        }
+        await backupLocalDoc(key)
+        await applyLocalDoc({ ...merged, baseRevision: result.revision, pendingSync: true }, key)
+        await pushLocal(key, cid, false)
+        return
+      }
+    }
+    openConflict(remoteDoc, result.revision)
+    return
+  }
+  const unchanged = doc.revision === localRevision
+  doc = { ...doc, baseRevision: result.revision, pendingSync: unchanged ? false : true }
+  await saveLocalDoc(key)
+  if (doc.pendingSync) scheduleSync(600)
+  else markSynced()
+}
+
+async function reconcileRemote(remote: WhiteboardRemoteState, key: string, cid: string): Promise<void> {
+  if (isDrawingNow()) {
+    deferredSync = true
+    return
+  }
+  const remoteDoc = sanitizeDoc(remote.doc)
+  const remoteRevision = remote.revision
+  const localBase = doc.baseRevision ?? 0
+  const localHas = hasWhiteboardContent(doc)
+
+  if (props.readOnly) {
+    if (remoteRevision > 0 && (localBase !== remoteRevision || !sameWhiteboardDoc(doc, remoteDoc))) {
+      if (localHas) await backupLocalDoc(key)
+      await applyRemoteDoc(remoteDoc, remoteRevision, key)
+    }
+    syncState.value = 'readonly'
+    return
+  }
+
+  if (remoteRevision === 0) {
+    if (localHas) {
+      if (localBase !== 0) {
+        doc = { ...doc, baseRevision: 0 }
+        await saveLocalDoc(key)
+      }
+      await pushLocal(key, cid)
+    } else if (localBase !== 0) {
+      doc = { ...doc, baseRevision: 0, pendingSync: false }
+      await saveLocalDoc(key)
+    }
+    return
+  }
+
+  if (!hasWhiteboardContent(remoteDoc)) {
+    doc = { ...doc, baseRevision: remoteRevision, pendingSync: true }
+    await saveLocalDoc(key)
+    await pushLocal(key, cid)
+    return
+  }
+
+  if (localBase === remoteRevision) {
+    if (doc.pendingSync) {
+      await pushLocal(key, cid)
+      return
+    }
+    if (!sameWhiteboardDoc(doc, remoteDoc)) await applyRemoteDoc(remoteDoc, remoteRevision, key)
+    return
+  }
+
+  if (localBase > 0 && !doc.pendingSync) {
+    await applyRemoteDoc(remoteDoc, remoteRevision, key)
+    return
+  }
+
+  if (localBase === 0 && !localHas) {
+    await applyRemoteDoc(remoteDoc, remoteRevision, key)
+    return
+  }
+
+  // 本机有未上传改动、云端也前进了：同代数时自动合并，避免把两边的笔画都丢掉
+  if (remoteDoc.generation === doc.generation) {
+    const merged = mergeWhiteboardDocs(doc, remoteDoc)
+    if (merged) {
+      if (isDrawingNow()) {
+        deferredSync = true
+        return
+      }
+      await backupLocalDoc(key)
+      await applyLocalDoc({ ...merged, baseRevision: remoteRevision, pendingSync: true }, key)
+      await pushLocal(key, cid)
+      return
+    }
+  }
+
+  openConflict(remoteDoc, remoteRevision)
+}
+
+async function syncNow(forcePull = false): Promise<void> {
+  if (!alive || !ready.value || conflict.value) return
+  if (!cloudEligible.value) {
+    syncState.value = 'local'
+    return
+  }
+  if (activePointerId !== null || drawing || erasing) {
+    deferredSync = true
+    return
+  }
+  if (syncing) {
+    pendingAfterSync = true
+    return
+  }
+  const key = activeKey
+  const cid = classId.value
+  if (!key || !cid) return
+  syncing = true
+  pendingAfterSync = false
+  syncState.value = 'syncing'
+  try {
+    if (props.readOnly) {
+      const remote = await fetchWhiteboard(props.cardKey, cid)
+      if (alive && activeKey === key) await reconcileRemote(remote, key, cid)
+    } else if (!forcePull && (doc.pendingSync || ((doc.baseRevision ?? 0) === 0 && hasWhiteboardContent(doc)))) {
+      await pushLocal(key, cid)
+    } else {
+      const remote = await fetchWhiteboard(props.cardKey, cid)
+      if (alive && activeKey === key) await reconcileRemote(remote, key, cid)
+    }
+    if (!conflict.value && syncState.value === 'syncing') markSynced()
+  } catch (error) {
+    if (alive && activeKey === key) handleSyncError(error)
+  } finally {
+    syncing = false
+    if (pendingAfterSync) {
+      pendingAfterSync = false
+      scheduleSync(300)
+    }
+    if (deferredSync) {
+      deferredSync = false
+      scheduleSync(400)
+    }
+  }
+}
+
+async function resolveConflict(choice: 'merge' | 'cloud' | 'local'): Promise<void> {
+  const current = conflict.value
+  if (!current) return
+  const key = activeKey
+  const cid = classId.value
+  if (!cid) return
+  if (choice === 'cloud') {
+    conflict.value = null
+    await backupLocalDoc(key)
+    await applyRemoteDoc(current.remoteDoc, current.remoteRevision, key)
+    markSynced()
+    return
+  }
+  if (choice === 'merge') {
+    const merged = mergeWhiteboardDocs(doc, current.remoteDoc)
+    if (!merged) return
+    conflict.value = null
+    await backupLocalDoc(key)
+    await applyLocalDoc({ ...merged, baseRevision: current.remoteRevision, pendingSync: true }, key)
+    void syncNow()
+    return
+  }
+  conflict.value = null
+  await backupRemoteDoc(key, current.remoteDoc, current.remoteRevision)
+  doc = { ...doc, baseRevision: current.remoteRevision, pendingSync: true }
+  await saveLocalDoc(key)
+  void syncNow()
+}
+
+const LEGACY_MIGRATED_PREFIX = 'sf.whiteboard.migrated.'
+
+async function migrateLegacyDoc(key: string): Promise<void> {
+  if (!key.startsWith('class:') || typeof localStorage === 'undefined') return
+  const marker = LEGACY_MIGRATED_PREFIX + key
+  try {
+    if (localStorage.getItem(marker)) return
+  } catch {
+    return
+  }
+  try {
+    const legacy = await loadWhiteboard(props.cardKey)
+    const current = await loadWhiteboard(key)
+    if (hasWhiteboardContent(legacy) && !hasWhiteboardContent(current)) {
+      await saveWhiteboard(key, { ...sanitizeDoc(legacy), baseRevision: 0, pendingSync: true })
+    }
+    localStorage.setItem(marker, '1')
+  } catch {
+    // 迁移失败不阻塞使用，下次挂载再试
+  }
 }
 
 /** 中断当前绘制：切后台、失焦、指针取消时调用，避免状态卡死 */
@@ -321,6 +751,7 @@ function cancelDrawing(): void {
     dirty = true
     persistHistory()
     void persist()
+    scheduleSync()
   }
   drawing = null
   erasing = false
@@ -381,6 +812,7 @@ function onPointerUp(event?: PointerEvent): void {
     persistHistory()
     strokeCount.value = doc.strokes.length
     void persist()
+    scheduleSync()
   }
   if (erasing) {
     if (erased.length) {
@@ -388,6 +820,7 @@ function onPointerUp(event?: PointerEvent): void {
       dirty = true
       persistHistory()
       void persist()
+      scheduleSync()
     }
     erased = []
     erasing = false
@@ -402,11 +835,37 @@ function handleVisibility(): void {
   cancelDrawing()
   if (document.visibilityState === 'hidden') {
     // 切走前把未保存的笔画落盘（移动端 beforeunload 不可靠）
-    void persist()
+    void persist().then(() => {
+      if (doc.pendingSync) void syncNow()
+    })
     return
   }
   // 回到前台：画布可能被清空/尺寸变化，重绘一次
   resizeCanvas()
+  if (cloudEligible.value) void syncNow(true)
+}
+
+function handleOnline(): void {
+  if (!cloudEligible.value) return
+  syncState.value = 'idle'
+  void syncNow(true)
+}
+
+function handleOffline(): void {
+  if (cloudEligible.value) syncState.value = 'offline'
+}
+
+function handleBoardChange(event: { scope: string }): void {
+  if (event.scope !== 'whiteboard' || !cloudEligible.value || !ready.value) return
+  if (conflict.value || syncing) {
+    pendingAfterSync = true
+    return
+  }
+  if (activePointerId !== null || drawing || erasing) {
+    deferredSync = true
+    return
+  }
+  void syncNow(true)
 }
 
 function undo(): void {
@@ -431,6 +890,7 @@ function undo(): void {
   strokeCount.value = doc.strokes.length
   redraw()
   void persist()
+  scheduleSync()
 }
 
 function clearAll(): void {
@@ -446,6 +906,7 @@ function clearAll(): void {
   started.value = false
   redraw()
   void persist()
+  scheduleSync()
 }
 
 function toggleWidth(): void {
@@ -492,34 +953,73 @@ watch(() => props.disabled, (disabled) => {
   if (disabled) cancelDrawing()
 })
 
-watch(() => props.cardKey, async (key) => {
+watch(storageKey, async (key) => {
+  if (!alive) return
+  cancelDrawing()
   ready.value = false
+  conflict.value = null
   await persist()
+  activeKey = key
+  await migrateLegacyDoc(key)
+  if (!alive || storageKey.value !== key) return
   doc = await loadWhiteboard(key)
   actions = await loadHistory(key)
+  if (!alive || storageKey.value !== key) return
   canUndo.value = actions.length > 0
   strokeCount.value = doc.strokes.length
+  dirty = false
   redraw()
   ready.value = true
+  void syncNow(true)
 })
 
 onMounted(async () => {
+  alive = true
   document.addEventListener('visibilitychange', handleVisibility)
   window.addEventListener('blur', cancelDrawing)
+  window.addEventListener('online', handleOnline)
+  window.addEventListener('offline', handleOffline)
   resizeCanvas()
-  doc = await loadWhiteboard(props.cardKey)
-  actions = await loadHistory(props.cardKey)
+  const key = storageKey.value
+  await migrateLegacyDoc(key)
+  if (!alive) return
+  activeKey = key
+  doc = await loadWhiteboard(activeKey)
+  actions = await loadHistory(activeKey)
+  if (!alive) return
   canUndo.value = actions.length > 0
   strokeCount.value = doc.strokes.length
   redraw()
   ready.value = true
+  stopRealtime = onBoardChange(handleBoardChange)
+  stopRealtimeStatus = onRealtimeStatus((online) => {
+    if (online && cloudEligible.value) void syncNow(true)
+  })
+  pollTimer = window.setInterval(() => {
+    if (document.hidden || conflict.value || syncing || !ready.value || !cloudEligible.value) return
+    if (!isRealtimeConnected()) void syncNow(true)
+  }, 15000)
+  void syncNow(true)
   ro = new ResizeObserver(() => resizeCanvas())
   if (wrapRef.value) ro.observe(wrapRef.value)
 })
 
 onBeforeUnmount(() => {
+  alive = false
   document.removeEventListener('visibilitychange', handleVisibility)
   window.removeEventListener('blur', cancelDrawing)
+  window.removeEventListener('online', handleOnline)
+  window.removeEventListener('offline', handleOffline)
+  if (pushTimer !== undefined) window.clearTimeout(pushTimer)
+  if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+  if (pollTimer !== undefined) window.clearInterval(pollTimer)
+  pushTimer = undefined
+  retryTimer = undefined
+  pollTimer = undefined
+  stopRealtime?.()
+  stopRealtime = null
+  stopRealtimeStatus?.()
+  stopRealtimeStatus = null
   ro?.disconnect()
   ro = null
   void persist()
@@ -570,6 +1070,55 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 
+.whiteboard-sync {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: inherit;
+  opacity: 0.82;
+  background: rgba(127, 127, 127, 0.18);
+  pointer-events: none;
+}
+
+.wb-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.whiteboard-sync.is-offline .wb-sync-dot {
+  background: #f59e0b;
+}
+
+.whiteboard-sync.is-error .wb-sync-dot,
+.whiteboard-sync.is-conflict .wb-sync-dot {
+  background: #ef4444;
+}
+
+.whiteboard-sync.is-syncing .wb-sync-dot {
+  animation: wb-sync-pulse 1s ease-in-out infinite;
+}
+
+@keyframes wb-sync-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 .whiteboard-warn {
   position: absolute;
   left: 6px;
@@ -580,6 +1129,68 @@ onBeforeUnmount(() => {
   color: #fff;
   background: rgba(220, 38, 38, 0.75);
   pointer-events: none;
+}
+
+.whiteboard-conflict {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: rgba(15, 23, 42, 0.38);
+  backdrop-filter: blur(2px);
+}
+
+.wb-conflict-card {
+  width: 100%;
+  max-width: 340px;
+  max-height: 100%;
+  overflow: auto;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgb(var(--v-theme-on-surface, 17, 24, 39));
+  background: rgb(var(--v-theme-surface, 255, 255, 255));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.wb-conflict-title {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wb-conflict-desc {
+  opacity: 0.82;
+}
+
+.wb-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.wb-conflict-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: inherit;
+  background: rgba(127, 127, 127, 0.18);
+}
+
+.wb-conflict-btn.is-primary {
+  color: #fff;
+  background: #2563eb;
+}
+
+.wb-conflict-tip {
+  margin-top: 8px;
+  font-size: 11px;
+  opacity: 0.65;
 }
 
 .whiteboard-start {

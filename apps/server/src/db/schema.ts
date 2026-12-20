@@ -15,6 +15,7 @@ import {
   varchar,
 } from 'drizzle-orm/mysql-core'
 import { sql } from 'drizzle-orm'
+import type { WhiteboardDocPayload } from '@starflame/shared'
 
 const id = () => char('id', { length: 26 }).primaryKey()
 const currentTimestamp = () => sql.raw('CURRENT_TIMESTAMP(3)')
@@ -520,4 +521,25 @@ export const featureVotes = mysqlTable(
     index('idx_feature_votes_idea').on(t.ideaId),
     index('idx_feature_votes_class').on(t.classId),
   ],
+)
+
+/**
+ * 手写板云端文档：按班级 + 卡片 key 唯一保存一份可同步的笔画文档。
+ * revision 由服务端维护（乐观锁），doc 里的 revision 是客户端本地修订号，两者互不替代。
+ */
+export const whiteboards = mysqlTable(
+  'whiteboards',
+  {
+    id: id(),
+    classId: char('class_id', { length: 26 })
+      .notNull()
+      .references(() => classes.id, { onDelete: 'cascade' }),
+    cardKey: varchar('card_key', { length: 64 }).notNull(),
+    doc: json('doc').$type<WhiteboardDocPayload>().notNull(),
+    revision: int('revision').notNull().default(1),
+    updatedBy: char('updated_by', { length: 26 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('uk_whiteboards_class_key').on(t.classId, t.cardKey)],
 )
