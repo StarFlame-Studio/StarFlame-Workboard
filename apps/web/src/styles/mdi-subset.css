@@ -225,6 +225,9 @@
 .mdi-calendar-remove-outline::before {
   content: "\F0C45";
 }
+.mdi-calendar-star::before {
+  content: "\F09D3";
+}
 .mdi-calendar-text::before {
   content: "\F00F5";
 }
@@ -780,8 +783,14 @@
 .mdi-rocket-launch-outline::before {
   content: "\F14DF";
 }
+.mdi-rotate-3d-variant::before {
+  content: "\F0464";
+}
 .mdi-school::before {
   content: "\F0474";
+}
+.mdi-school-outline::before {
+  content: "\F1180";
 }
 .mdi-send::before {
   content: "\F048A";

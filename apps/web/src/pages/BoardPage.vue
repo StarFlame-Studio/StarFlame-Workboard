@@ -218,6 +218,7 @@
           >
             <time-card
               :bell="bellOffsetConfig"
+              :rotation="timeCardRotation"
               :use12h="clock12h"
               :weekly="weeklySchedule"
             />
@@ -483,6 +484,7 @@
         :is-editing-disabled="!board.loaded || isReadOnly"
         :is-mobile="isMobile"
         :is-read-only="isReadOnly"
+        :rotation="timeCardRotation"
         :sorted-items="sortedItems"
         :subjects="board.subjects"
         :weekly="weeklySchedule"
@@ -917,6 +919,7 @@ import { resolveAutoBoardDate, type AutoDateResult } from '@/lib/boardAutoDate'
 import { isMobileUi } from '@/lib/deviceMode'
 import { isDesktop, setFullscreen as platformSetFullscreen, showNoticePopup, toggleFullscreen as platformToggleFullscreen, windowState as platformWindowState } from '@/lib/platform'
 import { readBellOffsetConfig } from '@/lib/bellOffset'
+import { timeCardRotationFromSettings } from '@/lib/timeCardRotation'
 import { useWallpaperDay } from '@/lib/useWallpaperDay'
 import { ensureWallpaperSources, resolveGalleryWallpaper, resolveWallpaperSource } from '@/lib/wallpaperSources'
 import {
@@ -1681,6 +1684,7 @@ function onToggleTheme(event: MouseEvent | KeyboardEvent): void {
 
 // 课铃偏移：时间卡的时钟与作息文字不变，只有放学倒计时跟随课铃提前/延后
 const bellOffsetConfig = computed(() => readBellOffsetConfig(settings.value))
+const timeCardRotation = computed(() => timeCardRotationFromSettings(settings.value))
 
 const weeklySchedule = computed<
   Record<string, { start: string; end: string; endBoarding?: string | null } | null>

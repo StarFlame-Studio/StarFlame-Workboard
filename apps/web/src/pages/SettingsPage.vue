@@ -232,6 +232,7 @@
               <v-divider v-if="index < group.display.length - 1" class="my-2" />
             </template>
           </settings-card>
+          <time-card-rotation-card :model="settings" @update="onSettingUpdate" />
         </template>
 
         <!-- 时间同步 -->
@@ -378,6 +379,7 @@ import DesktopFloatingCard from '@/components/settings/DesktopFloatingCard.vue'
 import HitokotoSettingsCard from '@/components/settings/HitokotoSettingsCard.vue'
 import WeatherSettingsCard from '@/components/settings/WeatherSettingsCard.vue'
 import WeatherOverviewCard from '@/components/settings/WeatherOverviewCard.vue'
+import TimeCardRotationCard from '@/components/settings/TimeCardRotationCard.vue'
 import FormSkeleton from '@/components/skeleton/FormSkeleton.vue'
 import { syncUpdateSchedule } from '@/lib/updateScheduleSync'
 import { requestAdvancedTutorialMenu, requestBasicTutorial } from '@/lib/tutorial'

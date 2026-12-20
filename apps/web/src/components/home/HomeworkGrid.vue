@@ -47,7 +47,13 @@
         </div>
 
         <div v-if="item.type === 'time'" class="grid-item-inner">
-          <time-card :bell="bell" :hide-countdown="countdownDetached" :use12h="clock12h" :weekly="weekly" />
+          <time-card
+            :bell="bell"
+            :hide-countdown="countdownDetached"
+            :rotation="rotation"
+            :use12h="clock12h"
+            :weekly="weekly"
+          />
         </div>
 
         <div v-else-if="item.type === 'hitokoto'" class="grid-item-inner">
@@ -257,6 +263,7 @@ import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 
 import type { GridItem } from '@/types/board'
 import type { BellOffsetConfig } from '@/lib/bellOffset'
+import type { TimeCardRotationConfig } from '@/lib/timeCardRotation'
 import { boardDrag, beginBoardDrag } from '@/lib/boardDrag'
 import { useLongPress } from '@/lib/longPress'
 import {
@@ -298,6 +305,8 @@ const props = withDefaults(
     editMode?: boolean
     /** 「放学倒计时」已单独放成卡片：时间卡片隐藏自己的倒计时板块 */
     countdownDetached?: boolean
+    /** 时间卡片右半部分的组件轮换配置 */
+    rotation?: TimeCardRotationConfig
   }>(),
   {
     emptySubjectDisplay: 'card',
