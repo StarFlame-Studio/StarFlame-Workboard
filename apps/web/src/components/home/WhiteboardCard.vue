@@ -448,14 +448,8 @@ async function persist(): Promise<void> {
   if (!dirty) return
   dirty = false
   doc = { ...doc, revision: doc.revision + 1, updatedAt: Date.now(), pendingSync: true }
-  if (cloudEligible.value && syncState.value !== 'conflict' && syncState.value !== 'readonly') {
-    // 写完就显示「同步中」，直到推送成功（或失败进入重试）
-    if (syncedTimer !== undefined) {
-      window.clearTimeout(syncedTimer)
-      syncedTimer = undefined
-    }
-    syncState.value = 'syncing'
-  }
+  // 写完就显示「同步中」，直到推送成功（或失败进入重试）
+  beginSyncActivity()
   const ok = await saveWhiteboard(activeKey, doc)
   saveFailed.value = !ok
   if (!ok) dirty = true
@@ -480,6 +474,27 @@ async function backupRemoteDoc(key: string, remote: WhiteboardDoc, revision: num
   } catch {
     // 备份失败不阻塞用户处理冲突
   }
+}
+
+/**
+ * 进入「同步中」。重试 / 失败 / 冲突 / 只读状态下不覆盖：
+ * 否则每次自动重试都会把「正在重试（n/5）· 原因」盖成「同步中」，看不到失败原因。
+ */
+function beginSyncActivity(): void {
+  if (!cloudEligible.value) return
+  if (
+    syncState.value === 'conflict' ||
+    syncState.value === 'readonly' ||
+    syncState.value === 'retrying' ||
+    syncState.value === 'error'
+  ) {
+    return
+  }
+  if (syncedTimer !== undefined) {
+    window.clearTimeout(syncedTimer)
+    syncedTimer = undefined
+  }
+  syncState.value = 'syncing'
 }
 
 function markSynced(): void {
@@ -597,7 +612,7 @@ async function pushLocal(key: string, cid: string, allowCreateRetry = true): Pro
   const localRevision = doc.revision
   const baseRevision = doc.baseRevision ?? 0
   const payload = snapshotCloudDoc(doc)
-  syncState.value = 'syncing'
+  beginSyncActivity()
   const result = await saveWhiteboardRemote(props.cardKey, cid, baseRevision, payload)
   if (!alive || activeKey !== key) return
   const remoteDoc = sanitizeDoc(result.doc)
@@ -753,13 +768,7 @@ async function syncNow(forcePull = false, quiet = false): Promise<void> {
   if (!key || !cid) return
   syncing = true
   pendingAfterSync = false
-  if (!quiet && syncState.value !== 'conflict' && syncState.value !== 'readonly') {
-    if (syncedTimer !== undefined) {
-      window.clearTimeout(syncedTimer)
-      syncedTimer = undefined
-    }
-    syncState.value = 'syncing'
-  }
+  if (!quiet) beginSyncActivity()
   const beforeDoc = doc
   try {
     if (props.readOnly) {
@@ -1246,6 +1255,11 @@ onBeforeUnmount(() => {
 .whiteboard-sync.is-error .wb-sync-dot,
 .whiteboard-sync.is-conflict .wb-sync-dot {
   background: #ef4444;
+}
+
+.whiteboard-sync.is-synced .wb-sync-dot {
+  background: #22c55e;
+  opacity: 1;
 }
 
 .whiteboard-sync.is-syncing .wb-sync-dot {
