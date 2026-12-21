@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { db } from '../db/index.js'
+import { db, pool } from '../db/index.js'
 import { classes } from '../db/schema.js'
 import { broadcastChange } from '../realtime/socket.js'
 import { logger } from '../logger.js'
@@ -88,7 +88,7 @@ export function startBellOffsetScheduler(): () => void {
   const run = (): void => {
     if (sweeping) return
     sweeping = true
-    void sweepBellAutoOffset()
+    void withSchedulerLock('wb_bell_offset', () => sweepBellAutoOffset())
       .catch((error) => logger.warn({ err: error }, '自动时间偏移扫描失败'))
       .finally(() => {
         sweeping = false
@@ -106,5 +106,23 @@ export function stopBellOffsetScheduler(): void {
   if (timer) {
     clearInterval(timer)
     timer = null
+  }
+}
+
+/** 跨实例互斥：用 MySQL 命名锁保证同一时刻只有一个实例执行跨天累加 */
+async function withSchedulerLock<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
+  const conn = await pool.getConnection()
+  try {
+    const [rows] = (await conn.query('SELECT GET_LOCK(?, 0) AS ok', [name])) as unknown as [
+      Array<{ ok: number | null }>,
+    ]
+    if (!rows?.[0]?.ok) return null
+    try {
+      return await fn()
+    } finally {
+      await conn.query('SELECT RELEASE_LOCK(?)', [name]).catch(() => undefined)
+    }
+  } finally {
+    conn.release()
   }
 }

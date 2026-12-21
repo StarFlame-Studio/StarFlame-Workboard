@@ -6,6 +6,9 @@ import { devices, users } from '../db/schema.js'
 import { HttpError, forbidden, unauthorized } from '../lib/http.js'
 import { sha256, verifyAccessToken } from '../lib/tokens.js'
 import { touchDeviceActivity } from '../services/devicePresence.js'
+import { cached } from '../services/cache.js'
+
+const AUTH_CACHE_TTL_MS = 5000
 
 export async function requireUser(req: Request, _res: Response, next: NextFunction): Promise<void> {
   try {
@@ -16,8 +19,10 @@ export async function requireUser(req: Request, _res: Response, next: NextFuncti
       return
     }
     const payload = verifyAccessToken(token)
-    const rows = await db.select().from(users).where(eq(users.id, payload.sub)).limit(1)
-    const user = rows[0]
+    const user = await cached('user:' + payload.sub, AUTH_CACHE_TTL_MS, async () => {
+      const rows = await db.select().from(users).where(eq(users.id, payload.sub)).limit(1)
+      return rows[0] ?? null
+    })
     if (!user || user.status !== 'active') {
       next(unauthorized())
       return
@@ -56,8 +61,11 @@ export async function requireDevice(req: Request, _res: Response, next: NextFunc
       next(unauthorized('缺少设备令牌'))
       return
     }
-    const rows = await db.select().from(devices).where(eq(devices.tokenHash, sha256(token))).limit(1)
-    const device = rows[0]
+    const tokenHash = sha256(token)
+    const device = await cached('device:tok:' + tokenHash, AUTH_CACHE_TTL_MS, async () => {
+      const rows = await db.select().from(devices).where(eq(devices.tokenHash, tokenHash)).limit(1)
+      return rows[0] ?? null
+    })
     if (!device || device.status !== 'active') {
       next(unauthorized('设备令牌无效'))
       return

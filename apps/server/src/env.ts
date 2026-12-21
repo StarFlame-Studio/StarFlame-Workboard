@@ -30,6 +30,12 @@ export const env = {
     jwtIssuer: process.env.PASSPORT_JWT_ISSUER ?? 'starflame-passport',
     jwtAudience: process.env.PASSPORT_JWT_AUDIENCE ?? 'starflame',
   },
+  redisUrl: process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+  // 多入口共享实时层时，pub/sub（缓存失效、在线状态、设备指令、Socket.IO 适配器）可指向同一个 Redis
+  redisPubSubUrl: process.env.REDIS_PUBSUB_URL ?? process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+  dbPoolLimit: Number(process.env.DB_POOL_LIMIT ?? 30),
+  cacheTtlMs: Number(process.env.BOARD_CACHE_TTL_MS ?? 3000),
+  schedulerEnabled: process.env.SCHEDULER_ENABLED !== 'false',
   qiniu: {
     accessKey: process.env.QINIU_ACCESS_KEY ?? '',
     secretKey: process.env.QINIU_SECRET_KEY ?? '',

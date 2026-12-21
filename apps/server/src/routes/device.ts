@@ -10,6 +10,7 @@ import { writeAudit } from '../lib/audit.js'
 import { bindLimiter, clientIp, writeLimiter } from '../middleware/rateLimit.js'
 import { validateBody } from '../middleware/validate.js'
 import { requireDevice } from '../middleware/auth.js'
+import { cached, invalidateDeviceSettings, invalidateDeviceTokens } from '../services/cache.js'
 import { forgetDeviceActivity } from '../services/devicePresence.js'
 import { getClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { ackDeviceCommand } from '../realtime/socket.js'
@@ -111,6 +112,10 @@ router.post('/login', bindLimiter, validateBody(deviceLoginSchema), async (req, 
         status: 'active',
       })
     }
+
+    // 令牌已轮换/新设备入库：清掉设备鉴权缓存（含其它实例）
+    invalidateDeviceTokens()
+    invalidateDeviceSettings(deviceId)
 
     if (accessCodeId) {
       await db.update(classAccessCodes).set({ lastUsedAt: new Date() }).where(eq(classAccessCodes.id, accessCodeId))
@@ -257,6 +262,7 @@ router.post('/command-ack', writeLimiter, validateBody(deviceCommandAckSchema), 
 router.post('/logout', writeLimiter, requireDevice, async (req, res, next) => {
   try {
     await db.update(devices).set({ status: 'revoked', tokenHash: null }).where(eq(devices.id, req.device!.id))
+    invalidateDeviceTokens()
     forgetDeviceActivity(req.device!.id)
     await writeAudit({
       actorType: 'device',
@@ -277,12 +283,12 @@ router.get('/check', async (req, res, next) => {
     const raw = req.headers['x-device-token']
     const token = Array.isArray(raw) ? raw[0] : raw
     if (!token) throw unauthorized('缺少设备令牌')
-    const rows = await db
-      .select({ id: devices.id })
-      .from(devices)
-      .where(and(eq(devices.tokenHash, sha256(token)), eq(devices.status, 'active')))
-      .limit(1)
-    if (rows.length === 0) throw unauthorized('设备令牌无效')
+    const tokenHash = sha256(token)
+    const device = await cached('device:tok:' + tokenHash, 5000, async () => {
+      const rows = await db.select().from(devices).where(eq(devices.tokenHash, tokenHash)).limit(1)
+      return rows[0] ?? null
+    })
+    if (!device || device.status !== 'active') throw unauthorized('设备令牌无效')
     ok(res, { valid: true })
   } catch (error) {
     next(error)

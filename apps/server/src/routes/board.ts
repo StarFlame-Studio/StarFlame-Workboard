@@ -5,6 +5,7 @@ import {
   attendanceSaveSchema,
   boardSettingsSchema,
   DEFAULT_BOARD_SETTINGS,
+  DEFAULT_SCHEDULE_SETTINGS,
   examCreateSchema,
   examUpdateSchema,
   homeworkBatchSchema,
@@ -23,6 +24,7 @@ import {
   SCHEDULE_SETTING_KEYS,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
+import { env } from '../env.js'
 import {
   attendanceRecords,
   classAccessCodes,
@@ -41,7 +43,6 @@ import {
   subjects,
   teachers,
 } from '../db/schema.js'
-import { env } from '../env.js'
 import { badRequest, conflict, forbidden, notFound, ok, param } from '../lib/http.js'
 import { newAccessCode, newId } from '../lib/ids.js'
 import { writeAudit } from '../lib/audit.js'
@@ -60,6 +61,7 @@ import {
   withoutScheduleSettings,
 } from '../services/boardSettings.js'
 import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
+import { cached, coalesce, invalidateClass, invalidateDeviceSettings } from '../services/cache.js'
 import { requireUserOrDevice, requireWritable } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validate.js'
 
@@ -75,80 +77,185 @@ async function resolveClassId(req: any): Promise<string> {
   if (req.device) return req.device.classId as string
   const raw = (req.query.classId ?? req.body?.classId ?? '') as string
   if (!raw) throw badRequest('缺少 classId')
-  const rows = await db.select().from(classes).where(eq(classes.id, raw)).limit(1)
-  const row = rows[0]
-  if (!row) throw notFound('班级不存在')
   const user = req.user
-  // 超级管理员可访问全部班级；管理员与教师只能访问自己创建/加入的班级
-  // （后台「加入班级」后即获得该班全部设置权限，所以这里认成员身份）
-  if (user.role !== 'owner' && row.ownerId !== user.id) {
-    const member = await db
-      .select({ userId: classMembers.userId })
-      .from(classMembers)
-      .where(and(eq(classMembers.classId, row.id), eq(classMembers.userId, user.id)))
-      .limit(1)
-    if (member.length === 0) throw forbidden('无权访问该班级')
-  }
-  return row.id
+  // 用户访问校验结果短缓存：重复轮询不再每次都查 classes + classMembers
+  const allowed = await cached('user:' + user.id + ':class:' + raw, 3000, async () => {
+    const rows = await db.select().from(classes).where(eq(classes.id, raw)).limit(1)
+    const row = rows[0]
+    if (!row) throw notFound('班级不存在')
+    // 超级管理员可访问全部班级；管理员与教师只能访问自己创建/加入的班级
+    // （后台「加入班级」后即获得该班全部设置权限，所以这里认成员身份）
+    if (user.role !== 'owner' && row.ownerId !== user.id) {
+      const member = await db
+        .select({ userId: classMembers.userId })
+        .from(classMembers)
+        .where(and(eq(classMembers.classId, row.id), eq(classMembers.userId, user.id)))
+        .limit(1)
+      if (member.length === 0) throw forbidden('无权访问该班级')
+    }
+    return true
+  })
+  void allowed
+  return raw
 }
 
 router.use(requireUserOrDevice)
+
+// 任意写操作成功返回后，统一清本班静态数据缓存并广播到其它实例（读多写少，粒度粗但安全）
+router.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    next()
+    return
+  }
+  res.on('finish', () => {
+    if (res.statusCode < 200 || res.statusCode >= 300) return
+    const classId = (req.device?.classId ?? req.body?.classId ?? req.query.classId) as string | undefined
+    if (classId) invalidateClass(classId)
+    if (req.device) invalidateDeviceSettings(req.device.id)
+  })
+  next()
+})
 
 router.get('/bootstrap', readLimiter, async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
     const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : todayString()
 
-    const classRows = await db.select().from(classes).where(eq(classes.id, classId)).limit(1)
-    const classRow = classRows[0]
-    if (!classRow) throw notFound('班级不存在')
-
+    const ttl = env.cacheTtlMs
     const includeDisabledSubjects = req.query.includeDisabled === '1'
-    const subjectRows = await db
-      .select()
-      .from(subjects)
-      .where(
-        includeDisabledSubjects
-          ? eq(subjects.classId, classId)
-          : and(eq(subjects.classId, classId), eq(subjects.enabled, true)),
-      )
-      .orderBy(asc(subjects.sortIndex))
 
-    const homeworkRows = await db
-      .select()
-      .from(homework)
-      .where(and(eq(homework.classId, classId), eq(homework.dueDate, date)))
-      .orderBy(asc(homework.createdAt))
+    // 同一班级同一时刻的看板数据在进程内合并：并发未命中只发一轮 DB 查询。
+    // 静态部分（班级行/科目/学生/自定义卡片）走短 TTL 缓存，动态部分（作业/考试/公告/考勤）实时查询。
+    const boardDataPromise = coalesce(
+      'board:' + classId + ':' + date + ':' + (includeDisabledSubjects ? '1' : '0'),
+      async () => {
+        const classRowPromise = cached('class:' + classId + ':row', ttl, async () => {
+          const classRows = await db.select().from(classes).where(eq(classes.id, classId)).limit(1)
+          return classRows[0] ?? null
+        })
+        const subjectRowsPromise = cached('class:' + classId + ':subjects:' + (includeDisabledSubjects ? 'all' : 'on'), ttl, () =>
+          db
+            .select()
+            .from(subjects)
+            .where(
+              includeDisabledSubjects
+                ? eq(subjects.classId, classId)
+                : and(eq(subjects.classId, classId), eq(subjects.enabled, true)),
+            )
+            .orderBy(asc(subjects.sortIndex)),
+        )
+        const studentRowsPromise = cached('class:' + classId + ':students', ttl, () =>
+          db
+            .select()
+            .from(students)
+            .where(and(eq(students.classId, classId), eq(students.status, 'active'), isNull(students.listId)))
+            .orderBy(asc(students.sortIndex), asc(students.createdAt)),
+        )
+        const customRowsPromise = cached('class:' + classId + ':custom', ttl, () =>
+          db
+            .select()
+            .from(customCards)
+            .where(eq(customCards.classId, classId))
+            .orderBy(asc(customCards.sortIndex), asc(customCards.createdAt)),
+        )
+        const homeworkRowsPromise = db
+          .select()
+          .from(homework)
+          .where(and(eq(homework.classId, classId), eq(homework.dueDate, date)))
+          .orderBy(asc(homework.createdAt))
+        const examRowsPromise = db
+          .select()
+          .from(exams)
+          .where(and(eq(exams.classId, classId), eq(exams.status, 'planned'), eq(exams.showOnBoard, true)))
+          .orderBy(asc(exams.createdAt))
+          .limit(20)
+        const noticeRowsPromise = db
+          .select()
+          .from(notices)
+          .where(
+            and(
+              eq(notices.classId, classId),
+              lte(notices.publishAt, new Date()),
+              or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
+            ),
+          )
+          .orderBy(desc(notices.pinned), desc(notices.publishAt))
+          .limit(20)
+        const attendancePromise = db
+          .select({ value: count() })
+          .from(attendanceRecords)
+          .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
 
-    const examRows = await db
-      .select()
-      .from(exams)
-      .where(and(eq(exams.classId, classId), eq(exams.status, 'planned'), eq(exams.showOnBoard, true)))
-      .orderBy(asc(exams.createdAt))
-      .limit(20)
+        const [classRow, subjectRows, studentRows, customRows, homeworkRows, examRows, noticeRows, attendanceCountRows] =
+          await Promise.all([
+            classRowPromise,
+            subjectRowsPromise,
+            studentRowsPromise,
+            customRowsPromise,
+            homeworkRowsPromise,
+            examRowsPromise,
+            noticeRowsPromise,
+            attendancePromise,
+          ])
+        if (!classRow) throw notFound('班级不存在')
+        const [attendanceCount] = attendanceCountRows
 
-    const examIds = examRows.map((item) => item.id)
-    const examSubjectRows = examIds.length
-      ? await db.select().from(examSubjects).where(inArray(examSubjects.examId, examIds)).orderBy(asc(examSubjects.startAt))
-      : []
-
-    const noticeRows = await db
-      .select()
-      .from(notices)
-      .where(
-        and(
-          eq(notices.classId, classId),
-          lte(notices.publishAt, new Date()),
-          or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
-        ),
-      )
-      .orderBy(desc(notices.pinned), desc(notices.publishAt))
-      .limit(20)
-
-    const noticeIds = noticeRows.map((item) => item.id)
-    const noticeReadRows = noticeIds.length
-      ? await db.select().from(noticeReads).where(inArray(noticeReads.noticeId, noticeIds))
-      : []
+        const examIds = examRows.map((item) => item.id)
+        const noticeIds = noticeRows.map((item) => item.id)
+        const [examSubjectRows, noticeReadRows, noticeReplyRows] = await Promise.all([
+          examIds.length
+            ? db.select().from(examSubjects).where(inArray(examSubjects.examId, examIds)).orderBy(asc(examSubjects.startAt))
+            : Promise.resolve([] as (typeof examSubjects.$inferSelect)[]),
+          noticeIds.length
+            ? db.select().from(noticeReads).where(inArray(noticeReads.noticeId, noticeIds))
+            : Promise.resolve([] as (typeof noticeReads.$inferSelect)[]),
+          noticeIds.length
+            ? db
+                .select()
+                .from(noticeReplies)
+                .where(inArray(noticeReplies.noticeId, noticeIds))
+                .orderBy(asc(noticeReplies.createdAt))
+            : Promise.resolve([] as (typeof noticeReplies.$inferSelect)[]),
+        ])
+        return {
+          classRow,
+          subjectRows,
+          studentRows,
+          customRows,
+          homeworkRows,
+          examRows,
+          noticeRows,
+          attendanceCount,
+          examSubjectRows,
+          noticeReadRows,
+          noticeReplyRows,
+        }
+      },
+    )
+    const deviceSettingsPromise: Promise<Record<string, unknown>> = req.device
+      ? cached('device:settings:' + req.device.id, ttl, async () => {
+          const deviceRows = await db
+            .select({ settings: devices.settings })
+            .from(devices)
+            .where(eq(devices.id, req.device!.id))
+            .limit(1)
+          return withoutScheduleSettings(deviceRows[0]?.settings as Record<string, unknown> | null)
+        })
+      : Promise.resolve({})
+    const [boardData, deviceSettings] = await Promise.all([boardDataPromise, deviceSettingsPromise])
+    const {
+      classRow,
+      subjectRows,
+      studentRows,
+      customRows,
+      homeworkRows,
+      examRows,
+      noticeRows,
+      attendanceCount,
+      examSubjectRows,
+      noticeReadRows,
+      noticeReplyRows,
+    } = boardData
     const noticeReadCount = new Map<string, number>()
     const noticeMyRead = new Map<string, Date>()
     for (const row of noticeReadRows) {
@@ -156,13 +263,6 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
       if (req.device && row.deviceId === req.device.id) noticeMyRead.set(row.noticeId, row.readAt)
     }
 
-    const noticeReplyRows = noticeIds.length
-      ? await db
-          .select()
-          .from(noticeReplies)
-          .where(inArray(noticeReplies.noticeId, noticeIds))
-          .orderBy(asc(noticeReplies.createdAt))
-      : []
     const noticeReplyCount = new Map<string, number>()
     const noticeMyReplies = new Map<string, { id: string; noticeId: string; deviceId: string | null; authorName: string | null; content: string; createdAt: string }[]>()
     for (const row of noticeReplyRows) {
@@ -181,34 +281,11 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
       }
     }
 
-    const studentRows = await db
-      .select()
-      .from(students)
-      .where(and(eq(students.classId, classId), eq(students.status, 'active'), isNull(students.listId)))
-      .orderBy(asc(students.sortIndex), asc(students.createdAt))
-
-    const customRows = await db
-      .select()
-      .from(customCards)
-      .where(eq(customCards.classId, classId))
-      .orderBy(asc(customCards.sortIndex), asc(customCards.createdAt))
-
-    const [attendanceCount] = await db
-      .select({ value: count() })
-      .from(attendanceRecords)
-      .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
-
-    // 基础设置按设备同步（仅一体机写入）；作息安排按班级同步，先铺本班作息再叠加本设备设置。
-    let deviceSettings: Record<string, unknown> = {}
-    if (req.device) {
-      const deviceRows = await db
-        .select({ settings: devices.settings })
-        .from(devices)
-        .where(eq(devices.id, req.device.id))
-        .limit(1)
-      deviceSettings = withoutScheduleSettings(deviceRows[0]?.settings as Record<string, unknown> | null)
+    // 基础设置按设备同步（仅一体机写入）；作息安排按班级同步，直接复用已查到的班级行，省一次查询。
+    const classSchedule = {
+      ...DEFAULT_SCHEDULE_SETTINGS,
+      ...pickScheduleSettings((classRow.settings as Record<string, unknown> | null) ?? null),
     }
-    const classSchedule = await getClassSchedule(classRow.id)
     const settings = { ...DEFAULT_BOARD_SETTINGS, ...classSchedule, ...deviceSettings }
 
     ok(res, {

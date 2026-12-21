@@ -1,13 +1,25 @@
 import type { Server as HttpServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { Server } from 'socket.io'
+import { createAdapter } from '@socket.io/redis-adapter'
 import { eq } from 'drizzle-orm'
 import { HEADER_DEVICE_TOKEN } from '@starflame/shared'
 import { db } from '../db/index.js'
 import { classes, devices, users } from '../db/schema.js'
 import { sha256, verifyAccessToken } from '../lib/tokens.js'
 import { logger } from '../logger.js'
-import { markDeviceSocketClosed, markDeviceSocketOpen } from '../services/devicePresence.js'
+import {
+  isDeviceSocketOnline,
+  markDeviceSocketClosed,
+  markDeviceSocketOpen,
+} from '../services/devicePresence.js'
+import {
+  createRedisClient,
+  createSubscriber,
+  DEVICE_EVENTS_CHANNEL,
+  INSTANCE_ID,
+  publishJson,
+} from '../services/redis.js'
 
 export interface BoardEventPayload {
   classId: string
@@ -87,12 +99,25 @@ async function resolveAccess(handshake: {
   return null
 }
 
-export function initSocket(server: HttpServer): Server {
+export async function initSocket(server: HttpServer): Promise<Server> {
   io = new Server(server, {
     path: '/socket.io',
     cors: { origin: true, credentials: true },
     serveClient: false,
   })
+
+  // 多实例：广播事件经 Redis 适配器跨进程投递；Redis 不可用时退化为单进程
+  const pub = await createRedisClient()
+  const sub = await createRedisClient()
+  if (pub && sub) {
+    io.adapter(createAdapter(pub, sub))
+    logger.info('Socket.IO Redis 适配器已启用')
+  } else {
+    logger.warn('Socket.IO Redis 适配器未启用（Redis 不可用），仅支持单实例')
+  }
+
+  // 订阅设备指令事件，保持各实例的指令队列/下发/回执状态一致
+  void initDeviceEventSync()
 
   io.use(async (socket, next) => {
     try {
@@ -121,6 +146,7 @@ export function initSocket(server: HttpServer): Server {
     // 设备令牌连接 → 记为在线，并刷新 last_seen_at（管理面板据此显示在线状态）
     const deviceId = (socket.data.deviceId as string) || ''
     if (deviceId) {
+      socket.join('device:' + deviceId)
       markDeviceSocketOpen(deviceId)
       socket.data.deviceTracked = true
       const lastIp = socketClientIp(socket)
@@ -192,6 +218,10 @@ export function disconnectDeviceSockets(deviceIds: string[]): number {
     socket.disconnect(true)
     closed += 1
   }
+  // 多实例：通过房间把其它实例上的同一设备连接也断开
+  for (const deviceId of targets) {
+    io.in('device:' + deviceId).disconnectSockets(true)
+  }
   return closed
 }
 
@@ -210,15 +240,25 @@ export function sendDeviceCommand(
   if (!io || !deviceId) return 0
   // 每条指令都带唯一 id：设备回执时带上它，便于排查「下发了几次、谁执行的」
   const payload = { ...withCommandId(command), at: Date.now() }
-  let sent = 0
+  let localSent = 0
   for (const socket of io.sockets.sockets.values()) {
     const targetId = (socket.data.deviceId as string) || ''
     if (targetId !== deviceId) continue
-    socket.emit('device.command', payload)
-    sent += 1
+    localSent += 1
   }
-  if (sent > 0) lastCommandDispatch.set(deviceId, payload.at)
-  return sent
+  // 统一走房间广播：Redis 适配器会把事件投递到所有实例上的该设备连接
+  io.to('device:' + deviceId).emit('device.command', payload)
+  const online = localSent > 0 || isDeviceSocketOnline(deviceId)
+  if (online) {
+    lastCommandDispatch.set(deviceId, payload.at)
+    void publishJson(DEVICE_EVENTS_CHANNEL, {
+      type: 'dispatch',
+      deviceId,
+      at: payload.at,
+      origin: INSTANCE_ID,
+    })
+  }
+  return localSent > 0 ? localSent : online ? 1 : 0
 }
 
 /**
@@ -239,7 +279,15 @@ function sweepPendingCommands(now = Date.now()): void {
 export function queueDeviceCommand(deviceId: string, command: { type: string; [key: string]: unknown }): void {
   if (!deviceId) return
   sweepPendingCommands()
-  pendingCommands.set(deviceId, { command: withCommandId(command), at: Date.now() })
+  const entry = { command: withCommandId(command), at: Date.now() }
+  pendingCommands.set(deviceId, entry)
+  void publishJson(DEVICE_EVENTS_CHANNEL, {
+    type: 'queue',
+    deviceId,
+    command: entry.command,
+    at: entry.at,
+    origin: INSTANCE_ID,
+  })
 }
 
 /** 下发指令时带上唯一 id，便于客户端回执 */
@@ -289,7 +337,56 @@ export function ackDeviceCommand(deviceId: string, status: string, message?: str
   pendingCommands.delete(deviceId)
   const reason = typeof message === 'string' && message.trim() ? message.trim().slice(0, 200) : null
   lastCommandAck.set(deviceId, { status, message: reason, at: Date.now() })
+  void publishJson(DEVICE_EVENTS_CHANNEL, {
+    type: 'ack',
+    deviceId,
+    status,
+    message: reason,
+    at: Date.now(),
+    origin: INSTANCE_ID,
+  })
   logger.info({ deviceId, status, message: reason }, 'device command ack')
+}
+
+/** 订阅设备指令事件：各实例同步挂起队列、下发时间与回执状态 */
+async function initDeviceEventSync(): Promise<void> {
+  const sub = await createSubscriber()
+  if (!sub) return
+  try {
+    await sub.subscribe(DEVICE_EVENTS_CHANNEL, (message) => {
+      try {
+        const event = JSON.parse(message) as {
+          type?: string
+          deviceId?: string
+          at?: number
+          command?: { type: string; [key: string]: unknown }
+          status?: string
+          message?: string | null
+          origin?: string
+        }
+        if (!event?.deviceId || event.origin === INSTANCE_ID) return
+        if (event.type === 'queue' && event.command) {
+          pendingCommands.set(event.deviceId, {
+            command: event.command,
+            at: event.at ?? Date.now(),
+          })
+        } else if (event.type === 'dispatch' && event.at) {
+          lastCommandDispatch.set(event.deviceId, event.at)
+        } else if (event.type === 'ack') {
+          pendingCommands.delete(event.deviceId)
+          lastCommandAck.set(event.deviceId, {
+            status: event.status ?? 'unknown',
+            message: event.message ?? null,
+            at: event.at ?? Date.now(),
+          })
+        }
+      } catch {
+        // 忽略格式错误的消息
+      }
+    })
+  } catch {
+    // 订阅失败不影响本实例功能
+  }
 }
 
 /** 设备最近一次指令回执状态（没有回执返回 null） */

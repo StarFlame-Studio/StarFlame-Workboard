@@ -387,7 +387,11 @@ export const devices = mysqlTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex('uk_devices_uuid').on(t.uuid), index('idx_devices_class').on(t.classId, t.status)],
+  (t) => [
+    uniqueIndex('uk_devices_uuid').on(t.uuid),
+    index('idx_devices_class').on(t.classId, t.status),
+    index('idx_devices_token_hash').on(t.tokenHash),
+  ],
 )
 
 export const uploadAssets = mysqlTable(

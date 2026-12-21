@@ -77,6 +77,7 @@ import { seedSubjects } from '../services/classService.js'
 import { claimQuickClass } from '../services/quickClass.js'
 import { getClassSchedule, pickScheduleSettings, saveClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
+import { invalidateClass, invalidateDeviceSettings, invalidateDeviceTokens, invalidateUser } from '../services/cache.js'
 import {
   broadcastChange,
   deviceCommandState,
@@ -263,6 +264,26 @@ function requirePassportBound(
 }
 
 router.use(requireUser, requirePassportBound, requireStaff, readLimiter)
+
+// 后台写操作成功后统一失效相关缓存并广播到其它实例（令牌/设备/用户/班级）
+router.use((req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    next()
+    return
+  }
+  res.on('finish', () => {
+    if (res.statusCode < 200 || res.statusCode >= 300) return
+    invalidateDeviceTokens()
+    const classId = (req.params.classId ?? req.params.id ?? req.body?.classId) as string | undefined
+    if (classId && (req.path.startsWith('/classes') || req.path.startsWith('/access-codes') || req.path.startsWith('/notices'))) {
+      invalidateClass(String(classId))
+    }
+    if (req.path.startsWith('/users') && req.params.id) invalidateUser(String(req.params.id))
+    if (req.path.startsWith('/passport/bind') && req.user) invalidateUser(req.user.id)
+    if (req.path.startsWith('/devices') && req.params.id) invalidateDeviceSettings(String(req.params.id))
+  })
+  next()
+})
 
 type StaffRequest = Parameters<typeof requireAdmin>[0]
 

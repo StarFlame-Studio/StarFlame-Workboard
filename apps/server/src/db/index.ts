@@ -5,7 +5,10 @@ import * as schema from './schema.js'
 
 export const pool = mysql.createPool({
   uri: env.databaseUrl,
-  connectionLimit: 10,
+  connectionLimit: env.dbPoolLimit,
+  maxIdle: env.dbPoolLimit,
+  idleTimeout: 60_000,
+  keepAliveInitialDelay: 10_000,
   waitForConnections: true,
   enableKeepAlive: true,
 })

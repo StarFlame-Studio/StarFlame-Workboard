@@ -8,9 +8,10 @@ import { badCredentials, conflict, ok, unauthorized } from '../lib/http.js'
 import { newId } from '../lib/ids.js'
 import { addDays, randomToken, sha256, signAccessToken } from '../lib/tokens.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
-import { clientIp, loginLimiter, registerLimiter } from '../middleware/rateLimit.js'
+import { clientIp, loginLimiter, readLimiter, registerLimiter } from '../middleware/rateLimit.js'
 import { validateBody } from '../middleware/validate.js'
 import { requireUser } from '../middleware/auth.js'
+import { cached } from '../services/cache.js'
 
 const router = Router()
 
@@ -150,15 +151,20 @@ router.post('/logout', validateBody(refreshSchema), async (req, res, next) => {
   }
 })
 
-router.get('/me', requireUser, async (req, res, next) => {
+router.get('/me', requireUser, readLimiter, async (req, res, next) => {
   try {
-    const rows = await db.select().from(users).where(eq(users.id, req.user!.id)).limit(1)
-    const user = rows[0]
+    const userId = req.user!.id
+    const user = await cached('user:' + userId, 5000, async () => {
+      const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+      return rows[0] ?? null
+    })
     if (!user) throw unauthorized()
-    const memberships = await db
-      .select({ classId: classMembers.classId, role: classMembers.role })
-      .from(classMembers)
-      .where(eq(classMembers.userId, user.id))
+    const memberships = await cached('user:' + userId + ':memberships', 3000, () =>
+      db
+        .select({ classId: classMembers.classId, role: classMembers.role })
+        .from(classMembers)
+        .where(eq(classMembers.userId, userId)),
+    )
     ok(res, { ...userPayload(user), memberships })
   } catch (error) {
     next(error)

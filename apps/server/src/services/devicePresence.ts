@@ -13,6 +13,8 @@
  * 服务端是 pm2 fork 单进程，内存表即可承担；进程重启后设备的下一次请求会立刻重建。
  */
 
+import { createSubscriber, INSTANCE_ID, PRESENCE_CHANNEL, publishJson } from './redis.js'
+
 /** 判定「最近活跃」的时间窗 */
 export const DEVICE_ONLINE_WINDOW_MS = 3 * 60 * 1000
 
@@ -41,12 +43,14 @@ function sweep(now: number): void {
 export function markDeviceSocketOpen(deviceId: string): void {
   socketCount.set(deviceId, (socketCount.get(deviceId) ?? 0) + 1)
   lastActivity.set(deviceId, Date.now())
+  void publishJson(PRESENCE_CHANNEL, { type: 'socket', deviceId, delta: 1, at: Date.now(), origin: INSTANCE_ID })
 }
 
 export function markDeviceSocketClosed(deviceId: string): void {
   const next = (socketCount.get(deviceId) ?? 0) - 1
   if (next > 0) socketCount.set(deviceId, next)
   else socketCount.delete(deviceId)
+  void publishJson(PRESENCE_CHANNEL, { type: 'socket', deviceId, delta: -1, at: Date.now(), origin: INSTANCE_ID })
 }
 
 export function isDeviceSocketOnline(deviceId: string): boolean {
@@ -61,13 +65,64 @@ export function touchDeviceActivity(deviceId: string, now = Date.now()): boolean
   sweep(now)
   const previous = lastActivity.get(deviceId) ?? 0
   lastActivity.set(deviceId, now)
-  return now - previous >= DEVICE_PRESENCE_TOUCH_MS
+  const shouldWriteDb = now - previous >= DEVICE_PRESENCE_TOUCH_MS
+  // 多实例共享最近活跃时间：仅节流窗口到期才广播，避免每个请求都发消息
+  if (shouldWriteDb) {
+    void publishJson(PRESENCE_CHANNEL, { type: 'activity', deviceId, at: now, origin: INSTANCE_ID })
+  }
+  return shouldWriteDb
 }
 
 /** 设备被吊销/删除后清掉内存痕迹 */
 export function forgetDeviceActivity(deviceId: string): void {
   lastActivity.delete(deviceId)
   socketCount.delete(deviceId)
+  void publishJson(PRESENCE_CHANNEL, { type: 'forget', deviceId, at: Date.now(), origin: INSTANCE_ID })
+}
+
+/** 应用来自其它实例的在线状态事件（不再次广播，避免回环） */
+export function applyRemotePresence(event: {
+  type?: string
+  deviceId?: string
+  delta?: number
+  at?: number
+  origin?: string
+}): void {
+  const deviceId = event?.deviceId
+  if (!deviceId) return
+  if (event.type === 'socket') {
+    const next = (socketCount.get(deviceId) ?? 0) + (event.delta ?? 0)
+    if (next > 0) {
+      socketCount.set(deviceId, next)
+      lastActivity.set(deviceId, Date.now())
+    } else {
+      socketCount.delete(deviceId)
+    }
+  } else if (event.type === 'activity') {
+    lastActivity.set(deviceId, event.at ?? Date.now())
+  } else if (event.type === 'forget') {
+    lastActivity.delete(deviceId)
+    socketCount.delete(deviceId)
+  }
+}
+
+/** 订阅在线状态广播：多实例下管理面板能感知其它实例上的设备连接/活动 */
+export async function initPresenceSync(): Promise<void> {
+  const sub = await createSubscriber()
+  if (!sub) return
+  try {
+    await sub.subscribe(PRESENCE_CHANNEL, (message) => {
+      try {
+        const event = JSON.parse(message) as { origin?: string; type?: string; deviceId?: string; delta?: number; at?: number }
+        if (event.origin === INSTANCE_ID) return
+        applyRemotePresence(event)
+      } catch {
+        // 忽略格式错误的消息
+      }
+    })
+  } catch {
+    // 订阅失败不影响本地功能
+  }
 }
 
 export function isDeviceOnline(deviceId: string, lastSeenAt: Date | null, now = Date.now()): boolean {

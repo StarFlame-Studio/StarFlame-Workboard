@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 import { ERROR_CODE } from '@starflame/shared'
 import { HttpError } from '../lib/http.js'
+import { getRedis } from '../services/redis.js'
 
 interface Bucket {
   count: number
@@ -32,30 +33,84 @@ export interface RateLimitOptions {
   max: number
 }
 
+/** Redis 原子计数：首次计数时设置过期时间，返回 [count, pttlMs] */
+const FIXED_WINDOW_SCRIPT = `
+local c = redis.call('INCR', KEYS[1])
+if c == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local ttl = redis.call('PTTL', KEYS[1])
+return {c, ttl}
+`
+
+function setRateHeaders(res: Response, max: number, remaining: number, resetAt: number): void {
+  res.setHeader('X-RateLimit-Limit', String(max))
+  res.setHeader('X-RateLimit-Remaining', String(remaining))
+  res.setHeader('X-RateLimit-Reset', String(Math.ceil(resetAt / 1000)))
+}
+
+function tooMany(res: Response, next: NextFunction, resetAt: number, now: number): void {
+  const retryAfter = Math.max(1, Math.ceil((resetAt - now) / 1000))
+  res.setHeader('Retry-After', String(retryAfter))
+  next(new HttpError(429, ERROR_CODE.RATE_LIMITED, '请求过于频繁，请 ' + retryAfter + ' 秒后重试'))
+}
+
+/** 进程内固定窗口：Redis 不可用时的兜底，保证限流永远生效 */
+function memoryLimit(
+  name: string,
+  who: string,
+  max: number,
+  windowMs: number,
+  res: Response,
+  next: NextFunction,
+): void {
+  const now = Date.now()
+  sweep(now)
+  const key = name + '|' + who
+  let bucket = buckets.get(key)
+  if (!bucket || bucket.resetAt <= now) {
+    bucket = { count: 0, resetAt: now + windowMs }
+    buckets.set(key, bucket)
+  }
+  bucket.count += 1
+  const remaining = Math.max(0, max - bucket.count)
+  setRateHeaders(res, max, remaining, bucket.resetAt)
+  if (bucket.count > max) {
+    tooMany(res, next, bucket.resetAt, now)
+    return
+  }
+  next()
+}
+
 export function rateLimit(options: RateLimitOptions) {
   const { name, windowMs, max } = options
   return (req: Request, res: Response, next: NextFunction): void => {
-    const now = Date.now()
-    sweep(now)
     const who = req.user?.id ?? req.device?.id ?? clientIp(req)
-    const key = name + '|' + who
-    let bucket = buckets.get(key)
-    if (!bucket || bucket.resetAt <= now) {
-      bucket = { count: 0, resetAt: now + windowMs }
-      buckets.set(key, bucket)
-    }
-    bucket.count += 1
-    const remaining = Math.max(0, max - bucket.count)
-    res.setHeader('X-RateLimit-Limit', String(max))
-    res.setHeader('X-RateLimit-Remaining', String(remaining))
-    res.setHeader('X-RateLimit-Reset', String(Math.ceil(bucket.resetAt / 1000)))
-    if (bucket.count > max) {
-      const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))
-      res.setHeader('Retry-After', String(retryAfter))
-      next(new HttpError(429, ERROR_CODE.RATE_LIMITED, '请求过于频繁，请 ' + retryAfter + ' 秒后重试'))
+    const redis = getRedis()
+    if (!redis) {
+      memoryLimit(name, who, max, windowMs, res, next)
       return
     }
-    next()
+    const key = 'rl:' + name + '|' + who
+    redis
+      .eval(FIXED_WINDOW_SCRIPT, { keys: [key], arguments: [String(windowMs)] })
+      .then((reply) => {
+        const [countRaw, ttlRaw] = reply as unknown as [number, number]
+        const count = Number(countRaw ?? 0)
+        const ttl = Number(ttlRaw ?? 0)
+        const resetAt = Date.now() + (ttl > 0 ? ttl : windowMs)
+        const remaining = Math.max(0, max - count)
+        setRateHeaders(res, max, remaining, resetAt)
+        if (count > max) {
+          tooMany(res, next, resetAt, Date.now())
+          return
+        }
+        next()
+      })
+      .catch(() => {
+        // Redis 抖动/断开：降级到进程内限流，不阻塞请求
+        memoryLimit(name, who, max, windowMs, res, next)
+      })
   }
 }
 
