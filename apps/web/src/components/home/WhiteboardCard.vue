@@ -68,7 +68,7 @@
       <button class="wb-btn" :disabled="strokeCount === 0" title="清空" type="button" @click="clearAll">
         <v-icon icon="mdi-delete-outline" size="16" />
       </button>
-      <button class="wb-btn" :class="{ 'is-on': menuOpen }" title="导出 / 导入" type="button" @click="toggleMenu">
+      <button class="wb-btn wb-menu-toggle" :class="{ 'is-on': menuOpen }" title="导出 / 导入" type="button" @click="toggleMenu">
         <v-icon icon="mdi-download" size="16" />
       </button>
       <div v-if="menuOpen" class="wb-menu" @pointerdown.stop>
@@ -285,7 +285,9 @@ const PAGE_MAX = 5
 const page = ref(1)
 /** 有笔画后自动算已开始书写，避免「开始书写」和笔记同时出现 */
 watch(strokeCount, (count) => {
-  if (count > 0) started.value = true
+  // 有笔画 = 已开始（不显示「开始书写」）；空文档 = 重新出现按钮
+  // （修：云端应用到空内容 / 撤销到空之后，按钮不出现导致空画布没法开始写）
+  started.value = count > 0
 })
 
 const palette = [
@@ -1103,18 +1105,51 @@ function toggleWidth(): void {
 }
 
 // ---------- 工具条淡入淡出（鼠标 / 触屏统一：不在菜单上 70%，在菜单上 100%） ----------
+/** 触屏抬手后保持 100% 一段时间再淡出，避免点一下瞬间变透明 */
+const TOOLS_FADE_DELAY = 2200
+let toolsFadeTimer: number | undefined
+function clearToolsFade(): void {
+  if (toolsFadeTimer !== undefined) {
+    window.clearTimeout(toolsFadeTimer)
+    toolsFadeTimer = undefined
+  }
+}
+function scheduleToolsFade(): void {
+  clearToolsFade()
+  toolsFadeTimer = window.setTimeout(() => {
+    toolsFadeTimer = undefined
+    if (!menuOpen.value) toolsActive.value = false
+  }, TOOLS_FADE_DELAY)
+}
 function onToolsEnter(event: PointerEvent): void {
-  if (event.pointerType !== 'touch') toolsActive.value = true
-}
-function onToolsLeave(event: PointerEvent): void {
-  toolsActive.value = false
-  // 鼠标移出工具条时顺手收起导出菜单；触屏的 pointerleave 在抬手后触发，不能收
-  if (event.pointerType === 'mouse') menuOpen.value = false
-}
-function onToolsDown(): void {
+  if (event.pointerType === 'touch') return
+  clearToolsFade()
   toolsActive.value = true
 }
-function onToolsUp(): void {
+function onToolsLeave(event: PointerEvent): void {
+  if (event.pointerType === 'touch') {
+    // 触屏的 pointerleave 在抬手后紧跟触发，不能立刻变透明
+    scheduleToolsFade()
+    return
+  }
+  toolsActive.value = false
+  // 鼠标移出工具条时顺手收起导出菜单
+  menuOpen.value = false
+}
+function onToolsDown(event: PointerEvent): void {
+  clearToolsFade()
+  toolsActive.value = true
+  // 点工具条上其它按钮时，顺手收起导出菜单
+  const target = event.target as Element | null
+  if (menuOpen.value && target && !target.closest('.wb-menu') && !target.closest('.wb-menu-toggle')) {
+    menuOpen.value = false
+  }
+}
+function onToolsUp(event: PointerEvent): void {
+  if (event.pointerType === 'touch') {
+    scheduleToolsFade()
+    return
+  }
   toolsActive.value = false
 }
 function onDocumentPointerDown(event: PointerEvent): void {
@@ -1328,10 +1363,12 @@ onBeforeUnmount(() => {
   if (pushTimer !== undefined) window.clearTimeout(pushTimer)
   if (retryTimer !== undefined) window.clearTimeout(retryTimer)
   if (syncedTimer !== undefined) window.clearTimeout(syncedTimer)
+  if (toolsFadeTimer !== undefined) window.clearTimeout(toolsFadeTimer)
   if (pollTimer !== undefined) window.clearInterval(pollTimer)
   pushTimer = undefined
   retryTimer = undefined
   syncedTimer = undefined
+  toolsFadeTimer = undefined
   pollTimer = undefined
   stopRealtime?.()
   stopRealtime = null
@@ -1591,8 +1628,8 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(8px);
-  /* 指针不在菜单上时 70% 透明；移上去 / 菜单展开时 100%（电脑、触屏统一） */
-  opacity: 0.7;
+  /* 指针不在菜单上时 30% 不透明（用户要求）；移上去 / 菜单展开 / 触屏刚点完时 100% */
+  opacity: 0.3;
   transition: opacity 0.15s;
   z-index: 3;
 }
