@@ -152,13 +152,13 @@ if (existsSync(manifestPath)) {
 }
 
 // ---------- SHA256SUMS + 分离签名 ----------
-const checksumTargets = files.filter(
-  (n) =>
-    !n.endsWith('.asc') &&
-    !n.startsWith('SHA256SUMS') &&
-    !n.startsWith('.sign-') &&
-    statSync(join(dir, n)).isFile(),
-)
+// 只校验本次清单中的可下载文件，避免把历史版本、builder-debug 等无关产物写进
+// SHA256SUMS 导致用户执行 `sha256sum -c SHA256SUMS` 时因文件缺失而失败。
+const checksumTargets = [
+  ...(appImageName ? [appImageName] : []),
+  debName,
+  ...(existsSync(manifestPath) ? ['latest-linux.yml'] : []),
+].filter((n, index, all) => all.indexOf(n) === index && existsSync(join(dir, n)))
 const sums = checksumTargets
   .map((name) => `${createHash('sha256').update(readFileSync(join(dir, name))).digest('hex')}  ${name}`)
   .sort()

@@ -197,7 +197,7 @@
     <div class="smart">
       <div class="txt">
         <b>不知道选哪个？用这个</b>
-        <span>一键安装引导会自己判断系统版本与位数，自动下载并启动对应安装包；下载前会先测速选通道，若系统弹出安全提示请允许运行。约 210 KB，需要联网。</span>
+        <span>一键安装引导会自己判断系统版本与位数，自动下载并启动对应安装包；下载前会先测速选通道，若系统弹出安全提示请允许运行。约 140 KB，需要联网。</span>
       </div>
       <a class="btn" href="https://zyoss.yanhuoyiyou.cn/download/v1.5.0/windows/StarflameWorkboard-Setup-1.5.0-1028.exe?v=20261221a" data-setup-download>一键安装（推荐新手）</a>
     </div>
@@ -263,6 +263,7 @@
     <div class="tips">
       <b>Linux 签名与校验</b><br />
       AppImage 与 deb 都用「焰火工作室」自签名 GPG 密钥签名（deb 另带内嵌 origin 签名），公钥与校验清单如下：<br />
+      本次 1.5.0 更换了新的签名密钥，若此前导入过旧公钥，请重新导入下方公钥。<br />
       <code>gpg --import starflame-signing-key.asc</code><br />
       <code>gpg --verify StarflameWorkboard-1.5.0-1028-x64.AppImage.asc StarflameWorkboard-1.5.0-1028-x64.AppImage</code><br />
       <code>sha256sum -c SHA256SUMS</code><br />
