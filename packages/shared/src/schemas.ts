@@ -173,6 +173,19 @@ export const noticeDeleteBatchSchema = z.object({
     .max(200, '一次最多删除 200 条通知'),
 })
 
+/** 全局公告/通知（超级管理员后台发布） */
+export const globalAnnouncementCreateSchema = z.object({
+  title: z.string().trim().max(64, '标题最多 64 字').default(''),
+  content: z.string().trim().min(1, '内容不能为空').max(2000, '内容最多 2000 字'),
+  type: z.enum(['announcement', 'notification']).default('announcement'),
+  /** 定时发送时间：留空立即发送 */
+  publishAt: z.string().datetime().nullable().optional(),
+  /** 过期时间：留空不过期 */
+  expireAt: z.string().datetime().nullable().optional(),
+})
+
+export const globalAnnouncementUpdateSchema = globalAnnouncementCreateSchema.partial()
+
 export const examSubjectSchema = z.object({
   subjectId: z.string().min(1).nullable().optional(),
   name: z.string().trim().max(32).nullable().optional(),

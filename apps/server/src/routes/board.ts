@@ -34,6 +34,7 @@ import {
   devices,
   examSubjects,
   exams,
+  globalAnnouncements,
   homework,
   noticeReads,
   noticeReplies,
@@ -185,8 +186,29 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
           .select({ value: count() })
           .from(attendanceRecords)
           .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
+        const globalAnnouncementRowsPromise = db
+          .select()
+          .from(globalAnnouncements)
+          .where(
+            and(
+              lte(globalAnnouncements.publishAt, new Date()),
+              or(isNull(globalAnnouncements.expireAt), gte(globalAnnouncements.expireAt, new Date())),
+            ),
+          )
+          .orderBy(desc(globalAnnouncements.publishAt))
+          .limit(20)
 
-        const [classRow, subjectRows, studentRows, customRows, homeworkRows, examRows, noticeRows, attendanceCountRows] =
+        const [
+          classRow,
+          subjectRows,
+          studentRows,
+          customRows,
+          homeworkRows,
+          examRows,
+          noticeRows,
+          attendanceCountRows,
+          globalAnnouncementRows,
+        ] =
           await Promise.all([
             classRowPromise,
             subjectRowsPromise,
@@ -196,6 +218,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
             examRowsPromise,
             noticeRowsPromise,
             attendancePromise,
+            globalAnnouncementRowsPromise,
           ])
         if (!classRow) throw notFound('班级不存在')
         const [attendanceCount] = attendanceCountRows
@@ -225,6 +248,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
           homeworkRows,
           examRows,
           noticeRows,
+          globalAnnouncementRows,
           attendanceCount,
           examSubjectRows,
           noticeReadRows,
@@ -251,6 +275,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
       homeworkRows,
       examRows,
       noticeRows,
+      globalAnnouncementRows,
       attendanceCount,
       examSubjectRows,
       noticeReadRows,
@@ -343,6 +368,14 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
         readCount: noticeReadCount.get(n.id) ?? 0,
         replyCount: noticeReplyCount.get(n.id) ?? 0,
         myReplies: noticeMyReplies.get(n.id) ?? [],
+      })),
+      globalAnnouncements: globalAnnouncementRows.map((a) => ({
+        id: a.id,
+        title: a.title,
+        content: a.content,
+        type: a.type,
+        publishAt: a.publishAt.toISOString(),
+        expireAt: a.expireAt ? a.expireAt.toISOString() : null,
       })),
       students: studentRows.map((s) => ({
         id: s.id,

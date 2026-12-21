@@ -1,7 +1,7 @@
-import { and, eq, lte } from 'drizzle-orm'
+import { and, eq, gt, isNotNull, lte, or } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { notices } from '../db/schema.js'
-import { broadcastChange } from '../realtime/socket.js'
+import { globalAnnouncements, notices } from '../db/schema.js'
+import { broadcastAllChange, broadcastChange } from '../realtime/socket.js'
 import { logger } from '../logger.js'
 
 /** 定时通知扫描间隔：每 30 秒检查一次是否有到期通知 */
@@ -11,6 +11,35 @@ const SWEEP_LIMIT = 500
 
 let timer: ReturnType<typeof setInterval> | null = null
 let sweeping = false
+/**
+ * 上一次全局公告扫描时间：用于判断本次扫描期间是否有公告到点发送或到期，
+ * 若有则广播给所有看板，让定时公告与过期公告无需刷新即可生效。
+ */
+let lastGlobalSweepAt: Date | null = null
+
+/** 扫描全局公告的发送与到期变化，命中时向全部看板广播一次 */
+async function sweepGlobalAnnouncements(now: Date): Promise<void> {
+  if (!lastGlobalSweepAt) {
+    lastGlobalSweepAt = now
+    return
+  }
+  const since = lastGlobalSweepAt
+  lastGlobalSweepAt = now
+  const rows = await db
+    .select({ id: globalAnnouncements.id })
+    .from(globalAnnouncements)
+    .where(
+      or(
+        and(gt(globalAnnouncements.publishAt, since), lte(globalAnnouncements.publishAt, now)),
+        and(isNotNull(globalAnnouncements.expireAt), gt(globalAnnouncements.expireAt, since), lte(globalAnnouncements.expireAt, now)),
+      ),
+    )
+    .limit(1)
+  if (rows.length > 0) {
+    broadcastAllChange({ scope: 'notice', action: 'update' })
+    logger.info('全局公告发送或过期，已通知全部看板刷新')
+  }
+}
 
 /**
  * 扫描已到期（publishAt <= 现在）且仍为 scheduled 的通知，
@@ -18,6 +47,11 @@ let sweeping = false
  */
 export async function sweepScheduledNotices(): Promise<number> {
   const now = new Date()
+  try {
+    await sweepGlobalAnnouncements(now)
+  } catch (error) {
+    logger.warn({ err: error }, '全局公告定时扫描失败')
+  }
   const due = await db
     .select({ id: notices.id, classId: notices.classId })
     .from(notices)

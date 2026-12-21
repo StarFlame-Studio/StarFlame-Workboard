@@ -14,6 +14,8 @@ import {
   featureIdeaUpdateSchema,
   feedbackUpdateSchema,
   noticeDisplayRuleError,
+  globalAnnouncementCreateSchema,
+  globalAnnouncementUpdateSchema,
   accessCodeCreateSchema,
   accessCodeUpdateSchema,
   userCreateSchema,
@@ -34,6 +36,7 @@ import {
   feedback,
   featureIdeas,
   featureVotes,
+  globalAnnouncements,
   homework,
   noticeReads,
   noticeReplies,
@@ -80,6 +83,7 @@ import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../servi
 import { invalidateClass, invalidateDeviceSettings, invalidateDeviceTokens, invalidateUser } from '../services/cache.js'
 import {
   broadcastChange,
+  broadcastAllChange,
   deviceCommandState,
   disconnectDeviceSockets,
   hasPendingDeviceCommand,
@@ -1797,6 +1801,173 @@ router.post('/notices/delete-batch', writeLimiter, validateBody(noticeDeleteBatc
     next(error)
   }
 })
+type GlobalAnnouncementRow = typeof globalAnnouncements.$inferSelect
+
+function globalAnnouncementStatus(row: Pick<GlobalAnnouncementRow, 'publishAt' | 'expireAt'>): 'scheduled' | 'active' | 'expired' {
+  const now = Date.now()
+  if (row.publishAt.getTime() > now) return 'scheduled'
+  if (row.expireAt && row.expireAt.getTime() < now) return 'expired'
+  return 'active'
+}
+
+function globalAnnouncementPayload(row: GlobalAnnouncementRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    content: row.content,
+    type: row.type,
+    publishAt: row.publishAt.toISOString(),
+    expireAt: row.expireAt ? row.expireAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    status: globalAnnouncementStatus(row),
+  }
+}
+
+function validateGlobalAnnouncementRange(publishAt: Date, expireAt: Date | null): void {
+  if (expireAt && expireAt.getTime() <= publishAt.getTime()) {
+    throw badRequest('过期时间必须晚于发送时间')
+  }
+}
+
+/** 全局公告/通知列表（超级管理员） */
+router.get('/global-announcements', requireOwner, readLimiter, async (_req, res, next) => {
+  try {
+    const rows = await db.select().from(globalAnnouncements).orderBy(desc(globalAnnouncements.publishAt))
+    ok(res, { items: rows.map(globalAnnouncementPayload) })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 发布全局公告/通知 */
+router.post(
+  '/global-announcements',
+  requireOwner,
+  writeLimiter,
+  validateBody(globalAnnouncementCreateSchema),
+  async (req, res, next) => {
+    try {
+      const input = req.validated as {
+        title: string
+        content: string
+        type: 'announcement' | 'notification'
+        publishAt?: string | null
+        expireAt?: string | null
+      }
+      const schedule = resolveSchedule(input.publishAt)
+      const publishAt = schedule.publishAt
+      const expireAt = input.expireAt ? new Date(input.expireAt) : null
+      validateGlobalAnnouncementRange(publishAt, expireAt)
+      const id = newId()
+      const actorId = req.user!.id
+      await db.insert(globalAnnouncements).values({
+        id,
+        title: input.title,
+        content: input.content,
+        type: input.type,
+        publishAt,
+        expireAt,
+        createdBy: actorId,
+      })
+      const row = (await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1))[0]
+      if (row && globalAnnouncementStatus(row) === 'active') {
+        broadcastAllChange({ scope: 'notice', action: 'create', actor: actorId })
+      }
+      await writeAudit({
+        actorType: 'user',
+        actorId,
+        action: 'global-announcement.create',
+        target: id,
+        detail: { type: input.type, title: input.title, publishAt: publishAt.toISOString(), expireAt: expireAt?.toISOString() ?? null },
+        ip: clientIp(req),
+      })
+      ok(res, { item: row ? globalAnnouncementPayload(row) : null })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+/** 修改全局公告/通知 */
+router.patch(
+  '/global-announcements/:id',
+  requireOwner,
+  writeLimiter,
+  validateBody(globalAnnouncementUpdateSchema),
+  async (req, res, next) => {
+    try {
+      const id = param(req, 'id')
+      const rows = await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1)
+      const existing = rows[0]
+      if (!existing) throw notFound('全局公告不存在')
+      const input = req.validated as {
+        title?: string
+        content?: string
+        type?: 'announcement' | 'notification'
+        publishAt?: string | null
+        expireAt?: string | null
+      }
+      const publishAt = input.publishAt !== undefined
+        ? input.publishAt
+          ? resolveSchedule(input.publishAt).publishAt
+          : new Date()
+        : existing.publishAt
+      const expireAt = input.expireAt !== undefined
+        ? input.expireAt
+          ? new Date(input.expireAt)
+          : null
+        : existing.expireAt
+      validateGlobalAnnouncementRange(publishAt, expireAt)
+      await db
+        .update(globalAnnouncements)
+        .set({
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.content !== undefined ? { content: input.content } : {}),
+          ...(input.type !== undefined ? { type: input.type } : {}),
+          publishAt,
+          expireAt,
+        })
+        .where(eq(globalAnnouncements.id, id))
+      const row = (await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1))[0]
+      broadcastAllChange({ scope: 'notice', action: 'update', actor: req.user!.id })
+      await writeAudit({
+        actorType: 'user',
+        actorId: req.user!.id,
+        action: 'global-announcement.update',
+        target: id,
+        detail: { type: row?.type, title: row?.title },
+        ip: clientIp(req),
+      })
+      ok(res, { item: row ? globalAnnouncementPayload(row) : null })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+/** 删除全局公告/通知 */
+router.delete('/global-announcements/:id', requireOwner, writeLimiter, async (req, res, next) => {
+  try {
+    const id = param(req, 'id')
+    const rows = await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1)
+    if (!rows[0]) throw notFound('全局公告不存在')
+    await db.delete(globalAnnouncements).where(eq(globalAnnouncements.id, id))
+    broadcastAllChange({ scope: 'notice', action: 'delete', actor: req.user!.id })
+    await writeAudit({
+      actorType: 'user',
+      actorId: req.user!.id,
+      action: 'global-announcement.delete',
+      target: id,
+      detail: { type: rows[0].type, title: rows[0].title },
+      ip: clientIp(req),
+    })
+    ok(res, { id, deleted: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
 router.get('/audit-logs', requireOwner, async (req, res, next) => {
   try {
     const { page, pageSize, offset } = pageParams(req.query as Record<string, unknown>)

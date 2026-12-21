@@ -11,6 +11,7 @@
         <v-tab value="list">通知列表</v-tab>
         <v-tab value="broadcast">群发通知</v-tab>
         <v-tab value="batch">批量发送</v-tab>
+        <v-tab v-if="isOwner" value="global">全局公告</v-tab>
       </v-tabs>
 
       <!-- 列表 -->
@@ -222,6 +223,111 @@
           <v-btn :loading="batching" color="primary" prepend-icon="mdi-send" variant="flat" @click="submitBatch">批量发送</v-btn>
         </div>
       </div>
+
+      <!-- 全局公告 / 通知（仅超级管理员） -->
+      <div v-if="isOwner" v-show="tab === 'global'">
+        <v-alert class="mb-4" density="compact" type="info" variant="tonal">
+          全局公告会显示在所有班级大屏的顶栏下方、所有卡片和通知的上方，样式为金黄色；一行只显示一条，内容过长时自动滚动。
+        </v-alert>
+
+        <v-card class="pa-4 mb-4" variant="outlined">
+          <div class="text-subtitle-1 font-weight-bold mb-3">
+            {{ globalEditingId ? '编辑全局公告' : '新增全局公告 / 通知' }}
+          </div>
+          <div class="form-grid form-grid--global-top">
+            <v-text-field
+              v-model="globalForm.title"
+              counter
+              density="compact"
+              hide-details
+              label="标题（可选）"
+              maxlength="64"
+              variant="outlined"
+            />
+            <v-select
+              v-model="globalForm.type"
+              :items="globalTypeOptions"
+              density="compact"
+              hide-details
+              label="类型"
+              variant="outlined"
+            />
+          </div>
+          <v-textarea
+            v-model="globalForm.content"
+            class="mt-3"
+            counter
+            density="compact"
+            hide-details
+            label="内容"
+            maxlength="2000"
+            rows="3"
+            variant="outlined"
+          />
+          <div class="form-grid form-grid--global-time mt-3">
+            <v-text-field
+              v-model="globalForm.publishAt"
+              density="compact"
+              hide-details
+              label="定时发送（留空立即发送）"
+              type="datetime-local"
+              variant="outlined"
+            />
+            <v-text-field
+              v-model="globalForm.expireAt"
+              density="compact"
+              hide-details
+              label="过期时间（可选）"
+              type="datetime-local"
+              variant="outlined"
+            />
+          </div>
+          <div class="d-flex align-center ga-2 mt-3">
+            <v-btn
+              :loading="globalSaving"
+              color="primary"
+              prepend-icon="mdi-send"
+              variant="flat"
+              @click="submitGlobal"
+            >
+              {{ globalEditingId ? '保存修改' : '发布全局公告' }}
+            </v-btn>
+            <v-btn v-if="globalEditingId" variant="text" @click="resetGlobalForm">取消编辑</v-btn>
+          </div>
+        </v-card>
+
+        <div class="d-flex align-center mb-2">
+          <div class="text-subtitle-2">已发布 / 定时公告</div>
+          <v-spacer />
+          <v-btn :loading="globalLoading" prepend-icon="mdi-refresh" size="small" variant="tonal" @click="loadGlobal">
+            刷新
+          </v-btn>
+        </div>
+        <div v-if="globalLoading && globalItems.length === 0" class="py-6 text-center text-medium-emphasis">加载中…</div>
+        <div v-else-if="globalItems.length === 0" class="py-6 text-center text-medium-emphasis">暂无全局公告</div>
+        <v-card v-else v-for="item in globalItems" :key="item.id" class="pa-3 mb-3" variant="outlined">
+          <div class="d-flex align-center flex-wrap ga-2 mb-1">
+            <v-chip :color="item.type === 'notification' ? 'amber-darken-2' : 'amber'" size="small" variant="tonal">
+              {{ item.type === 'notification' ? '通知' : '公告' }}
+            </v-chip>
+            <v-chip
+              :color="item.status === 'active' ? 'success' : item.status === 'scheduled' ? 'info' : 'grey'"
+              size="small"
+              variant="tonal"
+            >
+              {{ globalStatusLabel(item.status) }}
+            </v-chip>
+            <strong class="text-subtitle-2">{{ item.title || '（无标题）' }}</strong>
+            <v-spacer />
+            <v-btn size="small" variant="text" prepend-icon="mdi-pencil-outline" @click="editGlobal(item)">编辑</v-btn>
+            <v-btn color="error" size="small" variant="text" prepend-icon="mdi-delete-outline" @click="removeGlobal(item)">删除</v-btn>
+          </div>
+          <div class="text-body-2 global-content-preview">{{ item.content }}</div>
+          <div class="text-caption text-medium-emphasis mt-2">
+            发送：{{ formatDate(item.publishAt) }} · 过期：{{ item.expireAt ? formatDate(item.expireAt) : '不过期' }}
+          </div>
+        </v-card>
+      </div>
     </v-card>
 
     <v-dialog v-model="confirmOpen" max-width="420">
@@ -359,6 +465,15 @@
 import AdminPageHeader from '@/components/AdminPageHeader.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { loadAllClasses } from '@/lib/classList'
+import { useAuthStore } from '@/stores/auth'
+import {
+  createGlobalAnnouncement,
+  deleteGlobalAnnouncement,
+  listGlobalAnnouncements,
+  updateGlobalAnnouncement,
+  type AdminGlobalAnnouncement,
+  type GlobalAnnouncementType,
+} from '@/lib/globalAnnouncementsApi'
 import SfTableSkeleton from '@/components/skeleton/SfTableSkeleton.vue'
 import {
   deleteAdminNotice,
@@ -395,7 +510,114 @@ const levelOptions = [
   { title: '紧急', value: 'urgent' },
 ]
 
-const tab = ref<'list' | 'broadcast' | 'batch'>('list')
+const auth = useAuthStore()
+const isOwner = computed(() => auth.user?.role === 'owner')
+
+const tab = ref<'list' | 'broadcast' | 'batch' | 'global'>('list')
+
+const globalTypeOptions = [
+  { title: '公告', value: 'announcement' },
+  { title: '通知', value: 'notification' },
+]
+
+// ---- 全局公告 / 通知（仅超级管理员） ----
+const globalItems = ref<AdminGlobalAnnouncement[]>([])
+const globalLoading = ref(false)
+const globalSaving = ref(false)
+const globalEditingId = ref('')
+const globalForm = reactive({
+  title: '',
+  content: '',
+  type: 'announcement' as GlobalAnnouncementType,
+  publishAt: '',
+  expireAt: '',
+})
+
+function resetGlobalForm(): void {
+  globalEditingId.value = ''
+  globalForm.title = ''
+  globalForm.content = ''
+  globalForm.type = 'announcement'
+  globalForm.publishAt = ''
+  globalForm.expireAt = ''
+}
+
+function globalStatusLabel(status: AdminGlobalAnnouncement['status']): string {
+  if (status === 'scheduled') return '定时待发送'
+  if (status === 'expired') return '已过期'
+  return '生效中'
+}
+
+async function loadGlobal(): Promise<void> {
+  if (!isOwner.value) return
+  globalLoading.value = true
+  try {
+    const response = await listGlobalAnnouncements()
+    globalItems.value = response.items
+  } catch (error) {
+    notify(error instanceof Error ? error.message : '加载全局公告失败', 'error')
+  } finally {
+    globalLoading.value = false
+  }
+}
+
+function editGlobal(item: AdminGlobalAnnouncement): void {
+  globalEditingId.value = item.id
+  globalForm.title = item.title
+  globalForm.content = item.content
+  globalForm.type = item.type
+  globalForm.publishAt = toLocalInput(item.publishAt)
+  globalForm.expireAt = item.expireAt ? toLocalInput(item.expireAt) : ''
+}
+
+async function submitGlobal(): Promise<void> {
+  const content = globalForm.content.trim()
+  if (!content) {
+    notify('请填写公告内容', 'error')
+    return
+  }
+  const publishAt = globalForm.publishAt ? new Date(globalForm.publishAt).toISOString() : null
+  const expireAt = globalForm.expireAt ? new Date(globalForm.expireAt).toISOString() : null
+  if (publishAt && expireAt && new Date(expireAt).getTime() <= new Date(publishAt).getTime()) {
+    notify('过期时间必须晚于发送时间', 'error')
+    return
+  }
+  globalSaving.value = true
+  try {
+    const input = {
+      title: globalForm.title.trim(),
+      content,
+      type: globalForm.type,
+      publishAt,
+      expireAt,
+    }
+    if (globalEditingId.value) {
+      await updateGlobalAnnouncement(globalEditingId.value, input)
+      notify('全局公告已保存')
+    } else {
+      await createGlobalAnnouncement(input)
+      notify('全局公告已发布')
+    }
+    resetGlobalForm()
+    await loadGlobal()
+  } catch (error) {
+    notify(error instanceof Error ? error.message : '保存失败', 'error')
+  } finally {
+    globalSaving.value = false
+  }
+}
+
+async function removeGlobal(item: AdminGlobalAnnouncement): Promise<void> {
+  if (!window.confirm('确定删除这条全局公告吗？删除后所有班级大屏会立即移除。')) return
+  try {
+    await deleteGlobalAnnouncement(item.id)
+    if (globalEditingId.value === item.id) resetGlobalForm()
+    notify('已删除全局公告')
+    await loadGlobal()
+  } catch (error) {
+    notify(error instanceof Error ? error.message : '删除失败', 'error')
+  }
+}
 
 const headers = [
   { title: '班级', key: 'className' },
@@ -780,6 +1002,7 @@ onMounted(async () => {
   await loadClasses()
   batchRows.value = [emptyRow()]
   await load()
+  if (isOwner.value) await loadGlobal()
 })
 </script>
 
@@ -862,6 +1085,19 @@ onMounted(async () => {
   justify-items: start;
 }
 
+.form-grid--global-top {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.form-grid--global-time {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.global-content-preview {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .form-grid > .v-input {
   width: 100%;
   min-width: 0;
@@ -907,7 +1143,9 @@ onMounted(async () => {
 @media (max-width: 900px) {
   .form-grid--broadcast,
   .form-grid--batch-top,
-  .form-grid--batch-bottom {
+  .form-grid--batch-bottom,
+  .form-grid--global-top,
+  .form-grid--global-time {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import type { GlobalAnnouncementItem } from '@starflame/shared'
+import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import MarqueeText from '@/components/home/MarqueeText.vue'
+
+defineProps<{
+  items: GlobalAnnouncementItem[]
+}>()
+</script>
+
+<template>
+  <div v-if="items.length > 0" class="global-announcements">
+    <v-card
+      v-for="item in items"
+      :key="item.id"
+      class="global-announcement"
+      color="amber"
+      variant="tonal"
+    >
+      <LiquidGlass />
+      <v-card-text class="d-flex align-center py-2 global-announcement-body">
+        <v-icon class="mr-2 global-announcement-icon" size="small">
+          {{ item.type === 'notification' ? 'mdi-bell-outline' : 'mdi-bullhorn' }}
+        </v-icon>
+        <span class="global-announcement-tag">{{ item.type === 'notification' ? '通知' : '公告' }}</span>
+        <marquee-text class="global-announcement-line">
+          <span v-if="item.title" class="global-announcement-title">{{ item.title }}</span>
+          <span class="global-announcement-content">{{ item.content }}</span>
+        </marquee-text>
+      </v-card-text>
+    </v-card>
+  </div>
+</template>
+
+<style scoped>
+.global-announcements {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-inline: 8px;
+  margin-bottom: 8px;
+}
+
+.global-announcement {
+  width: 100%;
+  border: 1px solid rgba(255, 193, 7, 0.45);
+}
+
+.global-announcement .v-card-text {
+  padding: 10px 16px !important;
+  min-height: 0 !important;
+}
+
+.global-announcement-icon {
+  flex: 0 0 auto;
+}
+
+.global-announcement-tag {
+  flex: 0 0 auto;
+  margin-right: 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(255, 193, 7, 0.22);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 700;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.global-announcement-line {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.global-announcement-title {
+  font-size: var(--fs-base, 16px);
+  font-weight: 700;
+}
+
+.global-announcement-content {
+  margin-left: 12px;
+  font-size: var(--fs-sm, 14px);
+}
+</style>

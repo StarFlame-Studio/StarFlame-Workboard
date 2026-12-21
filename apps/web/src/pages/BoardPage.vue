@@ -200,6 +200,7 @@
   </v-main>
 
   <v-main v-if="dataReady" class="board-content" :class="{ 'board-hidden': skeletonMounted }">
+    <global-announcement-banner :items="globalAnnouncements" />
     <div v-if="!isToday" class="board-date-context">
       <div class="board-date-label">
         <v-icon icon="mdi-calendar-today" size="20" />
@@ -851,6 +852,7 @@ import { glassBackdrop, glassBackdropBlur, glassBackdropTint, liquidGlassConfig,
 import { failScene, requestRedraw } from '@/lib/glassScene'
 import logoUrl from '@/assets/logo.svg'
 import MarqueeText from '@/components/home/MarqueeText.vue'
+import GlobalAnnouncementBanner from '@/components/home/GlobalAnnouncementBanner.vue'
 import TimeCard from '@/components/TimeCard.vue'
 import HitokotoCard from '@/components/HitokotoCard.vue'
 import WeatherChip from '@/components/home/WeatherChip.vue'
@@ -943,6 +945,7 @@ function openThemeSettings(): void {
   navigateWithQuery('settings', { tab: 'theme' })
 }
 const board = useBoardStore()
+const globalAnnouncements = computed(() => board.globalAnnouncements)
 
 const editorOpen = ref(false)
 /**

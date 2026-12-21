@@ -325,6 +325,23 @@ export const noticeReplies = mysqlTable(
   (t) => [index('idx_notice_replies_notice').on(t.noticeId, t.createdAt)],
 )
 
+export const globalAnnouncements = mysqlTable(
+  'global_announcements',
+  {
+    id: id(),
+    /** 标题可选：为空字符串时前台只展示内容 */
+    title: varchar('title', { length: 64 }).notNull().default(''),
+    content: text('content').notNull(),
+    type: mysqlEnum('type', ['announcement', 'notification']).notNull().default('announcement'),
+    publishAt: timestamp('publish_at', { fsp: 3 }).notNull().default(currentTimestamp()),
+    expireAt: datetime('expire_at', { fsp: 3 }),
+    createdBy: char('created_by', { length: 26 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('idx_global_announcements_publish').on(t.publishAt, t.expireAt)],
+)
+
 export const classAccessCodes = mysqlTable(
   'class_access_codes',
   {

@@ -29,7 +29,7 @@ export function emptyLocalBoard(date = todayString()): BoardBootstrap {
       id: 'local-subject-' + item.code, code: item.code, name: item.name,
       color: item.color, icon: item.icon, sortIndex: index, enabled: true,
     })),
-    homework: [], exams: [], notices: [], students: [],
+    homework: [], exams: [], notices: [], globalAnnouncements: [], students: [],
     stats: { studentCount: 0, homeworkCount: 0, hasAttendanceToday: false },
   }
 }

@@ -236,6 +236,7 @@ function emptyBootstrap(date?: string, className?: string): BoardBootstrap {
     homework: [],
     exams: [],
     notices: [],
+    globalAnnouncements: [],
     students: [],
     stats: { studentCount: 0, homeworkCount: 0, hasAttendanceToday: false },
   }

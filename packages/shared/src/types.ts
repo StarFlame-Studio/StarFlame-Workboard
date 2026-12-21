@@ -97,6 +97,18 @@ export interface NoticeItem {
   myReplies?: NoticeReplyItem[]
 }
 
+/** 全局公告/通知：由超级管理员在后台发布，展示在所有看板的卡片与通知上方 */
+export interface GlobalAnnouncementItem {
+  id: string
+  /** 标题（可选，空字符串表示无标题） */
+  title: string
+  content: string
+  /** announcement=公告，notification=通知 */
+  type: 'announcement' | 'notification'
+  publishAt: string
+  expireAt: string | null
+}
+
 export interface ExamSubjectItem {
   id: string
   subjectId: string
@@ -224,6 +236,7 @@ export interface BoardBootstrap {
   homework: HomeworkItem[]
   exams: ExamItem[]
   notices: NoticeItem[]
+  globalAnnouncements: GlobalAnnouncementItem[]
   students: StudentItem[]
   stats: { studentCount: number; homeworkCount: number; hasAttendanceToday: boolean }
 }

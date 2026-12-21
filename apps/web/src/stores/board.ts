@@ -30,6 +30,7 @@ export const useBoardStore = defineStore('board', {
     subjects: (state) => state.data?.subjects ?? [],
     students: (state) => state.data?.students ?? [],
     notices: (state) => state.data?.notices ?? [],
+    globalAnnouncements: (state) => state.data?.globalAnnouncements ?? [],
     exams: (state) => state.data?.exams ?? [],
     homeworkMap: (state) => {
       const map: Record<string, { content: string; version: number }> = {}
