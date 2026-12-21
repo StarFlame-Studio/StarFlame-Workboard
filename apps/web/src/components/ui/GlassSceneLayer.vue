@@ -9,6 +9,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { debugFlag } from '@/lib/nav'
 import { drawStats, mapStats, mountScene, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
+import { showBoardNotice } from '@/lib/boardNotice'
 import { liquidGlassRenderer } from '@/lib/liquidGlassSettings'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -85,8 +86,21 @@ watch(sceneFailed, async (bad) => {
       await nextTick()
       mount()
     }, 700)
+    return
   }
+  // 真正回退到 SVG：在底部黄色提示条上告知原因（用户主动选 SVG 时不提示）
+  showBoardNotice(FALLBACK_TEXT[reason] ?? 'WebGL 不可用，液态玻璃已回退为 SVG 折射', 'warning', 5000)
 })
+
+/** 回退到 SVG 时给用户看的原因（黄色提示条） */
+const FALLBACK_TEXT: Record<string, string> = {
+  'no-webgl': '设备不支持 WebGL2，液态玻璃已回退为 SVG 折射',
+  shader: 'WebGL 着色器失败，液态玻璃已回退为 SVG 折射',
+  'context-lost': 'WebGL 上下文丢失，液态玻璃已回退为 SVG 折射',
+  'wallpaper-cors': '壁纸无法被 WebGL 采样，液态玻璃已回退为 SVG 折射',
+  'texture-tainted': '背景纹理上传失败，液态玻璃已回退为 SVG 折射',
+  stalled: 'WebGL 渲染卡住，液态玻璃已回退为 SVG 折射',
+}
 
 const debug = debugFlag()
 // 初始就填上主题类，白卡片那一秒也能看到状态（不然要等第一个 500ms 才更新）
