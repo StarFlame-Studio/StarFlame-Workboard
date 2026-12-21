@@ -135,6 +135,7 @@ import {
   saveWhiteboard,
   trimDoc,
   trimHistory,
+  validateWhiteboardDoc,
   whiteboardStorageKey,
   type Stroke,
   type StrokePoint,
@@ -360,6 +361,10 @@ const ctx = shallowRef<CanvasRenderingContext2D | null>(null)
 let activeKey = ''
 /** 当前页对应的云端 key（第 1 页 = cardKey，第 2~5 页 = cardKey-pN） */
 let activeCloudKey = ''
+/** 当前页所属班级（切班时用来给旧页补传） */
+let activeClassId = ''
+/** 已经放下（翻页 / 切班）但还有未上传改动的页面：后台补传，不依赖当前页的定时器 */
+const inactivePending = new Map<string, { cloudKey: string; classId: string }>()
 let alive = false
 let syncing = false
 let pushTimer: number | undefined
@@ -535,8 +540,9 @@ function persistHistory(): void {
 }
 
 /** 写盘：revision +1，记录更新时间；失败时提示用户，并保留 dirty 以便下次重试 */
-async function persist(): Promise<void> {
-  if (!dirty) return
+/** 写盘；返回是否保存成功（翻页前必须检查：失败了不能把旧页换掉） */
+async function persist(): Promise<boolean> {
+  if (!dirty) return true
   dirty = false
   doc = { ...doc, revision: doc.revision + 1, updatedAt: Date.now(), pendingSync: true }
   // 上次同步失败后用户又改了：清掉失败状态，重新开始一轮重试（否则 retryCount 已到 5，后续不再重试）
@@ -550,6 +556,7 @@ async function persist(): Promise<void> {
   const ok = await saveWhiteboard(activeKey, doc)
   saveFailed.value = !ok
   if (!ok) dirty = true
+  return ok
 }
 
 async function saveLocalDoc(key: string): Promise<void> {
@@ -647,11 +654,10 @@ async function applyLocalDoc(next: WhiteboardDoc, key: string, keepHistory = fal
     canUndo.value = false
     await saveHistory(key, [])
   } else {
-    const trimmed = trimHistory(actions)
-    if (trimmed !== actions) {
-      actions = trimmed
-      persistHistory()
-    }
+    // 合并后不能保留「清空」撤销记录：它存的是整份旧文档快照，撤销会把合并进来的远端笔画一起抹掉
+    actions = actions.filter((action) => action.type !== 'clear')
+    actions = trimHistory(actions)
+    persistHistory()
   }
   strokeCount.value = next.strokes.length
   await saveLocalDoc(key)
@@ -1073,6 +1079,7 @@ function handleVisibility(): void {
   // 回到前台：画布可能被清空/尺寸变化，重绘一次
   resizeCanvas()
   if (cloudEligible.value) void syncNow(true)
+  void flushInactivePages()
 }
 
 function handleOnline(): void {
@@ -1081,6 +1088,7 @@ function handleOnline(): void {
   syncError.value = ''
   syncState.value = 'idle'
   void syncNow(true)
+  void flushInactivePages()
 }
 
 function handleOffline(): void {
@@ -1255,8 +1263,11 @@ async function onImportFile(event: Event): Promise<void> {
         ? (raw as { doc: unknown }).doc
         : raw
     if (!source || typeof source !== 'object' || Array.isArray(source)) throw new Error('文件内容不是手写板文档')
-    const parsed = sanitizeDoc(source)
-    if (parsed.strokes.length === 0) throw new Error('文件里没有可导入的笔画')
+    // 严格按服务端 schema 校验（避免「本机导入成功、上传云端 400」）
+    const checked = validateWhiteboardDoc(source)
+    if (!checked.ok) throw new Error('文件校验失败：' + checked.message)
+    if (checked.doc.strokes.length === 0) throw new Error('文件里没有可导入的笔画')
+    const parsed: WhiteboardDoc = { ...checked.doc, baseRevision: 0, pendingSync: false }
     const next = trimDoc(parsed)
     cancelDrawing()
     actions = []
@@ -1285,12 +1296,16 @@ async function onImportFile(event: Event): Promise<void> {
 
 // ---------- 多页（每班最多 PAGE_MAX 页） ----------
 async function loadActivePage(target: number): Promise<void> {
+  // 离开的旧页还有没上传的改动：登记到后台补传队列（切页后旧页的定时器会被清掉）
+  if (activeKey && activeClassId && activeKey !== pageStorageKey(target) && doc.pendingSync) {
+    inactivePending.set(activeKey, { cloudKey: activeCloudKey, classId: activeClassId })
+  }
   cancelDrawing()
   ready.value = false
   conflict.value = null
   menuOpen.value = false
   importError.value = ''
-  // 旧页面的待同步定时器作废，避免串页
+  // 旧页面的待同步定时器作废，避免串页（旧页待同步已转交 inactivePending）
   if (pushTimer !== undefined) {
     window.clearTimeout(pushTimer)
     pushTimer = undefined
@@ -1311,6 +1326,7 @@ async function loadActivePage(target: number): Promise<void> {
   const key = pageStorageKey(target)
   activeKey = key
   activeCloudKey = pageCloudKey(target)
+  activeClassId = classId.value ?? ''
   if (target === 1) await migrateLegacyDoc(key)
   if (!alive || activeKey !== key) return
   doc = await loadWhiteboard(key)
@@ -1325,15 +1341,49 @@ async function loadActivePage(target: number): Promise<void> {
   redraw()
   ready.value = true
   void syncNow(true, true)
+  void flushInactivePages()
 }
 
 /** 翻页：先落盘当前页，再载入目标页 */
 async function goPage(next: number): Promise<void> {
   if (next === page.value || next < 1 || next > PAGE_MAX) return
   if (!ready.value || conflict.value || syncing || isDrawingNow()) return
-  await persist()
+  const ok = await persist()
+  if (!ok) return // 本机保存失败：留在当前页，不能把内存里的笔迹换成别的页
   if (!alive || next === page.value) return
   await loadActivePage(next)
+}
+
+/** 旧页后台补传：只处理已放下的页面，不碰当前页的 doc / 同步状态 */
+async function flushInactivePage(key: string, info: { cloudKey: string; classId: string }): Promise<void> {
+  if (key === activeKey) return
+  try {
+    const stored = await loadWhiteboard(key)
+    if (!stored.pendingSync) {
+      inactivePending.delete(key)
+      return
+    }
+    const result = await saveWhiteboardRemote(info.cloudKey, info.classId, stored.baseRevision ?? 0, snapshotCloudDoc(stored))
+    if (key === activeKey) return
+    // 等待期间这页又被改过（比如用户翻回来了）：不要覆盖新的待同步状态
+    const latest = await loadWhiteboard(key)
+    if (latest.revision !== stored.revision) return
+    const sameRemote = result.conflict && sameWhiteboardDoc(stored, sanitizeDoc(result.doc))
+    if (!result.conflict || sameRemote) {
+      await saveWhiteboard(key, { ...latest, baseRevision: result.revision, pendingSync: false })
+      inactivePending.delete(key)
+    }
+    // 有冲突且内容不同：保留 pendingSync，等用户打开该页时走合并 / 冲突提示
+  } catch {
+    // 网络失败等：保留 pending，联网 / 下次轮询再试
+  }
+}
+
+async function flushInactivePages(): Promise<void> {
+  if (!inactivePending.size) return
+  for (const [key, info] of [...inactivePending]) {
+    await flushInactivePage(key, info)
+  }
 }
 
 function downloadBlob(blob: Blob | null, name: string): void {
@@ -1398,6 +1448,7 @@ onMounted(async () => {
     if (online && cloudEligible.value) void syncNow(true)
   })
   pollTimer = window.setInterval(() => {
+    void flushInactivePages()
     if (document.hidden || conflict.value || syncing || !ready.value || !cloudEligible.value) return
     if (!isRealtimeConnected()) void syncNow(true, true)
   }, 15000)
