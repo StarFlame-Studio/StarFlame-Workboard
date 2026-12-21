@@ -246,6 +246,8 @@ export class ApiError extends Error {
     readonly isConnectionFailure = status >= 500 && status < 600,
     /** 429 等响应里的 Retry-After（毫秒）；0 表示服务器没给 */
     readonly retryAfterMs = 0,
+    /** 底层 axios 错误码（ERR_NETWORK / ECONNABORTED / ERR_CANCELED…），用于给用户更准确的原因 */
+    readonly causeCode = '',
   ) {
     super(message)
     this.name = 'ApiError'
@@ -278,6 +280,7 @@ function normalizeAxiosError(error: unknown): unknown {
     status,
     disconnected || (status >= 500 && status < 600),
     retryAfterMs,
+    error.code ?? '',
   )
 }
 

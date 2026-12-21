@@ -539,6 +539,12 @@ async function persist(): Promise<void> {
   if (!dirty) return
   dirty = false
   doc = { ...doc, revision: doc.revision + 1, updatedAt: Date.now(), pendingSync: true }
+  // 上次同步失败后用户又改了：清掉失败状态，重新开始一轮重试（否则 retryCount 已到 5，后续不再重试）
+  if (cloudEligible.value && syncState.value === 'error') {
+    retryCount.value = 0
+    syncError.value = ''
+    syncState.value = 'idle'
+  }
   // 写完就显示「同步中」，直到推送成功（或失败进入重试）
   beginSyncActivity()
   const ok = await saveWhiteboard(activeKey, doc)
@@ -675,10 +681,30 @@ function isDrawingNow(): boolean {
   return activePointerId !== null || drawing !== null || erasing
 }
 
+/** 把同步失败翻译成用户能看懂的原因（区分离线 / 超时 / 服务端状态码） */
 function errorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.message) return error.message
+  if (error instanceof ApiError) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    if (error.status === 0) {
+      if (offline) return '设备离线，等待网络恢复'
+      const code = error.causeCode
+      if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') return '请求超时，服务器没有响应'
+      if (code === 'ERR_CANCELED') return '请求已取消，稍后重试'
+      return '连不上服务器，请检查网络'
+    }
+    if (error.status === 401) return '登录已失效，需要重新登录'
+    if (error.status === 403) return '当前设备为只读，不能同步'
+    if (error.status === 404) return '同步接口不存在（服务端版本太旧？）'
+    if (error.status === 429) return '请求太频繁，稍后自动重试'
+    if (error.status >= 500) {
+      if (error.message && error.message !== '请求失败，请稍后重试') return error.message
+      return '服务器出错（' + error.status + '）'
+    }
+    if (error.message) return error.message
+    return '请求失败（' + error.status + '）'
+  }
   if (error instanceof Error && error.message) return error.message
-  return '网络异常'
+  return '未知错误'
 }
 
 function handleSyncError(error: unknown): void {
@@ -1051,11 +1077,12 @@ function handleOnline(): void {
 
 function handleOffline(): void {
   if (!cloudEligible.value) return
-  syncError.value = '网络已断开'
-  if (doc.pendingSync || syncState.value === 'syncing' || syncState.value === 'retrying') {
-    retryCount.value = Math.max(1, retryCount.value)
-    syncState.value = 'retrying'
-  }
+  if (!(doc.pendingSync || syncState.value === 'syncing' || syncState.value === 'retrying')) return
+  syncError.value = '设备离线，等待网络恢复'
+  retryCount.value = Math.max(1, retryCount.value)
+  syncState.value = 'retrying'
+  // 离线也走真实的重试计时（请求会立刻失败并继续退避），而不是只显示「正在重试」却不再尝试
+  scheduleRetry()
 }
 
 function handleBoardChange(event: { scope: string; actor?: string }): void {
