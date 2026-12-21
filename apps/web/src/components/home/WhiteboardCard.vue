@@ -686,8 +686,10 @@ function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false
     if (error.status === 0) {
-      if (offline) return '设备离线，等待网络恢复'
       const code = error.causeCode
+      if (offline || code === 'ERR_NETWORK' || code === 'ERR_INTERNET_DISCONNECTED') {
+        return '网络未连接，联网后自动重试'
+      }
       if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') return '请求超时，服务器没有响应'
       if (code === 'ERR_CANCELED') return '请求已取消，稍后重试'
       return '连不上服务器，请检查网络'
@@ -1078,7 +1080,7 @@ function handleOnline(): void {
 function handleOffline(): void {
   if (!cloudEligible.value) return
   if (!(doc.pendingSync || syncState.value === 'syncing' || syncState.value === 'retrying')) return
-  syncError.value = '设备离线，等待网络恢复'
+  syncError.value = '网络未连接，联网后自动重试'
   retryCount.value = Math.max(1, retryCount.value)
   syncState.value = 'retrying'
   // 离线也走真实的重试计时（请求会立刻失败并继续退避），而不是只显示「正在重试」却不再尝试
