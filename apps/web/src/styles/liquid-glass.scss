@@ -118,6 +118,7 @@ $lg-cards:
   '.concise-exam-card.v-card.v-card',
   '.notice-card.v-card.v-card',
   '.wall-notice.v-card.v-card',
+  '.global-announcement.v-card.v-card',
   '.theme-intro-card.v-card.v-card',
   '.tutorial-card.v-card.v-card',
   '.pwa-install-card.v-card.v-card',
@@ -208,11 +209,22 @@ html.ct-liquid .layout-edit-dock .act .v-btn__underlay {
    这里补一层很淡的同色渐变，既保留玻璃质感，也不丢「加急」的辨识度。
    颜色取 Vuetify 主题变量，带兜底值，取不到时退回品牌蓝 / 品牌红。 */
 html.ct-liquid .notice-card.v-card.v-card,
-html.ct-liquid .wall-notice.v-card.v-card {
+html.ct-liquid .wall-notice.v-card.v-card,
+html.ct-liquid .global-announcement.v-card.v-card {
   background-image:
     linear-gradient(
       rgba(var(--v-theme-primary, 47, 127, 209), 0.1),
       rgba(var(--v-theme-primary, 47, 127, 209), 0.1)
+    ),
+    var(--lg-sheen, none) !important;
+}
+
+/* 全局公告是金黄色，单独保留一层琥珀底色，避免被霜层洗成普通白色玻璃 */
+html.ct-liquid .global-announcement.v-card.v-card {
+  background-image:
+    linear-gradient(
+      rgba(255, 193, 7, 0.14),
+      rgba(255, 193, 7, 0.14)
     ),
     var(--lg-sheen, none) !important;
 }

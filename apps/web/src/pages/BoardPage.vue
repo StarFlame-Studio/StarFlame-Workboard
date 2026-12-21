@@ -200,7 +200,6 @@
   </v-main>
 
   <v-main v-if="dataReady" class="board-content" :class="{ 'board-hidden': skeletonMounted }">
-    <global-announcement-banner :items="globalAnnouncements" />
     <div v-if="!isToday" class="board-date-context">
       <div class="board-date-label">
         <v-icon icon="mdi-calendar-today" size="20" />
@@ -347,6 +346,10 @@
         </aside>
 
         <section class="wall-main">
+          <global-announcement-banner
+            class="board-global-banner board-global-banner--wall"
+            :items="globalAnnouncements"
+          />
           <div v-if="wallNotices.length > 0" class="wall-notices">
             <v-card
               v-for="notification in wallNotices"
@@ -444,6 +447,10 @@
 
   <div v-else class="board-classic d-flex">
     <v-container class="main-window flex-grow-1 no-select bloom-container" fluid>
+      <global-announcement-banner
+        class="board-global-banner board-global-banner--classic"
+        :items="globalAnnouncements"
+      />
       <!-- 与下方 homework-grid 同一条左/右基线，故不使用 v-row/v-col（负 margin 会外扩 12px） -->
       <div v-if="wallNotices.length > 0" class="notice-grid">
         <v-card
@@ -3582,6 +3589,25 @@ onBeforeUnmount(() => {
   gap: 8px 16px;
   padding-inline: 8px;
   margin-bottom: 8px;
+}
+
+/* 全局公告卡放进各自主内容列后，与下方通知卡共用同一左右基线：
+   经典布局已在 .main-window 内，沿用 8px 内边距；
+   作业墙布局的 .wall-notices 没有 8px 内边距，因此这里也去掉。 */
+.board-global-banner--wall {
+  padding-inline: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* 标题/标签行高与通知卡对齐：经典通知卡有 32px 图标按钮，作业墙通知卡正文约 24px */
+.board-global-banner--classic :deep(.global-announcement-body) {
+  min-height: 32px !important;
+}
+.board-global-banner--wall :deep(.global-announcement-body) {
+  min-height: 24px !important;
+}
+.board-global-banner--wall :deep(.global-announcement .v-card-text) {
+  padding: 9px 16px !important;
 }
 
 /* 首屏以下的三张大卡（卡片主题 / 使用教程 / 安装应用）原本没有左右内边距，

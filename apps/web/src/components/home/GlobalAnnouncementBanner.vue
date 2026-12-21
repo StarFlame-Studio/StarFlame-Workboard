@@ -43,7 +43,11 @@ defineProps<{
 
 .global-announcement {
   width: 100%;
-  border: 1px solid rgba(255, 193, 7, 0.45);
+  /* 用内描边画金色细线，不占布局尺寸，卡片高度才能与通知卡完全一致 */
+  border: 0;
+  outline: 1px solid rgba(255, 193, 7, 0.45);
+  outline-offset: -1px;
+  border-radius: var(--r-lg) !important;
 }
 
 .global-announcement .v-card-text {
