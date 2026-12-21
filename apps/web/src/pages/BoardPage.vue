@@ -3691,17 +3691,6 @@ onBeforeUnmount(() => {
   margin-bottom: 0 !important;
 }
 
-/* 标题/标签行高与通知卡对齐：经典通知卡有 32px 图标按钮，作业墙通知卡正文约 24px */
-.board-global-banner--classic :deep(.global-announcement-body) {
-  min-height: 32px !important;
-}
-.board-global-banner--wall :deep(.global-announcement-body) {
-  min-height: 24px !important;
-}
-.board-global-banner--wall :deep(.global-announcement .v-card-text) {
-  padding: 9px 16px !important;
-}
-
 /* 首屏以下的三张大卡（卡片主题 / 使用教程 / 安装应用）原本没有左右内边距，
    比上方通知条与作业卡外扩约 9px，导致同一行栅格左右边缘参差。 */
 .board-aux {

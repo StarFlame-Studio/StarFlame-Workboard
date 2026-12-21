@@ -27,8 +27,8 @@ const emit = defineEmits<{
       @keydown.space.prevent="emit('open', item)"
     >
       <LiquidGlass />
-      <v-card-text class="d-flex align-center py-2 global-announcement-body">
-        <v-icon class="mr-2 global-announcement-icon" size="small">
+      <v-card-text class="d-flex align-center global-announcement-body">
+        <v-icon class="mr-2 global-announcement-icon" size="26">
           {{ item.type === 'notification' ? 'mdi-bell-outline' : 'mdi-bullhorn' }}
         </v-icon>
         <span class="global-announcement-tag">{{ item.type === 'notification' ? '通知' : '公告' }}</span>
@@ -36,6 +36,7 @@ const emit = defineEmits<{
           <span v-if="item.title" class="global-announcement-title">{{ item.title }}</span>
           <span class="global-announcement-content">{{ item.content }}</span>
         </marquee-text>
+        <v-icon class="ml-2 global-announcement-arrow" size="24">mdi-chevron-right</v-icon>
       </v-card-text>
     </v-card>
   </div>
@@ -45,7 +46,7 @@ const emit = defineEmits<{
 .global-announcements {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   padding-inline: 8px;
   margin-bottom: 8px;
 }
@@ -60,8 +61,8 @@ const emit = defineEmits<{
 }
 
 .global-announcement .v-card-text {
-  padding: 10px 16px !important;
-  min-height: 0 !important;
+  padding: 14px 18px !important;
+  min-height: 48px !important;
 }
 
 .global-announcement-icon {
@@ -70,13 +71,13 @@ const emit = defineEmits<{
 
 .global-announcement-tag {
   flex: 0 0 auto;
-  margin-right: 10px;
-  padding: 0 8px;
-  border-radius: 6px;
+  margin-right: 12px;
+  padding: 0 10px;
+  border-radius: 8px;
   background: rgba(255, 193, 7, 0.22);
-  font-size: var(--fs-xs, 12px);
+  font-size: 14px;
   font-weight: 700;
-  line-height: 22px;
+  line-height: 26px;
   white-space: nowrap;
 }
 
@@ -86,12 +87,19 @@ const emit = defineEmits<{
 }
 
 .global-announcement-title {
-  font-size: var(--fs-base, 16px);
+  font-size: 20px;
   font-weight: 700;
+  line-height: 1.4;
 }
 
 .global-announcement-content {
-  margin-left: 12px;
-  font-size: var(--fs-sm, 14px);
+  margin-left: 14px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.global-announcement-arrow {
+  flex: 0 0 auto;
+  opacity: 0.85;
 }
 </style>
