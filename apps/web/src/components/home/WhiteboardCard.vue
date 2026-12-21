@@ -22,19 +22,29 @@
       <span class="wb-sync-dot" />{{ syncLabel }}<span v-if="syncDetail" class="wb-sync-detail">{{ syncDetail }}</span>
     </div>
 
-    <div v-if="ready && !started && !disabled" class="whiteboard-start">
+    <div v-if="ready && !started && !disabled && strokeCount === 0" class="whiteboard-start">
       <button class="wb-start-btn" type="button" @click="started = true">
         <v-icon icon="mdi-pencil" size="16" />
         <span>开始书写</span>
       </button>
     </div>
 
-    <div v-if="ready && !disabled" class="whiteboard-tools" @pointerdown.stop @pointerup.stop>
+    <div
+      v-if="ready && !disabled"
+      ref="toolsRef"
+      class="whiteboard-tools"
+      :class="{ 'is-active': toolsActive, 'is-menu-open': menuOpen }"
+      @pointerenter="onToolsEnter"
+      @pointerleave="onToolsLeave"
+      @pointerdown.stop="onToolsDown"
+      @pointerup.stop="onToolsUp"
+      @pointercancel="onToolsUp"
+    >
       <button class="wb-btn" :class="{ 'is-on': tool === 'pen' }" title="画笔" type="button" @click="tool = 'pen'">
         <v-icon icon="mdi-pencil" size="16" />
       </button>
       <button class="wb-btn" :class="{ 'is-on': tool === 'eraser' }" title="橡皮（整笔擦除）" type="button" @click="tool = 'eraser'">
-        <v-icon icon="mdi-backspace" size="16" />
+        <v-icon icon="mdi-eraser" size="16" />
       </button>
       <span class="wb-sep" />
       <button
@@ -58,13 +68,37 @@
       <button class="wb-btn" :disabled="strokeCount === 0" title="清空" type="button" @click="clearAll">
         <v-icon icon="mdi-delete-outline" size="16" />
       </button>
-      <button class="wb-btn" :disabled="strokeCount === 0" title="导出 PNG" type="button" @click="exportImage">
+      <button class="wb-btn" :class="{ 'is-on': menuOpen }" title="导出 / 导入" type="button" @click="toggleMenu">
         <v-icon icon="mdi-download" size="16" />
       </button>
-      <button class="wb-btn" :disabled="strokeCount === 0" title="导出 SVG" type="button" @click="exportSvg">
-        <v-icon icon="mdi-image-outline" size="16" />
+      <div v-if="menuOpen" class="wb-menu" @pointerdown.stop>
+        <button class="wb-menu-item" type="button" :disabled="strokeCount === 0" @click="onMenuPng">
+          <v-icon icon="mdi-image-outline" size="14" /><span>导出 PNG</span>
+        </button>
+        <button class="wb-menu-item" type="button" :disabled="strokeCount === 0" @click="onMenuSvg">
+          <v-icon icon="mdi-shape-outline" size="14" /><span>导出 SVG</span>
+        </button>
+        <button class="wb-menu-item" type="button" :disabled="strokeCount === 0" @click="onMenuJson">
+          <v-icon icon="mdi-code-json" size="14" /><span>导出 JSON</span>
+        </button>
+        <button class="wb-menu-item" type="button" @click="onMenuImport">
+          <v-icon icon="mdi-file-import-outline" size="14" /><span>导入 JSON</span>
+        </button>
+        <div v-if="importError" class="wb-menu-error">{{ importError }}</div>
+      </div>
+    </div>
+
+    <div v-if="ready && (!disabled || readOnly) && !conflict" class="wb-pager" @pointerdown.stop @pointerup.stop>
+      <button class="wb-pager-btn" :disabled="page <= 1" title="上一页" type="button" @click="goPage(page - 1)">
+        <v-icon icon="mdi-chevron-left" size="14" />
+      </button>
+      <span class="wb-pager-num">{{ page }}/{{ PAGE_MAX }}</span>
+      <button class="wb-pager-btn" :disabled="page >= PAGE_MAX" title="下一页" type="button" @click="goPage(page + 1)">
+        <v-icon icon="mdi-chevron-right" size="14" />
       </button>
     </div>
+
+    <input ref="importInputRef" class="wb-file-input" type="file" accept=".json,application/json" @change="onImportFile" />
 
     <div v-if="saveFailed" class="whiteboard-warn">保存失败：本机存储空间不足</div>
 
@@ -145,6 +179,30 @@ const board = useBoardStore()
 const session = useSessionStore()
 const classId = computed(() => board.data?.class?.id ?? null)
 const storageKey = computed(() => whiteboardStorageKey(props.cardKey, classId.value))
+/** 当前页（1~5）的页码记忆，按「班级 + 卡片」存本机 */
+const pagePrefKey = computed(() => 'sf.whiteboard.page.' + (classId.value ?? 'local') + ':' + props.cardKey)
+function pageStorageKey(target: number): string {
+  return target <= 1 ? storageKey.value : storageKey.value + '-p' + target
+}
+/** 云端 key：第 1 页沿用原 key，第 2~5 页用 <cardKey>-p<N>（符合同步接口的 key 规则） */
+function pageCloudKey(target: number): string {
+  return target <= 1 ? props.cardKey : props.cardKey + '-p' + target
+}
+function readSavedPage(): number {
+  try {
+    const raw = Number(localStorage.getItem(pagePrefKey.value))
+    return Number.isInteger(raw) && raw >= 1 && raw <= PAGE_MAX ? raw : 1
+  } catch {
+    return 1
+  }
+}
+function writeSavedPage(target: number): void {
+  try {
+    localStorage.setItem(pagePrefKey.value, String(target))
+  } catch {
+    // 隐私模式忽略
+  }
+}
 const cloudEligible = computed(
   () => Boolean(classId.value) && classId.value !== LOCAL_CLASS_ID && !isManualLocalPreferred(),
 )
@@ -216,6 +274,19 @@ const ready = ref(false)
 const canUndo = ref(false)
 /** 写入失败（IndexedDB 配额等）时提示，不能假装保存成功 */
 const saveFailed = ref(false)
+/** 工具栏：指针不在上面时半透明（0.7），在上面或菜单展开时 100% */
+const toolsActive = ref(false)
+const menuOpen = ref(false)
+const importError = ref('')
+const toolsRef = ref<HTMLElement | null>(null)
+const importInputRef = ref<HTMLInputElement | null>(null)
+/** 每个班最多 5 页 */
+const PAGE_MAX = 5
+const page = ref(1)
+/** 有笔画后自动算已开始书写，避免「开始书写」和笔记同时出现 */
+watch(strokeCount, (count) => {
+  if (count > 0) started.value = true
+})
 
 const palette = [
   { value: '#ffffff', label: '白色', preview: '#ffffff' },
@@ -269,6 +340,8 @@ let ro: ResizeObserver | null = null
 const ctx = shallowRef<CanvasRenderingContext2D | null>(null)
 
 let activeKey = ''
+/** 当前页对应的云端 key（第 1 页 = cardKey，第 2~5 页 = cardKey-pN） */
+let activeCloudKey = ''
 let alive = false
 let syncing = false
 let pushTimer: number | undefined
@@ -613,7 +686,7 @@ async function pushLocal(key: string, cid: string, allowCreateRetry = true): Pro
   const baseRevision = doc.baseRevision ?? 0
   const payload = snapshotCloudDoc(doc)
   beginSyncActivity()
-  const result = await saveWhiteboardRemote(props.cardKey, cid, baseRevision, payload)
+  const result = await saveWhiteboardRemote(activeCloudKey, cid, baseRevision, payload)
   if (!alive || activeKey !== key) return
   const remoteDoc = sanitizeDoc(result.doc)
   if (result.conflict) {
@@ -772,12 +845,12 @@ async function syncNow(forcePull = false, quiet = false): Promise<void> {
   const beforeDoc = doc
   try {
     if (props.readOnly) {
-      const remote = await fetchWhiteboard(props.cardKey, cid)
+      const remote = await fetchWhiteboard(activeCloudKey, cid)
       if (alive && activeKey === key) await reconcileRemote(remote, key, cid)
     } else if (!forcePull && (doc.pendingSync || ((doc.baseRevision ?? 0) === 0 && hasWhiteboardContent(doc)))) {
       await pushLocal(key, cid)
     } else {
-      const remote = await fetchWhiteboard(props.cardKey, cid)
+      const remote = await fetchWhiteboard(activeCloudKey, cid)
       if (alive && activeKey === key) await reconcileRemote(remote, key, cid)
     }
     // 有实际变化（拉到了新内容 / 合并了）也显示一次「同步完成」
@@ -1029,6 +1102,153 @@ function toggleWidth(): void {
   widthRatio.value = widthRatio.value === THIN ? THICK : THIN
 }
 
+// ---------- 工具条淡入淡出（鼠标 / 触屏统一：不在菜单上 70%，在菜单上 100%） ----------
+function onToolsEnter(event: PointerEvent): void {
+  if (event.pointerType !== 'touch') toolsActive.value = true
+}
+function onToolsLeave(event: PointerEvent): void {
+  toolsActive.value = false
+  // 鼠标移出工具条时顺手收起导出菜单；触屏的 pointerleave 在抬手后触发，不能收
+  if (event.pointerType === 'mouse') menuOpen.value = false
+}
+function onToolsDown(): void {
+  toolsActive.value = true
+}
+function onToolsUp(): void {
+  toolsActive.value = false
+}
+function onDocumentPointerDown(event: PointerEvent): void {
+  if (!menuOpen.value) return
+  const target = event.target as Node | null
+  if (target && toolsRef.value?.contains(target)) return
+  menuOpen.value = false
+}
+function toggleMenu(): void {
+  menuOpen.value = !menuOpen.value
+  if (menuOpen.value) importError.value = ''
+}
+function onMenuPng(): void {
+  menuOpen.value = false
+  void exportImage()
+}
+function onMenuSvg(): void {
+  menuOpen.value = false
+  exportSvg()
+}
+function onMenuJson(): void {
+  menuOpen.value = false
+  exportJson()
+}
+function onMenuImport(): void {
+  importError.value = ''
+  importInputRef.value?.click()
+}
+
+/** 导出当前页为 JSON（与服务端存储的文档格式一致，去掉本机同步字段） */
+function exportJson(): void {
+  const payload = snapshotCloudDoc(doc)
+  downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), '手写板-第' + page.value + '页.json')
+}
+
+/** 导入 JSON：替换当前页内容并作为新一批次（generation+1）上传 */
+async function onImportFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0] ?? null
+  if (input) input.value = ''
+  if (!file) return
+  try {
+    let raw: unknown
+    try {
+      raw = JSON.parse(await file.text())
+    } catch {
+      throw new Error('不是有效的 JSON 文件')
+    }
+    // 支持两种：导出的文档本身，或 { doc: {...} } 包装
+    const source =
+      raw && typeof raw === 'object' && !Array.isArray(raw) && 'doc' in (raw as Record<string, unknown>)
+        ? (raw as { doc: unknown }).doc
+        : raw
+    if (!source || typeof source !== 'object' || Array.isArray(source)) throw new Error('文件内容不是手写板文档')
+    const parsed = sanitizeDoc(source)
+    if (parsed.strokes.length === 0) throw new Error('文件里没有可导入的笔画')
+    const next = trimDoc(parsed)
+    cancelDrawing()
+    actions = []
+    canUndo.value = false
+    await saveHistory(activeKey, [])
+    doc = {
+      ...next,
+      generation: Math.max(next.generation, doc.generation) + 1,
+      revision: Math.max(doc.revision, next.revision) + 1,
+      baseRevision: doc.baseRevision ?? 0,
+      pendingSync: true,
+      updatedAt: Date.now(),
+    }
+    dirty = false
+    strokeCount.value = doc.strokes.length
+    started.value = true
+    importError.value = ''
+    menuOpen.value = false
+    redraw()
+    await saveLocalDoc(activeKey)
+    void syncNow()
+  } catch (error) {
+    importError.value = error instanceof Error ? error.message : '导入失败'
+  }
+}
+
+// ---------- 多页（每班最多 PAGE_MAX 页） ----------
+async function loadActivePage(target: number): Promise<void> {
+  cancelDrawing()
+  ready.value = false
+  conflict.value = null
+  menuOpen.value = false
+  importError.value = ''
+  // 旧页面的待同步定时器作废，避免串页
+  if (pushTimer !== undefined) {
+    window.clearTimeout(pushTimer)
+    pushTimer = undefined
+  }
+  if (retryTimer !== undefined) {
+    window.clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+  if (syncedTimer !== undefined) {
+    window.clearTimeout(syncedTimer)
+    syncedTimer = undefined
+  }
+  retryDelay = 1500
+  retryCount.value = 0
+  syncError.value = ''
+  page.value = target
+  writeSavedPage(target)
+  const key = pageStorageKey(target)
+  activeKey = key
+  activeCloudKey = pageCloudKey(target)
+  if (target === 1) await migrateLegacyDoc(key)
+  if (!alive || activeKey !== key) return
+  doc = await loadWhiteboard(key)
+  actions = await loadHistory(key)
+  if (!alive || activeKey !== key) return
+  canUndo.value = actions.length > 0
+  strokeCount.value = doc.strokes.length
+  started.value = doc.strokes.length > 0
+  dirty = false
+  syncState.value = 'idle'
+  redraw()
+  ready.value = true
+  void syncNow(true, true)
+}
+
+/** 翻页：先落盘当前页，再载入目标页 */
+async function goPage(next: number): Promise<void> {
+  if (next === page.value || next < 1 || next > PAGE_MAX) return
+  if (!ready.value || conflict.value || syncing || isDrawingNow()) return
+  await persist()
+  if (!alive || next === page.value) return
+  await loadActivePage(next)
+}
+
 function downloadBlob(blob: Blob | null, name: string): void {
   if (!blob) return
   const url = URL.createObjectURL(blob)
@@ -1069,44 +1289,23 @@ watch(() => props.disabled, (disabled) => {
   if (disabled) cancelDrawing()
 })
 
-watch(storageKey, async (key) => {
+watch(storageKey, async () => {
   if (!alive) return
-  cancelDrawing()
-  ready.value = false
-  conflict.value = null
   await persist()
-  activeKey = key
-  await migrateLegacyDoc(key)
-  if (!alive || storageKey.value !== key) return
-  doc = await loadWhiteboard(key)
-  actions = await loadHistory(key)
-  if (!alive || storageKey.value !== key) return
-  canUndo.value = actions.length > 0
-  strokeCount.value = doc.strokes.length
-  dirty = false
-  redraw()
-  ready.value = true
-  void syncNow(true, true)
+  if (!alive) return
+  await loadActivePage(readSavedPage())
 })
 
 onMounted(async () => {
   alive = true
   document.addEventListener('visibilitychange', handleVisibility)
+  document.addEventListener('pointerdown', onDocumentPointerDown)
   window.addEventListener('blur', cancelDrawing)
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
   resizeCanvas()
-  const key = storageKey.value
-  await migrateLegacyDoc(key)
+  await loadActivePage(readSavedPage())
   if (!alive) return
-  activeKey = key
-  doc = await loadWhiteboard(activeKey)
-  actions = await loadHistory(activeKey)
-  if (!alive) return
-  canUndo.value = actions.length > 0
-  strokeCount.value = doc.strokes.length
-  redraw()
-  ready.value = true
   stopRealtime = onBoardChange(handleBoardChange)
   stopRealtimeStatus = onRealtimeStatus((online) => {
     if (online && cloudEligible.value) void syncNow(true)
@@ -1115,7 +1314,6 @@ onMounted(async () => {
     if (document.hidden || conflict.value || syncing || !ready.value || !cloudEligible.value) return
     if (!isRealtimeConnected()) void syncNow(true, true)
   }, 15000)
-  void syncNow(true, true)
   ro = new ResizeObserver(() => resizeCanvas())
   if (wrapRef.value) ro.observe(wrapRef.value)
 })
@@ -1123,6 +1321,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   alive = false
   document.removeEventListener('visibilitychange', handleVisibility)
+  document.removeEventListener('pointerdown', onDocumentPointerDown)
   window.removeEventListener('blur', cancelDrawing)
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
@@ -1280,7 +1479,7 @@ onBeforeUnmount(() => {
 .whiteboard-warn {
   position: absolute;
   left: 6px;
-  bottom: 4px;
+  bottom: 28px;
   padding: 1px 6px;
   border-radius: 6px;
   font-size: 11px;
@@ -1392,20 +1591,102 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(8px);
-  opacity: 0;
+  /* 指针不在菜单上时 70% 透明；移上去 / 菜单展开时 100%（电脑、触屏统一） */
+  opacity: 0.7;
   transition: opacity 0.15s;
+  z-index: 3;
 }
 
-.whiteboard:hover .whiteboard-tools,
-.whiteboard:focus-within .whiteboard-tools {
+.whiteboard-tools.is-active,
+.whiteboard-tools.is-menu-open {
   opacity: 1;
 }
 
-/* 触屏没有 hover：工具栏常驻，否则手机上根本点不到 */
-@media (hover: none) {
-  .whiteboard-tools {
-    opacity: 1;
-  }
+.wb-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(20, 20, 22, 0.82);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(10px);
+}
+
+.wb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.wb-menu-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.wb-menu-item:disabled {
+  opacity: 0.35;
+}
+
+.wb-menu-error {
+  max-width: 180px;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #fca5a5;
+  white-space: normal;
+}
+
+.wb-file-input {
+  display: none;
+}
+
+.wb-pager {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: inherit;
+  opacity: 0.85;
+  background: rgba(127, 127, 127, 0.18);
+}
+
+.wb-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  opacity: 0.8;
+}
+
+.wb-pager-btn:disabled {
+  opacity: 0.3;
+}
+
+.wb-pager-num {
+  min-width: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .wb-btn {
