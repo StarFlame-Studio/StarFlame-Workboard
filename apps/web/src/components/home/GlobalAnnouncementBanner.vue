@@ -6,6 +6,10 @@ import MarqueeText from '@/components/home/MarqueeText.vue'
 defineProps<{
   items: GlobalAnnouncementItem[]
 }>()
+
+const emit = defineEmits<{
+  open: [item: GlobalAnnouncementItem]
+}>()
 </script>
 
 <template>
@@ -13,9 +17,14 @@ defineProps<{
     <v-card
       v-for="item in items"
       :key="item.id"
-      class="global-announcement"
+      class="global-announcement cursor-pointer"
       color="amber"
       variant="tonal"
+      role="button"
+      tabindex="0"
+      @click="emit('open', item)"
+      @keydown.enter.prevent="emit('open', item)"
+      @keydown.space.prevent="emit('open', item)"
     >
       <LiquidGlass />
       <v-card-text class="d-flex align-center py-2 global-announcement-body">

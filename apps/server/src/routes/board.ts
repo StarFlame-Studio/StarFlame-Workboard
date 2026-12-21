@@ -34,6 +34,7 @@ import {
   devices,
   examSubjects,
   exams,
+  globalAnnouncementDismissals,
   globalAnnouncements,
   homework,
   noticeReads,
@@ -266,7 +267,20 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
           return withoutScheduleSettings(deviceRows[0]?.settings as Record<string, unknown> | null)
         })
       : Promise.resolve({})
-    const [boardData, deviceSettings] = await Promise.all([boardDataPromise, deviceSettingsPromise])
+    // 全局公告的关闭记录按「设备 / 登录用户」分别保存，不放进班级共享缓存
+    const announcementActor = req.device ? 'device:' + req.device.id : req.user ? 'user:' + req.user.id : null
+    const dismissedGlobalPromise: Promise<Set<string>> = announcementActor
+      ? db
+          .select({ announcementId: globalAnnouncementDismissals.announcementId })
+          .from(globalAnnouncementDismissals)
+          .where(eq(globalAnnouncementDismissals.actorKey, announcementActor))
+          .then((rows) => new Set(rows.map((row) => row.announcementId)))
+      : Promise.resolve(new Set<string>())
+    const [boardData, deviceSettings, dismissedGlobalIds] = await Promise.all([
+      boardDataPromise,
+      deviceSettingsPromise,
+      dismissedGlobalPromise,
+    ])
     const {
       classRow,
       subjectRows,
@@ -369,14 +383,16 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
         replyCount: noticeReplyCount.get(n.id) ?? 0,
         myReplies: noticeMyReplies.get(n.id) ?? [],
       })),
-      globalAnnouncements: globalAnnouncementRows.map((a) => ({
-        id: a.id,
-        title: a.title,
-        content: a.content,
-        type: a.type,
-        publishAt: a.publishAt.toISOString(),
-        expireAt: a.expireAt ? a.expireAt.toISOString() : null,
-      })),
+      globalAnnouncements: globalAnnouncementRows
+        .filter((a) => !dismissedGlobalIds.has(a.id))
+        .map((a) => ({
+          id: a.id,
+          title: a.title,
+          content: a.content,
+          type: a.type,
+          publishAt: a.publishAt.toISOString(),
+          expireAt: a.expireAt ? a.expireAt.toISOString() : null,
+        })),
       students: studentRows.map((s) => ({
         id: s.id,
         name: s.name,
@@ -1321,6 +1337,31 @@ router.delete('/notices/:id', writeLimiter, requireWritable, async (req, res, ne
     await db.delete(notices).where(eq(notices.id, noticeId))
     broadcastChange({ classId, scope: 'notice', action: 'delete' })
     ok(res, { id: noticeId, deleted: true })
+  } catch (error) {
+    next(error)
+  }
+})
+
+/** 关闭一条全局公告/通知：记录当前设备（或登录用户）不再展示它 */
+router.post('/global-announcements/:id/dismiss', writeLimiter, async (req, res, next) => {
+  try {
+    const announcementId = param(req, 'id')
+    const rows = await db
+      .select({ id: globalAnnouncements.id })
+      .from(globalAnnouncements)
+      .where(eq(globalAnnouncements.id, announcementId))
+      .limit(1)
+    if (!rows[0]) throw notFound('公告不存在')
+
+    const actorKey = req.device ? 'device:' + req.device.id : req.user ? 'user:' + req.user.id : null
+    if (actorKey) {
+      const dismissedAt = new Date()
+      await db
+        .insert(globalAnnouncementDismissals)
+        .values({ announcementId, actorKey, dismissedAt })
+        .onDuplicateKeyUpdate({ set: { dismissedAt } })
+    }
+    ok(res, { id: announcementId, dismissed: true })
   } catch (error) {
     next(error)
   }

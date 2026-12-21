@@ -349,6 +349,7 @@
           <global-announcement-banner
             class="board-global-banner board-global-banner--wall"
             :items="globalAnnouncements"
+            @open="openGlobalAnnouncement"
           />
           <div v-if="wallNotices.length > 0" class="wall-notices">
             <v-card
@@ -450,6 +451,7 @@
       <global-announcement-banner
         class="board-global-banner board-global-banner--classic"
         :items="globalAnnouncements"
+        @open="openGlobalAnnouncement"
       />
       <!-- 与下方 homework-grid 同一条左/右基线，故不使用 v-row/v-col（负 margin 会外扩 12px） -->
       <div v-if="wallNotices.length > 0" class="notice-grid">
@@ -722,6 +724,30 @@
   <v-navigation-drawer v-if="noticeSupported" v-model="noticeDrawer" location="right" temporary width="420">
     <v-list-item subtitle="开启「弹窗提醒」的新通知会自动弹窗，需点击「我已阅读」才会关闭" title="通知" />
     <v-divider />
+    <!-- 全局公告/通知固定置顶在通知侧栏最上方 -->
+    <v-list v-if="globalAnnouncements.length" class="global-announcement-side-list">
+      <v-list-item
+        v-for="item in globalAnnouncements"
+        :key="'global-' + item.id"
+        class="global-announcement-side-item cursor-pointer"
+        @click="openGlobalAnnouncement(item)"
+      >
+        <template #prepend>
+          <v-icon color="amber">{{ item.type === 'notification' ? 'mdi-bell-outline' : 'mdi-bullhorn' }}</v-icon>
+        </template>
+        <v-list-item-title class="d-flex align-center">
+          <span class="text-truncate">{{ item.title || (item.type === 'notification' ? '通知' : '公告') }}</span>
+          <v-chip class="ml-2" color="amber" size="x-small" variant="flat">
+            {{ item.type === 'notification' ? '通知' : '公告' }}
+          </v-chip>
+        </v-list-item-title>
+        <v-list-item-subtitle class="text-truncate">{{ item.content || '（无正文）' }}</v-list-item-subtitle>
+        <template #append>
+          <v-chip color="amber" size="x-small" variant="tonal">全局</v-chip>
+        </template>
+      </v-list-item>
+    </v-list>
+    <v-divider v-if="globalAnnouncements.length && board.notices.length" />
     <v-list v-if="board.notices.length">
       <v-list-item v-for="item in board.notices" :key="item.id" @click="openNotice(item)">
         <template #prepend>
@@ -740,7 +766,7 @@
         </template>
       </v-list-item>
     </v-list>
-    <div v-else class="pa-6 text-medium-emphasis">暂无通知</div>
+    <div v-if="!board.notices.length" class="pa-6 text-medium-emphasis">暂无通知</div>
   </v-navigation-drawer>
 
   <v-dialog v-model="detailOpen" max-width="700" scrollable>
@@ -775,6 +801,46 @@
         </v-btn>
         <v-spacer />
         <v-btn color="primary" size="x-large" variant="elevated" class="px-8" @click="detailOpen = false">关闭</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+
+  <v-dialog v-model="announcementDetailOpen" max-width="700" scrollable>
+    <v-card v-if="activeAnnouncement" class="rounded-xl">
+      <v-card-title class="d-flex align-center pa-4 text-h5">
+        <v-icon color="amber" class="mr-2">
+          {{ activeAnnouncement.type === 'notification' ? 'mdi-bell-outline' : 'mdi-bullhorn' }}
+        </v-icon>
+        <span class="font-weight-bold">
+          {{ activeAnnouncement.type === 'notification' ? '通知详情' : '公告详情' }}
+        </span>
+        <v-spacer />
+        <v-btn icon="mdi-close" variant="text" @click="announcementDetailOpen = false" />
+      </v-card-title>
+      <v-divider />
+      <v-card-text class="pa-6">
+        <div class="d-flex align-center mb-4">
+          <v-chip color="amber" variant="tonal" size="small">全局{{ activeAnnouncement.type === 'notification' ? '通知' : '公告' }}</v-chip>
+        </div>
+        <div v-if="activeAnnouncement.title" class="text-h4 font-weight-medium mb-4" style="line-height: 1.5">
+          {{ activeAnnouncement.title }}
+        </div>
+        <div class="text-subtitle-1 text-grey">{{ activeAnnouncement.content }}</div>
+      </v-card-text>
+      <v-divider />
+      <v-card-actions class="pa-4">
+        <v-spacer />
+        <v-btn size="large" variant="text" @click="announcementDetailOpen = false">返回</v-btn>
+        <v-btn
+          color="amber"
+          size="large"
+          variant="elevated"
+          class="px-6"
+          :loading="announcementDismissing"
+          @click="dismissGlobalAnnouncement(activeAnnouncement)"
+        >
+          关闭该公告
+        </v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>
@@ -822,7 +888,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useDisplay } from 'vuetify'
-import type { ExamItem, ExamSubjectItem, NoticeItem, NoticeReplyItem, StudentItem, SubjectInfo } from '@starflame/shared'
+import type { ExamItem, ExamSubjectItem, GlobalAnnouncementItem, NoticeItem, NoticeReplyItem, StudentItem, SubjectInfo } from '@starflame/shared'
 import { getData, patchData, postData } from '@/lib/api'
 import { playTone, unlockAudioOnFirstGesture } from '@/lib/soundPresets'
 import { ensureNoticePermission, sendSystemNotice } from '@/lib/systemNotify'
@@ -1015,6 +1081,9 @@ const noticeDrawer = ref(false)
 const editorKind = ref<'subject' | 'custom'>('subject')
 const detailOpen = ref(false)
 const activeNotice = ref<NoticeItem | null>(null)
+const announcementDetailOpen = ref(false)
+const activeAnnouncement = ref<GlobalAnnouncementItem | null>(null)
+const announcementDismissing = ref(false)
 const editorTitle = ref('编辑作业')
 const editorContent = ref('')
 const editorSubjectId = ref('')
@@ -2616,6 +2685,29 @@ async function installPwa(): Promise<void> {
     pwaPrompt.value = null
   } catch {
     notify('安装失败', 'error')
+  }
+}
+
+function openGlobalAnnouncement(item: GlobalAnnouncementItem): void {
+  activeAnnouncement.value = item
+  announcementDetailOpen.value = true
+}
+
+/** 关闭一条全局公告/通知：先在本机看板移除，再持久化到当前设备/用户 */
+async function dismissGlobalAnnouncement(item: GlobalAnnouncementItem): Promise<void> {
+  if (announcementDismissing.value) return
+  announcementDismissing.value = true
+  announcementDetailOpen.value = false
+  activeAnnouncement.value = null
+  if (board.data?.globalAnnouncements) {
+    board.data.globalAnnouncements = board.data.globalAnnouncements.filter((row) => row.id !== item.id)
+  }
+  try {
+    await postData('/board/global-announcements/' + item.id + '/dismiss', {})
+  } catch {
+    notify('已关闭，但未能同步到服务器，刷新后可能重新出现', 'warning')
+  } finally {
+    announcementDismissing.value = false
   }
 }
 

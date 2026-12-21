@@ -342,6 +342,23 @@ export const globalAnnouncements = mysqlTable(
   (t) => [index('idx_global_announcements_publish').on(t.publishAt, t.expireAt)],
 )
 
+/** 设备/用户关闭（不再展示）某条全局公告，按公告+身份持久化 */
+export const globalAnnouncementDismissals = mysqlTable(
+  'global_announcement_dismissals',
+  {
+    announcementId: char('announcement_id', { length: 26 })
+      .notNull()
+      .references(() => globalAnnouncements.id, { onDelete: 'cascade' }),
+    /** device:<设备id> 或 user:<用户id>，未登录身份不落库 */
+    actorKey: varchar('actor_key', { length: 64 }).notNull(),
+    dismissedAt: datetime('dismissed_at', { fsp: 3 }).notNull().default(currentTimestamp()),
+  },
+  (t) => [
+    primaryKey({ columns: [t.announcementId, t.actorKey] }),
+    index('idx_global_announcement_dismissals_actor').on(t.actorKey),
+  ],
+)
+
 export const classAccessCodes = mysqlTable(
   'class_access_codes',
   {
