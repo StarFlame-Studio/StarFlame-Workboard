@@ -684,10 +684,14 @@ function isDrawingNow(): boolean {
 /** 把同步失败翻译成用户能看懂的原因（区分离线 / 超时 / 服务端状态码） */
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    const nav = typeof navigator !== 'undefined' ? navigator : null
+    const connType = (nav as (Navigator & { connection?: { type?: string } }) | null)?.connection?.type
+    const offline = nav ? nav.onLine === false || connType === 'none' : false
+    // 浏览器明确离线时，不管收到什么状态码（开发代理断网会回 500）都按断网提示
+    if (offline) return '网络未连接，联网后自动重试'
     if (error.status === 0) {
       const code = error.causeCode
-      if (offline || code === 'ERR_NETWORK' || code === 'ERR_INTERNET_DISCONNECTED') {
+      if (code === 'ERR_NETWORK' || code === 'ERR_INTERNET_DISCONNECTED') {
         return '网络未连接，联网后自动重试'
       }
       if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') return '请求超时，服务器没有响应'
@@ -700,6 +704,8 @@ function errorMessage(error: unknown): string {
     if (error.status === 429) return '请求太频繁，稍后自动重试'
     if (error.status >= 500) {
       if (error.message && error.message !== '请求失败，请稍后重试') return error.message
+      // 500 且没有服务端 JSON 文案：多半是本地开发代理 / 网关连不上上游
+      if (error.status === 500) return '连不上服务器，请检查网络'
       return '服务器出错（' + error.status + '）'
     }
     if (error.message) return error.message
