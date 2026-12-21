@@ -22,7 +22,7 @@
       <span class="wb-sync-dot" />{{ syncLabel }}<span v-if="syncDetail" class="wb-sync-detail">{{ syncDetail }}</span>
     </div>
 
-    <div v-if="ready && !started && !disabled && strokeCount === 0" class="whiteboard-start">
+    <div v-if="ready && !started && !disabled" class="whiteboard-start">
       <button class="wb-start-btn" type="button" @click="started = true">
         <v-icon icon="mdi-pencil" size="16" />
         <span>开始书写</span>
@@ -255,6 +255,21 @@ const conflictText = computed(() => {
   return '云端和本机内容不一致，请选择要保留的一方。'
 })
 
+/**
+ * 触屏设备（安卓手机 / 平板、iPad、触摸一体机）：
+ * 刷新后即使有笔记也先锁画布、显示「开始书写」，避免误触写画。
+ * 鼠标设备保持「有笔记就直接可写、不显示按钮」。
+ */
+function isTouchUi(): boolean {
+  if (typeof window === 'undefined') return false
+  const points = typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0
+  return (
+    points > 0 ||
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+    Boolean(window.matchMedia?.('(hover: none)').matches)
+  )
+}
+
 /** 线宽按卡片短边比例存，缩放后观感一致 */
 const THIN = 0.004
 const THICK = 0.009
@@ -285,9 +300,10 @@ const PAGE_MAX = 5
 const page = ref(1)
 /** 有笔画后自动算已开始书写，避免「开始书写」和笔记同时出现 */
 watch(strokeCount, (count) => {
-  // 有笔画 = 已开始（不显示「开始书写」）；空文档 = 重新出现按钮
-  // （修：云端应用到空内容 / 撤销到空之后，按钮不出现导致空画布没法开始写）
-  started.value = count > 0
+  // 空文档 → 重新显示「开始书写」；非触屏有笔画 → 直接算已开始。
+  // 触屏（安卓等）有笔画时不改 started：刷新/翻页后保持锁定，等用户点「开始书写」。
+  if (count === 0) started.value = false
+  else if (!isTouchUi()) started.value = true
 })
 
 const palette = [
@@ -1267,7 +1283,8 @@ async function loadActivePage(target: number): Promise<void> {
   if (!alive || activeKey !== key) return
   canUndo.value = actions.length > 0
   strokeCount.value = doc.strokes.length
-  started.value = doc.strokes.length > 0
+  // 触屏：载入/刷新一律先锁画布（即使有笔记也显示「开始书写」）；鼠标：有笔记就直接可写
+  started.value = isTouchUi() ? false : doc.strokes.length > 0
   dirty = false
   syncState.value = 'idle'
   redraw()
