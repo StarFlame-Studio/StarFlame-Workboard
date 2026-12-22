@@ -233,13 +233,33 @@ const debugOn = typeof window !== 'undefined' && debugFlag()
 let currentRatio = 0
 let upgradeScheduled = false
 
+/**
+ * 画布的「实际渲染尺寸」（CSS 像素，含页面 zoom 后的视觉尺寸）。
+ *
+ * 不能用 window.innerWidth / innerHeight：它们包含纵向滚动条的宽度，
+ * 而固定定位的玻璃画布 / 壁纸只占 clientWidth 宽。4K 三列卡片时这个差值
+ * 会按 x 比例放大 —— 第 2 列玻璃整体左移几 px，第 3 列更明显（约 10px）。
+ * getBoundingClientRect() 与卡片 rect 同一坐标系，直接用它。
+ */
+function sceneSize(): { cssW: number; cssH: number } {
+  if (canvas) {
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width > 0.5 && rect.height > 0.5) {
+      return { cssW: Math.max(1, Math.round(rect.width)), cssH: Math.max(1, Math.round(rect.height)) }
+    }
+  }
+  return {
+    cssW: Math.max(1, Math.round(window.innerWidth)),
+    cssH: Math.max(1, Math.round(window.innerHeight)),
+  }
+}
+
 /** 背景/视口/模糊/倍率对应的缓存键。 */
 function backdropKeyFor(ratio: number): string {
   const node = glassBackdrop.value
   if (!node) return ''
   const url = node.currentSrc || node.src
-  const cssW = Math.max(1, Math.round(window.innerWidth))
-  const cssH = Math.max(1, Math.round(window.innerHeight))
+  const { cssW, cssH } = sceneSize()
   const blurPx = Math.min(40, Math.max(0, glassBackdropBlur.value))
   return url + '|' + cssW + 'x' + cssH + '@' + ratio + 'b' + blurPx
 }
@@ -269,8 +289,7 @@ function buildBackdrop(ratio: number): boolean {
   const img = ensureTextureImage(url)
   if (!img) return false
 
-  const cssW = Math.max(1, Math.round(window.innerWidth))
-  const cssH = Math.max(1, Math.round(window.innerHeight))
+  const { cssW, cssH } = sceneSize()
   const blurPx = Math.min(40, Math.max(0, glassBackdropBlur.value))
   const pw = Math.max(1, Math.round(cssW * ratio))
   const ph = Math.max(1, Math.round(cssH * ratio))
@@ -417,8 +436,7 @@ function drawInner(): void {
   // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
   // 只要某一帧没清，未初始化的绘制缓冲在真机上会合成成整块黑色，
   // 表现为「背景全没了」——哪怕这一帧根本没打算画任何卡片。
-  const cssW = window.innerWidth
-  const cssH = window.innerHeight
+  const { cssW, cssH } = sceneSize()
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
   if (dpr !== nextDpr || canvas.width !== Math.round(cssW * nextDpr) || canvas.height !== Math.round(cssH * nextDpr)) {
     dpr = nextDpr

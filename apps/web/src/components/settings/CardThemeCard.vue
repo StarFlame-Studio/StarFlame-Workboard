@@ -58,6 +58,24 @@
             <v-divider v-if="index < liquidKeys.length - 1" />
           </template>
         </v-list>
+
+        <div v-if="whiteboardKeys.length" class="ct-tuning__sub">
+          <span class="ct-tuning__subtitle">
+            <v-icon icon="mdi-pencil-outline" size="16" />
+            手写板
+          </span>
+          <span class="ct-tuning__subhint">仅液态玻璃生效；SVG 与 WebGL 折射方式同样适用</span>
+        </div>
+        <v-list v-if="whiteboardKeys.length" class="ct-tuning__list" density="compact">
+          <template v-for="(key, index) in whiteboardKeys" :key="key">
+            <setting-item
+              :model-value="model[key] ?? getDefault(key)"
+              :setting-key="key"
+              @update:setting-key="onSettingUpdate"
+            />
+            <v-divider v-if="index < whiteboardKeys.length - 1" />
+          </template>
+        </v-list>
       </div>
     </v-expand-transition>
   </settings-card>
@@ -80,7 +98,10 @@ const OPTIONS: Array<{ value: CardThemeMode; title: string }> = [
 ]
 
 /** 液态玻璃的可调参数：定义顺序即展示顺序（见 lib/settingDefs.ts 的 liquid.* 段） */
-const liquidKeys = keysByPrefix('liquid')
+const allLiquidKeys = keysByPrefix('liquid')
+/** 手写板板面单独一组（liquid.whiteboard*） */
+const whiteboardKeys = allLiquidKeys.filter((key) => key.startsWith('liquid.whiteboard'))
+const liquidKeys = allLiquidKeys.filter((key) => !key.startsWith('liquid.whiteboard'))
 
 const current = computed(() => cardThemeSetting(props.model))
 
@@ -95,7 +116,7 @@ function onSettingUpdate(key: string, value: unknown): void {
 
 /** 一键回默认：逐项写回 settingDefs 里声明的 default */
 function resetAll(): void {
-  for (const key of liquidKeys) emit('update', key, getDefault(key))
+  for (const key of allLiquidKeys) emit('update', key, getDefault(key))
 }
 </script>
 
@@ -283,6 +304,27 @@ function resetAll(): void {
   padding: 6px 8px 6px 14px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-hover);
+}
+
+.ct-tuning__sub {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 2px 2px;
+}
+
+.ct-tuning__subtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ct-tuning__subhint {
+  font-size: 11px;
+  opacity: 0.6;
 }
 
 .ct-tuning__title {

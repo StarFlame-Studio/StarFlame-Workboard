@@ -33,26 +33,45 @@ export function toCloudDoc(doc: WhiteboardDoc): WhiteboardDoc {
   }
 }
 
-/** 递归按 key 排序后序列化：忽略对象字段顺序差异，避免服务端/数据库回读后误判「内容变了」 */
-function canonicalize(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalize)
-  if (value && typeof value === 'object') {
-    const source = value as Record<string, unknown>
-    const out: Record<string, unknown> = {}
-    for (const key of Object.keys(source).sort()) {
-      const item = source[key]
-      if (item === undefined) continue
-      out[key] = canonicalize(item)
-    }
-    return out
+/**
+ * MySQL JSON 列回读 double 时会丢最后几位（例：0.42666665883811816 → 0.4266666588381182），
+ * 严格比较会把「内容没变」误判成「云端变了」→ 每次轮询/实时事件都 applyRemoteDoc，
+ * 导致撤销栈被清空、角标反复闪「同步完成」。这里用 1e-9 的容差忽略这种浮点噪声；
+ * 真实改动（坐标/宽度变化）远大于这个量级。
+ */
+const DOC_NUMBER_EPSILON = 1e-9
+
+function sameDocValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= DOC_NUMBER_EPSILON
   }
-  return value
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      if (!sameDocValue(a[i], b[i])) return false
+    }
+    return true
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const left = a as Record<string, unknown>
+    const right = b as Record<string, unknown>
+    const keys = new Set([...Object.keys(left), ...Object.keys(right)])
+    for (const key of keys) {
+      const x = left[key]
+      const y = right[key]
+      if (x === undefined && y === undefined) continue
+      if (!sameDocValue(x, y)) return false
+    }
+    return true
+  }
+  return false
 }
 
-/** 比较两份云端文档是否完全一致（与字段顺序无关） */
+/** 比较两份云端文档是否一致（忽略字段顺序，数字带 1e-9 容差） */
 export function sameWhiteboardDoc(a: WhiteboardDoc, b: WhiteboardDoc): boolean {
   try {
-    return JSON.stringify(canonicalize(toCloudDoc(a))) === JSON.stringify(canonicalize(toCloudDoc(b)))
+    return sameDocValue(toCloudDoc(a), toCloudDoc(b))
   } catch {
     return false
   }

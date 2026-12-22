@@ -84,7 +84,7 @@
           <realtime-weather-card />
         </div>
 
-        <v-card v-else-if="item.type === 'whiteboard'" border class="grid-item-inner" rounded="xl">
+        <v-card v-else-if="item.type === 'whiteboard'" border class="grid-item-inner wb-card" rounded="xl">
           <LiquidGlass />
           <whiteboard-card :card-key="item.key" :disabled="editMode || isReadOnly" :read-only="isReadOnly" />
         </v-card>
