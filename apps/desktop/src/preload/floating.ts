@@ -8,13 +8,25 @@ export interface FloatingSubject {
 
 export interface FloatingInit {
   corner: 'lt' | 'rt' | 'lb' | 'rb'
+  side: 'left' | 'right'
+  orbX: number
+  orbY: number
   items: string[]
   subjects: FloatingSubject[]
 }
 
+export interface FloatingGeometry {
+  side: 'left' | 'right'
+  orbX: number
+  orbY: number
+}
+
 const api = {
   init: () => ipcRenderer.invoke('floating:init') as Promise<FloatingInit>,
-  setExpanded: (expanded: boolean) => ipcRenderer.invoke('floating:set-expanded', expanded) as Promise<boolean>,
+  setExpanded: (expanded: boolean) =>
+    ipcRenderer.invoke('floating:set-expanded', expanded) as Promise<
+      FloatingGeometry & { expanded: boolean; corner: FloatingInit['corner'] }
+    >,
   /** 鼠标不传坐标（主进程读系统光标）；触屏传触点屏幕坐标 */
   beginDrag: (x?: number, y?: number) => ipcRenderer.send('floating:drag-begin', { x, y }),
   /** 触屏拖动中的触点屏幕坐标 */

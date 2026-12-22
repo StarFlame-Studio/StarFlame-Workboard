@@ -2,7 +2,6 @@ import { BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import { APP_ENTRY_URL } from './protocol'
 import { ICON_PATH } from './paths'
-import { getFloatingWindowBounds } from './floating'
 
 export type ToolKind = 'random' | 'homework' | 'timer' | 'stopwatch'
 
@@ -20,10 +19,7 @@ const TOOL_SPECS: Record<ToolKind, ToolSpec> = {
   stopwatch: { width: 600, height: 500, title: '秒表 · 星焰作业板' },
 }
 
-/** 卡片四周给透明窗口留出的阴影空间（与 ToolPopupPage 的 CSS 保持一致） */
-const PANEL_GUTTER = 20
 const WINDOW_EDGE = 8
-const ORB_GAP = 12
 const MIN_WIDTH = 300
 const MIN_HEIGHT = 160
 
@@ -44,38 +40,16 @@ function workAreaAt(x: number, y: number): Electron.Rectangle {
   return screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) }).workArea
 }
 
-/** 贴着已收起的悬浮球摆：优先放在球的内侧，放不下就翻到另一侧，最后夹进工作区 */
-function anchorNearOrb(width: number, height: number): { x: number; y: number } | null {
-  const orb = getFloatingWindowBounds()
-  if (!orb) return null
-  const centerX = orb.x + orb.width / 2
-  const centerY = orb.y + orb.height / 2
-  const area = workAreaAt(centerX, centerY)
-  const orbOnLeft = centerX < area.x + area.width / 2
-  const fitMinX = area.x + WINDOW_EDGE
-  const fitMaxX = area.x + area.width - width - WINDOW_EDGE
-  let x = orbOnLeft ? orb.x + orb.width + ORB_GAP : orb.x - width - ORB_GAP
-  if (x < fitMinX || x > fitMaxX) {
-    x = orbOnLeft ? orb.x - width - ORB_GAP : orb.x + orb.width + ORB_GAP
-  }
-  x = clamp(x, fitMinX, fitMaxX)
-  const y = clamp(Math.round(centerY - height / 2), area.y + WINDOW_EDGE, area.y + area.height - height - WINDOW_EDGE)
-  return { x: Math.round(x), y }
-}
-
-/** 悬浮球被关掉时退化为跟随鼠标位置，保证工具页仍然能打开 */
-function anchorNearCursor(width: number, height: number): { x: number; y: number } {
+/** 工具悬浮窗始终在屏幕正中央弹出（参考屏幕取当前鼠标所在显示器的可用工作区） */
+function centeredPosition(width: number, height: number): { x: number; y: number } {
   const cursor = screen.getCursorScreenPoint()
   const area = screen.getDisplayNearestPoint(cursor).workArea
-  const x = clamp(Math.round(cursor.x - width / 2), area.x + WINDOW_EDGE, area.x + area.width - width - WINDOW_EDGE)
-  const y = clamp(cursor.y + 16, area.y + WINDOW_EDGE, area.y + area.height - height - WINDOW_EDGE)
+  const x = clamp(Math.round(area.x + (area.width - width) / 2), area.x + WINDOW_EDGE, Math.max(area.x + WINDOW_EDGE, area.x + area.width - width - WINDOW_EDGE))
+  const y = clamp(Math.round(area.y + (area.height - height) / 2), area.y + WINDOW_EDGE, Math.max(area.y + WINDOW_EDGE, area.y + area.height - height - WINDOW_EDGE))
   return { x, y }
 }
 
-/**
- * 渲染层量出卡片尺寸后调用：把窗口缩成卡片 + 阴影留白。
- * 第一次收到尺寸时贴着悬浮球定位；之后保持用户拖动后的位置，只做尺寸更新与边界夹取。
- */
+/** 渲染层量出卡片尺寸后调用：把窗口缩成卡片尺寸，首次定位在屏幕正中央 */
 function resizeToolWindow(win: BrowserWindow, width: number, height: number): void {
   if (win.isDestroyed()) return
   const current = win.getBounds()
@@ -87,14 +61,17 @@ function resizeToolWindow(win: BrowserWindow, width: number, height: number): vo
   const state = toolStates.get(win)
 
   if (!state?.anchored) {
-    const position = anchorNearOrb(nextWidth, nextHeight) ?? anchorNearCursor(nextWidth, nextHeight)
+    const position = centeredPosition(nextWidth, nextHeight)
     if (state) state.anchored = true
     win.setBounds({ x: position.x, y: position.y, width: nextWidth, height: nextHeight })
     return
   }
 
-  const x = clamp(current.x, area.x + WINDOW_EDGE, area.x + area.width - nextWidth - WINDOW_EDGE)
-  const y = clamp(current.y, area.y + WINDOW_EDGE, area.y + area.height - nextHeight - WINDOW_EDGE)
+  // 已居中过：尺寸变化时保持窗口中心不变，而不是固定左上角
+  const centerX = current.x + current.width / 2
+  const centerY = current.y + current.height / 2
+  const x = clamp(Math.round(centerX - nextWidth / 2), area.x + WINDOW_EDGE, Math.max(area.x + WINDOW_EDGE, area.x + area.width - nextWidth - WINDOW_EDGE))
+  const y = clamp(Math.round(centerY - nextHeight / 2), area.y + WINDOW_EDGE, Math.max(area.y + WINDOW_EDGE, area.y + area.height - nextHeight - WINDOW_EDGE))
   win.setBounds({ x, y, width: nextWidth, height: nextHeight })
 }
 
@@ -149,7 +126,7 @@ export function openToolWindow(kind: ToolKind, subjectId?: string): void {
   }
 
   const spec = TOOL_SPECS[kind]
-  const initial = anchorNearOrb(spec.width, spec.height) ?? anchorNearCursor(spec.width, spec.height)
+  const initial = centeredPosition(spec.width, spec.height)
   const win = new BrowserWindow({
     width: spec.width,
     height: spec.height,
@@ -168,6 +145,7 @@ export function openToolWindow(kind: ToolKind, subjectId?: string): void {
     skipTaskbar: true,
     alwaysOnTop: true,
     hasShadow: false,
+    // Windows 透明窗口默认会画一圈 1px 灰边（DWM 边框），关掉后才没有黑边
     thickFrame: false,
     roundedCorners: false,
     title: spec.title,

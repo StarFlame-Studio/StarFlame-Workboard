@@ -30,6 +30,12 @@ interface StoredFloating {
 }
 
 type Corner = 'lt' | 'rt' | 'lb' | 'rb'
+type FloatingSide = 'left' | 'right'
+interface FloatingGeometry {
+  side: FloatingSide
+  orbX: number
+  orbY: number
+}
 
 const ORB_BASE = 56
 const SCALE_MIN = 80
@@ -55,10 +61,10 @@ let dragStart: {
 } | null = null
 /** 拖动中上一次已应用的窗口坐标，光标没动时不重复 setPosition */
 let dragPosition: { x: number; y: number } | null = null
-/** 拖动时主进程按约 8ms 轮询最新输入移动窗口；按下球即启动，松开结束 */
+/** 鼠标拖动时主进程按约 16ms 轮询光标移动窗口；触屏由渲染进程按帧送点，不启轮询定时器 */
 let dragTimer: ReturnType<typeof setInterval> | null = null
-/** 拖动循环间隔：约 125Hz 消费最新触点，由系统合成器按刷新率对齐，避免高频事件逐条移动窗口 */
-const DRAG_INTERVAL_MS = 8
+/** 鼠标轮询间隔：约 60Hz；Windows 上过高的移动频率会把透明窗口的 SetWindowPos 打满，反而卡顿 */
+const DRAG_INTERVAL_MS = 16
 /** 位移不超过该值按「点击」处理，避免按下时手抖把球挪走 */
 const DRAG_THRESHOLD = 3
 /** 触屏手指抖动比鼠标大，阈值放宽，否则轻点会变成挪动 */
@@ -137,10 +143,25 @@ const api=window.sfFloating
 const orb=document.getElementById('orb')
 const subjectsEl=document.getElementById('subjects')
 const emptyEl=document.getElementById('empty')
-let corner='lt',items=[],subjects=[],expanded=false,subjectsOpen=false
+let corner='lt',side='left',orbX=32,orbY=32,items=[],subjects=[],expanded=false,subjectsOpen=false
 let pressed=false,pointerId=0,settled=false,touchPointer=false
 let startX=0,startY=0,lastX=0,lastY=0
+let touchRaf=0,pendingTouch=null
 let toggling=false,arcKey=''
+
+// 触屏触点按显示帧合并后再送主进程：一体机触摸屏常以 120/240Hz 上报，
+// 逐条 IPC + 逐条移动透明窗口会把主线程打满，表现为跟手但一顿一顿。
+// 只送每帧最新一点，主进程收到即移动窗口，不再额外挂轮询定时器。
+function queueTouch(x,y){
+  pendingTouch={x,y}
+  if(touchRaf) return
+  touchRaf=requestAnimationFrame(()=>{
+    touchRaf=0
+    const p=pendingTouch
+    pendingTouch=null
+    if(p) api.dragTo(p.x,p.y)
+  })
+}
 
 // 收起态窗口 = 球径 + EDGE(8)，展开态 = 380×380：小球统一距外角 GAP(4)。
 // 用 CSS 左右/上下吸附到对应屏幕角，窗口缩放期间由浏览器自动贴住，不依赖 JS 重算 innerWidth，避免先跳位再归位。
@@ -154,28 +175,28 @@ function applyScale(pct){
   if(icon){const s=Math.round(38*scale/100);icon.style.width=s+'px';icon.style.height=s+'px'}
 }
 function place(){
-  const left=corner.indexOf('l')===0
-  const top=corner.indexOf('t')===1
-  // 收起态窗口 = 球径 + EDGE(8)，展开态 = 380×380：小球统一距外角 GAP(4)。
-  // 用 CSS 左右/上下吸附到对应屏幕角，窗口缩放期间由浏览器自动贴住，不依赖 JS 重算 innerWidth，避免先跳位再归位。
-  orb.style.left=left?GAP+'px':''
-  orb.style.right=left?'':GAP+'px'
-  orb.style.top=top?GAP+'px':''
-  orb.style.bottom=top?'':GAP+'px'
+  // 球心在窗口内的真实坐标由主进程随几何一起下发：
+  // 收起态在窗口正中；展开态贴左/右边缘、垂直居中于球心（球靠近屏幕上下沿时会被工作区夹住）。
+  orb.style.left=Math.round(orbX-ORB/2)+'px'
+  orb.style.top=Math.round(orbY-ORB/2)+'px'
+  orb.style.right=''
+  orb.style.bottom=''
   placeSubjects()
 }
 
 function placeSubjects(){
-  const left=corner.indexOf('l')===0
-  const top=corner.indexOf('t')===1
-  subjectsEl.style.left=left?'96px':''
-  subjectsEl.style.right=left?'':'96px'
-  subjectsEl.style.top=top?'96px':''
-  subjectsEl.style.bottom=top?'':'96px'
-  emptyEl.style.left=left?'110px':''
-  emptyEl.style.right=left?'':'160px'
-  emptyEl.style.top=top?'110px':''
-  emptyEl.style.bottom=top?'':'150px'
+  const left=side==='left'
+  const offset=Math.round(ORB/2+14)
+  subjectsEl.style.left=left?(orbX+offset)+'px':''
+  subjectsEl.style.right=left?'':(SIZE-orbX+offset)+'px'
+  const maxTop=Math.max(8,SIZE-264)
+  subjectsEl.style.top=Math.round(Math.max(8,Math.min(maxTop,orbY-126)))+'px'
+  subjectsEl.style.bottom=''
+  const eOffset=Math.round(ORB/2+18)
+  emptyEl.style.left=left?(orbX+eOffset)+'px':''
+  emptyEl.style.right=left?'':(SIZE-orbX+eOffset)+'px'
+  emptyEl.style.top=Math.round(orbY-8)+'px'
+  emptyEl.style.bottom=''
 }
 
 function clearArc(){
@@ -183,49 +204,72 @@ function clearArc(){
   arcKey=''
 }
 
-// 紧凑扇形布局：两端按钮贴着球体（留 8px 间隙），中间按钮错层向外排开，
-// 不再让所有按钮都挤在同一条大圆弧上；整体始终收在展开窗口内，随球体大小自适应。
+// 扇形布局：按钮以球心为圆心、沿指向屏幕内侧的方向展开。
+// 左半屏向右展开、右半屏向左展开；球靠近上下沿时自动把扇形旋转/收窄到工作区可用空间内，
+// 按钮间距不足时逐步放大半径，保证相邻按钮至少留 8px 间隙且不超出展开窗口。
 function menuLayout(list){
   const n=list.length
-  const atLeft=corner.indexOf('l')===0, atTop=corner.indexOf('t')===1
   const BW=68,BH=68
-  const oc=GAP+ORB/2
-  // 贴着球体的那圈半径 = 球半径 + 按钮半径 + 8px 间隙
+  const CHORD=BW+8
+  const dir=side==='left'?1:-1
+  const desired=[0,0,70,110,120,120][Math.min(n,5)]
   const halo=ORB/2+BW/2+8
-  // [半径, 角度]：角度以屏幕内侧两条边之间为 0~90°；条目顺序与菜单条目一致
-  const patterns={
-    1:[[halo+20,45]],
-    2:[[halo,8],[halo,82]],
-    3:[[halo+56,10],[halo+56,45],[halo+56,80]],
-    4:[[halo,8],[halo+76,25],[halo+76,65],[halo,82]],
-    5:[[halo,8],[halo+76,25],[halo+124,45],[halo+76,65],[halo,82]],
-  }
-  const pattern=patterns[Math.min(n,5)]||[]
-  const rects=list.map((kind,i)=>{
-    const [r,deg]=pattern[i]
-    const a=deg*Math.PI/180
-    const cx=oc+Math.cos(a)*r
-    const cy=oc+Math.sin(a)*r
-    let left=(atLeft?cx:SIZE-cx)-BW/2
-    let top=(atTop?cy:SIZE-cy)-BH/2
-    left=Math.round(Math.max(2,Math.min(SIZE-BW-2,left)))
-    top=Math.round(Math.max(2,Math.min(SIZE-BH-2,top)))
+  const U=Math.max(0,orbY-BH/2-4)
+  const D=Math.max(0,SIZE-orbY-BH/2-4)
+  const Hx=dir>0?SIZE-4-orbX-BW/2:orbX-BW/2-4
+  const edge=dir>0?orbX:SIZE-orbX
+  const Cmin=Math.max(0,BW/2+4-edge)
+  const toRect=(cx,cy)=>{
+    const left=Math.round(Math.max(2,Math.min(SIZE-BW-2,cx-BW/2)))
+    const top=Math.round(Math.max(2,Math.min(SIZE-BH-2,cy-BH/2)))
     return {left,top,right:left+BW,bottom:top+BH}
+  }
+  if(n<=1){
+    const r=halo+16
+    return {rects:list.map(()=>toRect(orbX+dir*r,orbY))}
+  }
+  const minR=Math.ceil(halo+16)
+  const maxR=Math.max(minR,Math.floor(Math.min(Hx,320)))
+  let chosen=null
+  for(let r=minR;r<=maxR;r++){
+    const A=Cmin>=r?0:Math.acos(Cmin/r)
+    const aLo=Math.max(-A,-Math.asin(Math.min(1,U/r)))
+    const aHi=Math.min(A,Math.asin(Math.min(1,D/r)))
+    const avail=aHi-aLo
+    if(avail<=0) continue
+    const req=(n-1)*2*Math.asin(Math.min(1,CHORD/(2*r)))
+    const span=Math.min(desired,avail)
+    if(span<req-1e-6) continue
+    const half=span/2
+    let c=0
+    if(c-half<aLo) c=aLo+half
+    if(c+half>aHi) c=aHi-half
+    chosen={r,aLo:c-half,aHi:c+half}
+    break
+  }
+  if(!chosen){
+    // 极端位置兜底：贴着球内侧排开（窗口边缘会钳制位置）
+    const r=Math.max(minR,Math.floor((n-1)*CHORD/Math.PI)+1)
+    chosen={r,aLo:-35,aHi:35}
+  }
+  const r=chosen.r
+  const rects=list.map((_,i)=>{
+    const a=chosen.aLo+(chosen.aHi-chosen.aLo)*i/(n-1)
+    return toRect(orbX+dir*r*Math.cos(a),orbY+r*Math.sin(a))
   })
   return {rects}
 }
 function renderArc(force){
   if(!expanded||subjectsOpen){clearArc();return}
-  const key=corner+'|'+scale+'|'+items.join(',')
+  const key=side+'|'+orbX+'|'+orbY+'|'+scale+'|'+items.join(',')
   if(!force&&key===arcKey&&document.querySelector('.arc-btn')) return
   clearArc()
   arcKey=key
   const list=items.filter(k=>LEGEND[k])
   const {rects}=menuLayout(list)
   // 展开时按钮从球心由内向外飞出，收起时由外向内收回；按距球心的远近分层延迟
-  const atLeft=corner.indexOf('l')===0, atTop=corner.indexOf('t')===1
-  const ocx=atLeft?GAP+ORB/2:SIZE-GAP-ORB/2
-  const ocy=atTop?GAP+ORB/2:SIZE-GAP-ORB/2
+  const ocx=orbX
+  const ocy=orbY
   const dists=list.map((_,i)=>Math.hypot(rects[i].left+34-ocx,rects[i].top+34-ocy))
   const tiers=[...new Set(dists.map(d=>Math.round(d)))].sort((a,b)=>a-b)
   list.forEach((kind,i)=>{
@@ -295,7 +339,9 @@ function waitForResized(big){
 }
 async function setExpandedState(next){
   if(next){
-    await api.setExpanded(true)
+    const g=await api.setExpanded(true)
+    applyGeometry(g)
+    place()
     await waitForResized(true)
     expanded=true
     place()
@@ -307,7 +353,9 @@ async function setExpandedState(next){
     document.body.classList.remove('open')
     document.body.classList.add('closing')
     await sleep(330)
-    await api.setExpanded(false)
+    const g=await api.setExpanded(false)
+    applyGeometry(g)
+    place()
     await waitForResized(false)
     expanded=false
     document.body.classList.remove('closing')
@@ -321,7 +369,9 @@ async function toggle(){
   try{
     if(subjectsOpen){
       closeAll()
-      await api.setExpanded(false)
+      const g=await api.setExpanded(false)
+      applyGeometry(g)
+      place()
       await waitForResized(false)
       place()
     }else if(expanded){
@@ -344,11 +394,19 @@ function choose(kind){
   act(kind)
 }
 
+function applyGeometry(cfg){
+  if(!cfg) return
+  if(cfg.side==='left'||cfg.side==='right') side=cfg.side
+  if(typeof cfg.orbX==='number'&&Number.isFinite(cfg.orbX)) orbX=cfg.orbX
+  if(typeof cfg.orbY==='number'&&Number.isFinite(cfg.orbY)) orbY=cfg.orbY
+}
+
 function applyConfig(cfg){
   corner=cfg.corner||corner
   items=Array.isArray(cfg.items)?cfg.items:[]
   subjects=Array.isArray(cfg.subjects)?cfg.subjects:[]
   applyScale(cfg.scale)
+  applyGeometry(cfg)
   // 展开/收起动画进行中时忽略主进程推来的旧 expanded，避免刚收起又被加回 open 闪一下
   if(!toggling&&typeof cfg.expanded==='boolean'){
     if(cfg.expanded&&!expanded){
@@ -379,9 +437,9 @@ orb.addEventListener('pointerdown',e=>{
   if(expanded||subjectsOpen) return
   if(touchPointer) api.beginDrag(startX,startY); else api.beginDrag()
 })
-// 触屏/触控笔：直接把最新触点屏幕坐标送主进程，不再等工作流 rAF，也不在渲染进程做位移阈值过滤。
-// 主进程自己按固定节拍消费最新点，并在松手时用总位移判断是“点击”还是“拖动”。这样手指压下到球开始移动没有
-// 10px 的死区和跳变；非鼠标 pointer 还支持高频 pointerrawupdate（不支持则退回 pointermove）。
+// 触屏/触控笔：取事件里最新的触点，按显示帧合并后送主进程，由主进程直接移动窗口。
+// 同时监听 pointerrawupdate 与 pointermove：不同 Windows 驱动/Chromium 版本对触摸的 raw 事件支持不一致，
+// 两个都监听、坐标去重即可，确保不会出现「收不到 move」的卡死。
 function trackTouch(e){
   if(!pressed||!touchPointer||e.pointerId!==pointerId)return
   if(expanded||subjectsOpen)return
@@ -393,9 +451,10 @@ function trackTouch(e){
   }
   if(p.screenX===lastX&&p.screenY===lastY)return
   lastX=p.screenX;lastY=p.screenY
-  api.dragTo(lastX,lastY)
+  queueTouch(lastX,lastY)
 }
-orb.addEventListener('onpointerrawupdate' in window?'pointerrawupdate':'pointermove',trackTouch)
+orb.addEventListener('pointerrawupdate',trackTouch)
+orb.addEventListener('pointermove',trackTouch)
 // 触屏长按不要弹系统右键菜单/选字
 orb.addEventListener('contextmenu',e=>e.preventDefault())
 
@@ -404,15 +463,20 @@ function finishPointer(e,cancel){
   settled=true
   pressed=false;pointerId=0
   if(cancel){
+    if(touchRaf){cancelAnimationFrame(touchRaf);touchRaf=0}
+    pendingTouch=null
     api.cancelDrag();return
   }
   // 触屏松手前把最后一帧触点补发出去，别丢最后一段位移
   if(touchPointer){
+    if(touchRaf){cancelAnimationFrame(touchRaf);touchRaf=0}
+    pendingTouch=null
     api.dragTo(lastX,lastY)
   }
   api.endDrag().then(r=>{
     if(r.clicked){toggle();return}
-    corner=r.corner;place();renderArc()
+    if(r.corner){corner=r.corner;side=corner.indexOf('l')===0?'left':'right'}
+    place();renderArc()
   })
 }
 orb.addEventListener('pointerup',e=>finishPointer(e,false))
@@ -452,6 +516,11 @@ function computeCorner(x: number, y: number): Corner {
   return ((left ? 'l' : 'r') + (top ? 't' : 'b')) as Corner
 }
 
+function computeSide(x: number, y: number): FloatingSide {
+  const wa = screen.getDisplayNearestPoint({ x, y }).workArea
+  return x < wa.x + wa.width / 2 ? 'left' : 'right'
+}
+
 function clampCenter(center: { x: number; y: number }): { x: number; y: number } {
   const display = screen.getDisplayNearestPoint(center)
   const wa = display.workArea
@@ -485,23 +554,60 @@ function currentCenter(): { x: number; y: number } {
 
 function boundsFor(expandedNow: boolean): Electron.Rectangle {
   const { x, y } = currentCenter()
-  const corner = computeCorner(x, y)
   if (!expandedNow) {
     const size = collapsedSize()
     const half = halfCollapsed()
     return { x: Math.round(x - half), y: Math.round(y - half), width: size, height: size }
   }
-  // 展开时让小球仍停在外侧角：窗口以小球圆心为锚向屏幕内侧生长
+  return expandedGeometry({ x, y })
+}
+
+/**
+ * 展开态几何：小球不再贴窗口四角，而是贴左/右边缘、垂直居中于球心。
+ * 这样左半屏的球能向右画完整的半圆菜单、右半屏向左画，不受上下半屏影响。
+ * 同时把窗口夹在工作区内，返回球心在窗口内的真实坐标（贴边时用于裁切角度）。
+ */
+function expandedGeometry(center: { x: number; y: number }): Electron.Rectangle & FloatingGeometry {
+  const wa = screen.getDisplayNearestPoint(center).workArea
   const half = halfCollapsed()
-  const x0 = corner.startsWith('l') ? x - half : x + half - EXPANDED
-  const y0 = corner.endsWith('t') ? y - half : y + half - EXPANDED
-  return { x: Math.round(x0), y: Math.round(y0), width: EXPANDED, height: EXPANDED }
+  const side: FloatingSide = center.x < wa.x + wa.width / 2 ? 'left' : 'right'
+  const maxX = Math.max(wa.x, wa.x + wa.width - EXPANDED)
+  const maxY = Math.max(wa.y, wa.y + wa.height - EXPANDED)
+  const wantedX = side === 'left' ? center.x - half : center.x - (EXPANDED - half)
+  const x = Math.round(Math.min(Math.max(wantedX, wa.x), maxX))
+  const wantedY = center.y - Math.round(EXPANDED / 2)
+  const y = Math.round(Math.min(Math.max(wantedY, wa.y), maxY))
+  return {
+    x,
+    y,
+    width: EXPANDED,
+    height: EXPANDED,
+    side,
+    orbX: Math.round(center.x - x),
+    orbY: Math.round(center.y - y),
+  }
+}
+
+function floatingGeometry(): FloatingGeometry & { corner: Corner } {
+  const center = currentCenter()
+  const corner = computeCorner(center.x, center.y)
+  if (expanded) {
+    const g = expandedGeometry(center)
+    return { corner, side: g.side, orbX: g.orbX, orbY: g.orbY }
+  }
+  // 收起态窗口是居中于球心的小方窗：球心就在窗口正中
+  const mid = Math.round(halfCollapsed())
+  return { corner, side: computeSide(center.x, center.y), orbX: mid, orbY: mid }
 }
 
 function pushConfig(): void {
   if (!win || win.isDestroyed()) return
+  const geometry = floatingGeometry()
   win.webContents.send('floating:config', {
-    corner: computeCorner(currentCenter().x, currentCenter().y),
+    corner: geometry.corner,
+    side: geometry.side,
+    orbX: geometry.orbX,
+    orbY: geometry.orbY,
     items: stored.items,
     subjects,
     expanded,
@@ -517,6 +623,8 @@ function applyExpanded(next: boolean): boolean {
   expanded = next
   if (win && !win.isDestroyed()) {
     const wasVisible = win.isVisible()
+    // 先把新几何发给渲染进程，再改窗口尺寸，避免 resize 先到导致球在旧位置画一帧。
+    pushConfig()
     win.setBounds(boundsFor(next), false)
     // 已上屏的窗口只改尺寸：再走 reveal 会做 1px 尺寸抖动和 moveTop，表现为每次展开闪一下。
     if (next && !wasVisible) revealFloating(4)
@@ -763,14 +871,23 @@ function persist(): void {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('floating:init', () => ({
-    corner: computeCorner(currentCenter().x, currentCenter().y),
-    items: stored.items,
-    subjects,
-    expanded,
-    scale: orbScale,
-  }))
-  ipcMain.handle('floating:set-expanded', (_e, want: boolean) => applyExpanded(Boolean(want)))
+  ipcMain.handle('floating:init', () => {
+    const geometry = floatingGeometry()
+    return {
+      corner: geometry.corner,
+      side: geometry.side,
+      orbX: geometry.orbX,
+      orbY: geometry.orbY,
+      items: stored.items,
+      subjects,
+      expanded,
+      scale: orbScale,
+    }
+  })
+  ipcMain.handle('floating:set-expanded', (_e, want: boolean) => {
+    const next = applyExpanded(Boolean(want))
+    return { expanded: next, ...floatingGeometry() }
+  })
   // 触摸拖动由渲染进程送触点屏幕坐标（Windows 上触屏不会移动系统光标，
   // screen.getCursorScreenPoint() 拿不到手指位置），鼠标拖动仍由主进程轮询光标。
   ipcMain.on('floating:drag-begin', (_e, payload?: { x?: number; y?: number }) => {
@@ -782,7 +899,6 @@ function registerIpc(): void {
     const ty = Number(payload?.y)
     if (Number.isFinite(tx) && Number.isFinite(ty)) {
       dragStart = { winX: b.x, winY: b.y, x: tx, y: ty, touch: true, lastX: tx, lastY: ty }
-      dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
       logFloating(`drag-begin 输入=触屏 触点=${tx},${ty} 窗口=${b.x},${b.y}`)
       return
     }
@@ -794,8 +910,7 @@ function registerIpc(): void {
     dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
     logFloating(`drag-begin 输入=鼠标 光标=${cursor.x},${cursor.y} 窗口=${b.x},${b.y}`)
   })
-  // 触摸拖动中的触点位置：这里只记录最新点，由上面的固定节拍统一移动窗口，
-  // 高频 pointerrawupdate 不会造成 IPC/SetWindowPos 风暴。
+  // 触摸拖动中的触点位置：渲染进程已按显示帧合并，这里同步最新点并立即移动窗口。
   ipcMain.on('floating:drag-move', (_e, payload?: { x?: number; y?: number }) => {
     if (!dragStart || !dragStart.touch) return
     const x = Number(payload?.x)
@@ -803,6 +918,8 @@ function registerIpc(): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
     dragStart.lastX = x
     dragStart.lastY = y
+    // 渲染进程已按显示帧合并过触点，这里直接移动窗口：与刷新率同步且没有额外定时器抖动。
+    applyDragTo(x, y)
   })
   // 取消拖动（pointercancel / 丢失指针捕获）：停在当前位置，不吸附也不跳回起点
   ipcMain.on('floating:drag-cancel', () => {

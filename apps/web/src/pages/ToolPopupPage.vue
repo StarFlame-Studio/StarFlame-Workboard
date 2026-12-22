@@ -56,10 +56,9 @@ const homeworkVersion = computed(() =>
   props.subjectId ? board.homeworkMap[props.subjectId]?.version : undefined,
 )
 
-/** 与主进程 toolWindow.ts 的 PANEL_GUTTER 保持一致：卡片四周的透明阴影留白 */
-const PANEL_GUTTER = 20
-/** 与 ToolPopupPage 的全局样式一致：卡片四周留白 */
-const GUTTER_CSS = '20px'
+/** 悬浮窗不再保留阴影留白：卡片贴住窗口边缘 */
+const PANEL_GUTTER = 0
+const GUTTER_CSS = '0px'
 
 // 在挂载前同步打上标记，避免首帧闪出 Vuetify 的主题底色
 const rootElement = document.documentElement
@@ -209,7 +208,7 @@ async function saveHomework(content: string): Promise<void> {
 /* 窗口尺寸 = 卡片尺寸 + 两侧透明留白；卡片由 .v-overlay 居中对齐 */
 :global(html.floating-tool .v-dialog > .v-overlay__content) {
   width: 640px !important;
-  max-width: calc(100vw - var(--floating-tool-gutter, 20px) * 2) !important;
+  max-width: calc(100vw - var(--floating-tool-gutter, 0px) * 2) !important;
   max-height: none !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -233,9 +232,9 @@ async function saveHomework(content: string): Promise<void> {
 :global(html.floating-tool .v-dialog > .v-overlay__content > .v-card),
 :global(html.floating-tool .v-dialog > .v-overlay__content > .fs-root) {
   border-radius: 18px !important;
-  max-height: calc(100vh - var(--floating-tool-gutter, 20px) * 2) !important;
+  max-height: calc(100vh - var(--floating-tool-gutter, 0px) * 2) !important;
   overflow-y: auto !important;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.24) !important;
+  box-shadow: none !important;
   scrollbar-width: thin;
 }
 
@@ -245,7 +244,7 @@ async function saveHomework(content: string): Promise<void> {
 
 /* 计时卡片的 compact 形态原先按 86vh 限制高度，悬浮窗里改为跟随窗口高度 */
 :global(html.floating-tool .fs-root--compact) {
-  max-height: calc(100vh - var(--floating-tool-gutter, 20px) * 2) !important;
+  max-height: calc(100vh - var(--floating-tool-gutter, 0px) * 2) !important;
 }
 
 /* 可拖动标题栏：整行留作拖动区，按钮和输入控件恢复点击 */
