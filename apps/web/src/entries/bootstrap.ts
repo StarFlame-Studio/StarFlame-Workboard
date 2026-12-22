@@ -152,8 +152,8 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     render: () =>
       h(VApp, null, {
         default: () => [
-          // 桌面端统一的自定义标题栏（网页端不渲染）
-          ...(!ownTitleBar ? [h(DesktopTitleBar)] : []),
+          // 桌面端统一的自定义标题栏（网页端、悬浮工具窗不渲染）
+          ...(!floatingTool && !ownTitleBar ? [h(DesktopTitleBar)] : []),
           floatingTool
             ? h(ToolPopupPage as unknown as Component, {
                 kind: floatingTool.kind,

@@ -36,8 +36,11 @@ const api = {
     close: () => ipcRenderer.invoke('sf:window:close'),
   },
   tool: {
-    /** 工具弹窗（随机点名/布置作业/计时器/秒表）关闭自己那个窗口 */
+    /** 工具悬浮窗（随机点名/布置作业/计时器/秒表）关闭自己那个窗口 */
     close: () => ipcRenderer.invoke('sf:tool:close') as Promise<void>,
+    /** 把悬浮窗缩放到渲染层量出的卡片尺寸（含透明阴影留白） */
+    resize: (width: number, height: number) =>
+      ipcRenderer.invoke('sf:tool:resize', { width, height }) as Promise<boolean>,
   },
   notice: {
     popup: (payload: unknown) => ipcRenderer.invoke('sf:notice:popup', payload) as Promise<boolean>,

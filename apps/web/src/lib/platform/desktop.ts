@@ -117,8 +117,10 @@ export interface SfDesktopBridge {
     close(): Promise<void>
   }
   tool: {
-    /** 工具弹窗（随机点名/布置作业/计时器/秒表）关闭自己这个独立小窗 */
+    /** 工具悬浮窗（随机点名/布置作业/计时器/秒表）关闭自己这个独立小窗 */
     close(): Promise<void>
+    /** 按卡片尺寸调整悬浮窗大小；旧版主进程没有此方法 */
+    resize?(width: number, height: number): Promise<boolean>
   }
   cache: {
     read<T>(key: string): Promise<T | null>

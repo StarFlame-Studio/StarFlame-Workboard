@@ -942,3 +942,12 @@ export function initFloating(): void {
 export function destroyFloating(): void {
   destroyWindow()
 }
+
+/**
+ * 悬浮球的当前窗口边界，供工具悬浮窗贴着小球定位。
+ * 悬浮球关闭或尚未创建时返回 null。
+ */
+export function getFloatingWindowBounds(): Electron.Rectangle | null {
+  if (!win || win.isDestroyed()) return null
+  return win.getBounds()
+}
