@@ -46,7 +46,7 @@
               :key="preset.seconds"
               size="small"
               variant="tonal"
-              :title="'立即开始 ' + preset.label + ' 倒计时'"
+              :title="'将倒计时时长设为 ' + preset.label"
               @click="applyPreset(preset.seconds)"
             >
               {{ preset.label }}
@@ -268,15 +268,14 @@ const presets = [
   { label: '10 分钟', seconds: 600 },
   { label: '15 分钟', seconds: 900 },
   { label: '30 分钟', seconds: 1800 },
-  { label: '1 小时', seconds: 3600 },
+  { label: '60 分钟', seconds: 3600 },
 ]
 
 function applyPreset(seconds: number): void {
   draft.hours = Math.floor(seconds / 3600)
   draft.minutes = Math.floor((seconds % 3600) / 60)
   draft.seconds = seconds % 60
-  // 预设即快捷开始：直接创建并启动一个该时长的倒计时
-  createFromDraft()
+  // 预设只替换当前倒计时时长，由「新建并开始」按钮显式启动
 }
 
 function adjustDraft(key: 'hours' | 'minutes' | 'seconds', delta: number): void {
