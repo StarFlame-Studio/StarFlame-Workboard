@@ -107,7 +107,7 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
   transition:opacity .12s ease,transform .14s ease;opacity:0}
 #orb:active{transform:scale(.94)}
 #orb svg{width:38px;height:38px;pointer-events:none;filter:drop-shadow(0 2px 6px rgba(244,81,30,.35))}
-.arc-btn{position:absolute;width:64px;min-height:56px;padding:6px 3px;border-radius:15px;border:1px solid rgba(255,165,58,.34);
+.arc-btn{position:absolute;box-sizing:border-box;width:68px;height:68px;padding:0;border-radius:50%;border:1px solid rgba(255,165,58,.34);
   background:rgba(26,19,16,.95);color:#F7E9DC;font-size:12px;display:flex;flex-direction:column;align-items:center;
   justify-content:center;gap:2px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;transform:scale(.72);
   transition:opacity .16s ease,transform .16s ease;pointer-events:none}
@@ -188,8 +188,8 @@ function arcLayout(list){
   const cx=atLeft?GAP+ORB/2:SIZE-GAP-ORB/2
   const cy=atTop?GAP+ORB/2:SIZE-GAP-ORB/2
   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
-  const BW=64,BH=56
-  // 最少半径由相邻按钮弦长决定：按钮宽 72 + 间隙 8，留 4px 余量
+  const BW=68,BH=68
+  // 最少半径由相邻按钮弦长决定：圆形按钮直径 68 + 间隙 8，留 4px 余量
   let r=n>1?Math.ceil((BW/2+4)/Math.sin((step/2)*Math.PI/180))+4:0
   const orbBox={left:cx-ORB/2-2,top:cy-ORB/2-2,right:cx+ORB/2+2,bottom:cy+ORB/2+2}
   const collide=(a,b)=>a.left<b.right+6&&b.left<a.right+6&&a.top<b.bottom+6&&b.top<a.bottom+6
