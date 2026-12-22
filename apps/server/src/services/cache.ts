@@ -45,9 +45,14 @@ export function setCached(key: string, value: unknown, ttlMs: number): void {
 export async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
   const hit = getCached<T>(key)
   if (hit !== undefined) return hit
-  const value = await loader()
-  setCached(key, value, ttlMs)
-  return value
+  // 同一 key 的并发未命中只执行一次 loader，避免多块大屏同时刷新时重复打库
+  return coalesce('cached:' + key, async () => {
+    const again = getCached<T>(key)
+    if (again !== undefined) return again
+    const value = await loader()
+    setCached(key, value, ttlMs)
+    return value
+  })
 }
 
 /** 只清本实例（订阅到其它实例的失效广播时使用，避免再次广播） */
@@ -86,7 +91,16 @@ export async function initCacheSync(): Promise<void> {
   if (!sub) return
   try {
     await sub.subscribe(INVALIDATE_CHANNEL, (message) => {
-      if (typeof message === 'string' && message) invalidateLocal(message)
+      if (typeof message !== 'string' || !message) return
+      // publishJson 会把前缀序列化成 JSON 字符串，这里需还原；兼容直接发原始前缀的旧实例。
+      let prefix: string = message
+      try {
+        const parsed: unknown = JSON.parse(message)
+        if (typeof parsed === 'string') prefix = parsed
+      } catch {
+        // 非 JSON 消息按原始前缀处理
+      }
+      if (prefix) invalidateLocal(prefix)
     })
   } catch {
     // 订阅失败不影响本地缓存功能

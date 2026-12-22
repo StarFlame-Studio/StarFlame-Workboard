@@ -3,6 +3,7 @@ import { db } from '../db/index.js'
 import { globalAnnouncements, notices } from '../db/schema.js'
 import { broadcastAllChange, broadcastChange } from '../realtime/socket.js'
 import { logger } from '../logger.js'
+import { invalidate, invalidateClass } from './cache.js'
 
 /** 定时通知扫描间隔：每 30 秒检查一次是否有到期通知 */
 const SWEEP_INTERVAL_MS = 30_000
@@ -36,6 +37,7 @@ async function sweepGlobalAnnouncements(now: Date): Promise<void> {
     )
     .limit(1)
   if (rows.length > 0) {
+    invalidate('class:')
     broadcastAllChange({ scope: 'notice', action: 'update' })
     logger.info('全局公告发送或过期，已通知全部看板刷新')
   }
@@ -70,6 +72,7 @@ export async function sweepScheduledNotices(): Promise<number> {
     ]
     const affected = result[0]?.affectedRows ?? 0
     if (affected > 0) {
+      invalidateClass(row.classId)
       broadcastChange({ classId: row.classId, scope: 'notice', action: 'create' })
       sent += 1
     }

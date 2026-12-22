@@ -76,7 +76,10 @@ function todayString(): string {
 }
 
 async function resolveClassId(req: any): Promise<string> {
-  if (req.device) return req.device.classId as string
+  if (req.device) {
+    req.classIdResolved = req.device.classId as string
+    return req.classIdResolved
+  }
   const raw = (req.query.classId ?? req.body?.classId ?? '') as string
   if (!raw) throw badRequest('缺少 classId')
   const user = req.user
@@ -98,6 +101,7 @@ async function resolveClassId(req: any): Promise<string> {
     return true
   })
   void allowed
+  req.classIdResolved = raw
   return raw
 }
 
@@ -111,7 +115,7 @@ router.use((req, res, next) => {
   }
   res.on('finish', () => {
     if (res.statusCode < 200 || res.statusCode >= 300) return
-    const classId = (req.device?.classId ?? req.body?.classId ?? req.query.classId) as string | undefined
+    const classId = ((req as any).classIdResolved ?? req.device?.classId ?? req.body?.classId ?? req.query.classId) as string | undefined
     if (classId) invalidateClass(classId)
     if (req.device) invalidateDeviceSettings(req.device.id)
   })
@@ -127,8 +131,12 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
     const includeDisabledSubjects = req.query.includeDisabled === '1'
 
     // 同一班级同一时刻的看板数据在进程内合并：并发未命中只发一轮 DB 查询。
-    // 静态部分（班级行/科目/学生/自定义卡片）走短 TTL 缓存，动态部分（作业/考试/公告/考勤）实时查询。
-    const boardDataPromise = coalesce(
+    // 静态与动态部分都走短 TTL 缓存，任何写操作成功后由 invalidateClass 清掉该班全部缓存；
+    // 定时通知/公告到点或过期由调度器与后台写入主动失效，保证大屏仍能及时看到变化。
+    const boardDataPromise = cached(
+      'class:' + classId + ':board:' + date + ':' + (includeDisabledSubjects ? '1' : '0'),
+      ttl,
+      () => coalesce(
       'board:' + classId + ':' + date + ':' + (includeDisabledSubjects ? '1' : '0'),
       async () => {
         const classRowPromise = cached('class:' + classId + ':row', ttl, async () => {
@@ -256,6 +264,7 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
           noticeReplyRows,
         }
       },
+      ),
     )
     const deviceSettingsPromise: Promise<Record<string, unknown>> = req.device
       ? cached('device:settings:' + req.device.id, ttl, async () => {
@@ -421,10 +430,12 @@ router.get('/homework', readLimiter, async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
     const date = typeof req.query.date === 'string' ? req.query.date : todayString()
-    const rows = await db
-      .select()
-      .from(homework)
-      .where(and(eq(homework.classId, classId), eq(homework.dueDate, date)))
+    const rows = await cached('class:' + classId + ':homework:' + date, env.cacheTtlMs, () =>
+      db
+        .select()
+        .from(homework)
+        .where(and(eq(homework.classId, classId), eq(homework.dueDate, date))),
+    )
     ok(res, {
       date,
       items: rows.map((h) => ({
@@ -450,17 +461,17 @@ router.get('/homework-dates', readLimiter, async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
     const today = todayString()
-    const rows = await db
-      .select({ dueDate: homework.dueDate })
-      .from(homework)
-      .where(and(eq(homework.classId, classId), lte(homework.dueDate, today)))
-      .groupBy(homework.dueDate)
-      .orderBy(desc(homework.dueDate))
-      .limit(120)
-    ok(res, {
-      today,
-      dates: rows.map((row) => row.dueDate).filter((value): value is string => Boolean(value)),
+    const dates = await cached('class:' + classId + ':homework-dates:' + today, env.cacheTtlMs, async () => {
+      const rows = await db
+        .select({ dueDate: homework.dueDate })
+        .from(homework)
+        .where(and(eq(homework.classId, classId), lte(homework.dueDate, today)))
+        .groupBy(homework.dueDate)
+        .orderBy(desc(homework.dueDate))
+        .limit(120)
+      return rows.map((row) => row.dueDate).filter((value): value is string => Boolean(value))
     })
+    ok(res, { today, dates })
   } catch (error) {
     next(error)
   }
@@ -921,22 +932,25 @@ router.delete('/lists/:id', writeLimiter, requireWritable, async (req, res, next
 router.get('/exams', readLimiter, async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
-    const rows = await db.select().from(exams).where(eq(exams.classId, classId)).orderBy(desc(exams.createdAt)).limit(50)
-    const ids = rows.map((r) => r.id)
-    const subRows = ids.length ? await db.select().from(examSubjects).where(inArray(examSubjects.examId, ids)) : []
-    ok(res, {
-      items: rows.map((e) => ({
-        id: e.id,
-        title: e.title,
-        note: e.note,
-        room: e.room,
-        status: e.status,
-        showOnBoard: e.showOnBoard,
-        subjects: subRows
-          .filter((s) => s.examId === e.id)
-          .map((s) => ({ id: s.id, subjectId: s.subjectId, name: s.name, startAt: s.startAt, endAt: s.endAt, room: s.room, note: s.note })),
-      })),
+    const payload = await cached('class:' + classId + ':exams', env.cacheTtlMs, async () => {
+      const rows = await db.select().from(exams).where(eq(exams.classId, classId)).orderBy(desc(exams.createdAt)).limit(50)
+      const ids = rows.map((r) => r.id)
+      const subRows = ids.length ? await db.select().from(examSubjects).where(inArray(examSubjects.examId, ids)) : []
+      return {
+        items: rows.map((e) => ({
+          id: e.id,
+          title: e.title,
+          note: e.note,
+          room: e.room,
+          status: e.status,
+          showOnBoard: e.showOnBoard,
+          subjects: subRows
+            .filter((s) => s.examId === e.id)
+            .map((s) => ({ id: s.id, subjectId: s.subjectId, name: s.name, startAt: s.startAt, endAt: s.endAt, room: s.room, note: s.note })),
+        })),
+      }
     })
+    ok(res, payload)
   } catch (error) {
     next(error)
   }
@@ -1058,14 +1072,14 @@ router.get('/attendance', readLimiter, async (req, res, next) => {
   try {
     const classId = await resolveClassId(req)
     const date = typeof req.query.date === 'string' ? req.query.date : todayString()
-    const rows = await db
-      .select()
-      .from(attendanceRecords)
-      .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
-    ok(res, {
-      date,
-      records: rows.map((r) => ({ studentId: r.studentId, status: r.status, note: r.note })),
+    const records = await cached('class:' + classId + ':attendance:' + date, env.cacheTtlMs, async () => {
+      const rows = await db
+        .select()
+        .from(attendanceRecords)
+        .where(and(eq(attendanceRecords.classId, classId), eq(attendanceRecords.date, date)))
+      return rows.map((r) => ({ studentId: r.studentId, status: r.status, note: r.note }))
     })
+    ok(res, { date, records })
   } catch (error) {
     next(error)
   }
@@ -1128,40 +1142,46 @@ router.get('/notices', readLimiter, async (req, res, next) => {
     const includeExpired = String(req.query.includeExpired ?? '') === '1'
     // 管理场景（发送通知弹窗里的列表）需要看到还没到点的定时通知，展示场景则只看到点的
     const includeScheduled = String(req.query.includeScheduled ?? '') === '1'
-    const rows = await db
-      .select()
-      .from(notices)
-      .where(
-        includeExpired
-          ? eq(notices.classId, classId)
-          : and(
-              eq(notices.classId, classId),
-              includeScheduled
-                ? or(lte(notices.publishAt, new Date()), eq(notices.status, 'scheduled'))
-                : lte(notices.publishAt, new Date()),
-              or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
-            ),
-      )
-      .orderBy(desc(notices.pinned), desc(notices.publishAt))
-      .limit(50)
-
-    const ids = rows.map((item) => item.id)
-    const readRows = ids.length
-      ? await db.select().from(noticeReads).where(inArray(noticeReads.noticeId, ids))
-      : []
-    const deviceRows = await db
-      .select({ id: devices.id, name: devices.name })
-      .from(devices)
-      .where(and(eq(devices.classId, classId), eq(devices.status, 'active')))
-      .orderBy(asc(devices.createdAt))
-
-    const replyRows = ids.length
-      ? await db
+    const { rows, readRows, deviceRows, replyRows } = await cached(
+      'class:' + classId + ':notices:' + (includeExpired ? '1' : '0') + ':' + (includeScheduled ? '1' : '0'),
+      env.cacheTtlMs,
+      async () => {
+        const rows = await db
           .select()
-          .from(noticeReplies)
-          .where(inArray(noticeReplies.noticeId, ids))
-          .orderBy(asc(noticeReplies.createdAt))
-      : []
+          .from(notices)
+          .where(
+            includeExpired
+              ? eq(notices.classId, classId)
+              : and(
+                  eq(notices.classId, classId),
+                  includeScheduled
+                    ? or(lte(notices.publishAt, new Date()), eq(notices.status, 'scheduled'))
+                    : lte(notices.publishAt, new Date()),
+                  or(isNull(notices.expireAt), gte(notices.expireAt, new Date())),
+                ),
+          )
+          .orderBy(desc(notices.pinned), desc(notices.publishAt))
+          .limit(50)
+
+        const ids = rows.map((item) => item.id)
+        const [readRows, deviceRows, replyRows] = await Promise.all([
+          ids.length ? db.select().from(noticeReads).where(inArray(noticeReads.noticeId, ids)) : Promise.resolve([]),
+          db
+            .select({ id: devices.id, name: devices.name })
+            .from(devices)
+            .where(and(eq(devices.classId, classId), eq(devices.status, 'active')))
+            .orderBy(asc(devices.createdAt)),
+          ids.length
+            ? db
+                .select()
+                .from(noticeReplies)
+                .where(inArray(noticeReplies.noticeId, ids))
+                .orderBy(asc(noticeReplies.createdAt))
+            : Promise.resolve([]),
+        ])
+        return { rows, readRows, deviceRows, replyRows }
+      },
+    )
     const replyCount = new Map<string, number>()
     const myReplies = new Map<string, { id: string; noticeId: string; deviceId: string | null; authorName: string | null; content: string; createdAt: string }[]>()
     for (const row of replyRows) {

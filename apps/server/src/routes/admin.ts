@@ -80,7 +80,7 @@ import { seedSubjects } from '../services/classService.js'
 import { claimQuickClass } from '../services/quickClass.js'
 import { getClassSchedule, pickScheduleSettings, saveClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
-import { invalidateClass, invalidateDeviceSettings, invalidateDeviceTokens, invalidateUser } from '../services/cache.js'
+import { invalidate, invalidateClass, invalidateDeviceSettings, invalidateDeviceTokens, invalidateUser } from '../services/cache.js'
 import {
   broadcastChange,
   broadcastAllChange,
@@ -285,6 +285,8 @@ router.use((req, res, next) => {
     if (req.path.startsWith('/users') && req.params.id) invalidateUser(String(req.params.id))
     if (req.path.startsWith('/passport/bind') && req.user) invalidateUser(req.user.id)
     if (req.path.startsWith('/devices') && req.params.id) invalidateDeviceSettings(String(req.params.id))
+    // 全局公告对所有班级生效，写入后清掉所有班级的看板缓存
+    if (req.path.startsWith('/global-announcements')) invalidate('class:')
   })
   next()
 })

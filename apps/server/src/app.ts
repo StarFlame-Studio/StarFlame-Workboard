@@ -24,6 +24,19 @@ export function createApp() {
   if (env.trustProxy) app.set('trust proxy', 1)
   app.disable('x-powered-by')
 
+  const corsOptions = {
+    origin(origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) {
+      // 不在白名单时不抛错，只是不下发 CORS 头，浏览器自然拦截
+      callback(null, !origin || env.corsOrigins.includes(origin))
+    },
+    credentials: true,
+    maxAge: 86400,
+  }
+
+  // 健康探针是最高频接口（客户端节点测速/心跳），提前挂载并跳过 body 解析等无关中间件，
+  // 只保留 CORS，避免跨域探测拿不到响应；该接口自身不需要请求体与安全响应头。
+  app.use(API_PREFIX + '/health', cors(corsOptions), healthRouter)
+
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -31,22 +44,12 @@ export function createApp() {
     }),
   )
 
-  app.use(
-    cors({
-      origin(origin, callback) {
-        // 不在白名单时不抛错，只是不下发 CORS 头，浏览器自然拦截
-        callback(null, !origin || env.corsOrigins.includes(origin))
-      },
-      credentials: true,
-      maxAge: 86400,
-    }),
-  )
+  app.use(cors(corsOptions))
 
   // 背景图已改为本机设置（不上传），但旧版本客户端仍可能把 5MB 壁纸 data URL（约 6.8MB）随设置提交，留出余量
   app.use(express.json({ limit: '8mb' }))
   app.use(express.urlencoded({ extended: false }))
 
-  app.use(API_PREFIX + '/health', healthRouter)
   app.use(API_PREFIX + '/auth', authRouter)
   app.use(API_PREFIX + '/admin', adminRouter)
   app.use(API_PREFIX + '/device', deviceRouter)

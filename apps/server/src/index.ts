@@ -14,6 +14,9 @@ import { initPresenceSync } from './services/devicePresence.js'
 
 const app = createApp()
 const server = http.createServer(app)
+// Nginx 到上游使用 keepalive 长连接，Node 默认 5 秒空闲超时容易与 Nginx 竞争导致偶发重连延迟
+server.keepAliveTimeout = 65_000
+server.headersTimeout = 66_000
 
 async function start(): Promise<void> {
   // 先连 Redis：限流/缓存失效/在线状态/实时广播都依赖它；连不上会自动退化为单实例模式
