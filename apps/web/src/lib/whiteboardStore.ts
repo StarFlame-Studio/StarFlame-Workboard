@@ -309,3 +309,112 @@ export function trimDoc(doc: WhiteboardDoc): WhiteboardDoc {
   }
   return next
 }
+
+export interface WhiteboardDocPayload {
+  generation: number
+  revision: number
+  strokes: Stroke[]
+  deleted: string[]
+  updatedAt: number
+}
+
+export type WhiteboardDocCheck =
+  | { ok: true; doc: WhiteboardDocPayload }
+  | { ok: false; message: string }
+
+/**
+ * 导入 JSON 时的严格校验：规则逐条对齐 packages/shared/src/schemas.ts 的 whiteboardDocSchema
+ * （含 .trim()、数值范围、数量与 512KB 上限），并只保留服务端会保留的字段。
+ * 这样能保证「本机导入成功」的文档上传云端不会再被 400 拒绝。
+ */
+export function validateWhiteboardDoc(value: unknown): WhiteboardDocCheck {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, message: '文件内容不是手写板文档' }
+  }
+  const raw = value as Record<string, unknown>
+
+  const generation = raw.generation
+  if (typeof generation !== 'number' || !Number.isInteger(generation) || generation < 0) {
+    return { ok: false, message: 'generation 必须是非负整数' }
+  }
+  const revision = raw.revision
+  if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0) {
+    return { ok: false, message: 'revision 必须是非负整数' }
+  }
+  const updatedAt = raw.updatedAt
+  if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt < 0) {
+    return { ok: false, message: 'updatedAt 必须是非负数字' }
+  }
+
+  if (!Array.isArray(raw.strokes)) return { ok: false, message: 'strokes 必须是数组' }
+  if (raw.strokes.length > MAX_STROKES) {
+    return { ok: false, message: '笔画数量超过上限（' + MAX_STROKES + '）' }
+  }
+  const strokes: Stroke[] = []
+  for (let i = 0; i < raw.strokes.length; i += 1) {
+    const item = raw.strokes[i]
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, message: 'strokes[' + i + '] 不是笔画对象' }
+    }
+    const stroke = item as Record<string, unknown>
+    if (typeof stroke.id !== 'string') return { ok: false, message: 'strokes[' + i + '].id 必须是字符串' }
+    const id = stroke.id.trim()
+    if (id.length < 1 || id.length > 64) return { ok: false, message: 'strokes[' + i + '].id 长度必须为 1~64' }
+    if (typeof stroke.color !== 'string') return { ok: false, message: 'strokes[' + i + '].color 必须是字符串' }
+    const color = stroke.color.trim()
+    if (color.length < 1 || color.length > 32) return { ok: false, message: 'strokes[' + i + '].color 长度必须为 1~32' }
+    const width = stroke.width
+    if (typeof width !== 'number' || !Number.isFinite(width) || width <= 0 || width > 0.1) {
+      return { ok: false, message: 'strokes[' + i + '].width 必须在 0~0.1 之间（不含 0）' }
+    }
+    if (!Array.isArray(stroke.points)) return { ok: false, message: 'strokes[' + i + '].points 必须是数组' }
+    if (stroke.points.length < 1 || stroke.points.length > MAX_POINTS_PER_STROKE) {
+      return { ok: false, message: 'strokes[' + i + '].points 数量必须在 1~' + MAX_POINTS_PER_STROKE + ' 之间' }
+    }
+    const points: StrokePoint[] = []
+    for (let j = 0; j < stroke.points.length; j += 1) {
+      const point = stroke.points[j]
+      if (!point || typeof point !== 'object' || Array.isArray(point)) {
+        return { ok: false, message: 'strokes[' + i + '].points[' + j + '] 不是点对象' }
+      }
+      const pt = point as Record<string, unknown>
+      const x = pt.x
+      const y = pt.y
+      if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1) {
+        return { ok: false, message: 'strokes[' + i + '].points[' + j + '].x 必须在 0~1 之间' }
+      }
+      if (typeof y !== 'number' || !Number.isFinite(y) || y < 0 || y > 1) {
+        return { ok: false, message: 'strokes[' + i + '].points[' + j + '].y 必须在 0~1 之间' }
+      }
+      const out: StrokePoint = { x, y }
+      if (pt.p !== undefined) {
+        const p = pt.p
+        if (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 1) {
+          return { ok: false, message: 'strokes[' + i + '].points[' + j + '].p 必须在 0~1 之间' }
+        }
+        out.p = p
+      }
+      points.push(out)
+    }
+    strokes.push({ id, color, width, points })
+  }
+
+  if (!Array.isArray(raw.deleted)) return { ok: false, message: 'deleted 必须是数组' }
+  if (raw.deleted.length > MAX_DELETED) {
+    return { ok: false, message: 'deleted 数量超过上限（' + MAX_DELETED + '）' }
+  }
+  const deleted: string[] = []
+  for (let i = 0; i < raw.deleted.length; i += 1) {
+    const entry = raw.deleted[i]
+    if (typeof entry !== 'string') return { ok: false, message: 'deleted[' + i + '] 必须是字符串' }
+    const id = entry.trim()
+    if (id.length < 1 || id.length > 64) return { ok: false, message: 'deleted[' + i + '] 长度必须为 1~64' }
+    deleted.push(id)
+  }
+
+  const doc: WhiteboardDocPayload = { generation, revision, strokes, deleted, updatedAt }
+  if (JSON.stringify(doc).length > MAX_DOC_BYTES) {
+    return { ok: false, message: '手写板内容超过 ' + Math.round(MAX_DOC_BYTES / 1024) + 'KB 上限' }
+  }
+  return { ok: true, doc }
+}

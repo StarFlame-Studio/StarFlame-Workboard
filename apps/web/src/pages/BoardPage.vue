@@ -864,7 +864,7 @@
     </v-card>
   </v-dialog>
 
-  <v-snackbar v-model="snack.show" :color="snack.color" :timeout="2400">{{ snack.text }}</v-snackbar>
+  <v-snackbar v-model="snack.show" :color="snack.color" :timeout="snack.timeout">{{ snack.text }}</v-snackbar>
   <a
     class="icp-beian board-corner-badge"
     href="https://beian.miit.gov.cn/"
@@ -906,6 +906,7 @@ import { isClassTimeNow } from '@/lib/classTime'
 import { DEFAULT_SPEAK_VOICE } from '@/lib/ttsVoices'
 import { captureSnapshot, discardPending, ds, flushPending } from '@/lib/dataSource'
 import { initOffline, offlineUi, retryNow, setOfflineNotify, setOfflineReloadHandler } from '@/lib/offline'
+import { setBoardNotice } from '@/lib/boardNotice'
 import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/theme'
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
 import { localSettings, writeLocalSetting } from '@/lib/localSettings'
@@ -1130,7 +1131,7 @@ const compact = computed(() => isMobile.value || smAndDown.value)
 
 const pwaPrompt = ref<{ prompt: () => Promise<void> } | null>(null)
 const highlightedCards = ref<Record<string, boolean>>({})
-const snack = reactive({ show: false, text: '', color: 'success' })
+const snack = reactive({ show: false, text: '', color: 'success', timeout: 2400 })
 
 const attendance = ref({
   absent: 0,
@@ -2994,6 +2995,14 @@ onMounted(async () => {
   setOfflineNotify((text, color) => {
     snack.text = text
     snack.color = color ?? 'warning'
+    snack.timeout = 2400
+    snack.show = true
+  })
+  // 其它看板级通知（如 WebGL 玻璃回退 SVG）也走这条底部黄色提示条
+  setBoardNotice((text, color, durationMs) => {
+    snack.text = text
+    snack.color = color ?? 'warning'
+    snack.timeout = durationMs ?? 4200
     snack.show = true
   })
   setOfflineReloadHandler(() => {
@@ -3093,6 +3102,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onWallpaperSourcesVisible)
   window.removeEventListener('pageshow', onPageShow)
   setOfflineNotify(null)
+  setBoardNotice(null)
   setOfflineReloadHandler(null)
   clearNoticeFullscreenGesture()
   void exitNoticeFullscreen()
