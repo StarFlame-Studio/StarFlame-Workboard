@@ -5,7 +5,8 @@ import { playTone } from './soundPresets'
  *  用绝对时间戳（endAt / startedAt）记账，所以关闭页面、刷新、切后台后
  *  重新打开时进度仍然是正确的（浏览器没有真正的后台进程，只能这样记账）。 */
 export const TIME_TOOLS_KEY = 'sf.timetools.v1'
-export const DEFAULT_TIMER_MS = 5 * 60 * 1000
+/** 旧版本内置的默认 5 分钟时长，仅用于升级时清理未使用过的默认倒计时 */
+const LEGACY_DEFAULT_TIMER_MS = 5 * 60 * 1000
 
 export interface TimerState {
   running: boolean
@@ -30,7 +31,7 @@ export interface StopwatchState {
   laps: number[]
 }
 
-function blankTimer(durationMs = DEFAULT_TIMER_MS): TimerState {
+function blankTimer(durationMs = 0): TimerState {
   return {
     running: false,
     armed: false,
@@ -95,7 +96,7 @@ export function pauseTimerOf(timer: TimerState): void {
   timeTools.now = Date.now()
 }
 
-export function resetTimerOf(timer: TimerState, durationMs = DEFAULT_TIMER_MS): void {
+export function resetTimerOf(timer: TimerState, durationMs = 0): void {
   const ms = Math.max(0, Math.round(durationMs))
   timer.running = false
   timer.armed = false
@@ -136,7 +137,7 @@ export function pauseTimer(): void {
   pauseTimerOf(timeTools.timer)
 }
 
-export function resetTimer(durationMs = DEFAULT_TIMER_MS): void {
+export function resetTimer(durationMs = 0): void {
   resetTimerOf(timeTools.timer, durationMs)
 }
 
@@ -210,7 +211,7 @@ interface StoredShape {
 function save(): void {
   try {
     const payload: StoredShape = {
-      v: 2,
+      v: 3,
       timer: { ...timeTools.timer },
       stopwatch: { ...timeTools.stopwatch },
       extraTimers: timeTools.extraTimers.map((entry) => {
@@ -232,7 +233,7 @@ function applyStoredTimer(target: TimerState, stored: Partial<TimerState>): void
   target.running = Boolean(stored.running)
   target.armed = Boolean(stored.armed)
   target.endAt = typeof stored.endAt === 'number' ? stored.endAt : null
-  target.durationMs = num(stored.durationMs, DEFAULT_TIMER_MS)
+  target.durationMs = num(stored.durationMs, 0)
   target.remainingMs = num(stored.remainingMs, target.durationMs)
   target.finishedAt = typeof stored.finishedAt === 'number' ? stored.finishedAt : null
 }
@@ -247,7 +248,18 @@ function load(): void {
   if (!raw) return
   try {
     const parsed = JSON.parse(raw) as Partial<StoredShape>
-    if (parsed.timer) applyStoredTimer(timeTools.timer, parsed.timer)
+    if (parsed.timer) {
+      // v3：取消默认 5 分钟。旧数据若仍是完全未使用过的 5 分钟默认状态则一并清空；
+      // 真正开始/暂停/完成过的计时器保持原样，避免误删用户的倒计时。
+      const legacyDefault =
+        num(parsed.v, 2) < 3 &&
+        parsed.timer.durationMs === LEGACY_DEFAULT_TIMER_MS &&
+        parsed.timer.remainingMs === LEGACY_DEFAULT_TIMER_MS &&
+        !parsed.timer.running &&
+        !parsed.timer.armed &&
+        (parsed.timer.finishedAt === null || parsed.timer.finishedAt === undefined)
+      if (!legacyDefault) applyStoredTimer(timeTools.timer, parsed.timer)
+    }
     if (Array.isArray(parsed.extraTimers)) {
       for (const stored of parsed.extraTimers) {
         if (!stored || typeof stored !== 'object') continue

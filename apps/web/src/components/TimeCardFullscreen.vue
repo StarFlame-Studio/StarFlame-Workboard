@@ -46,6 +46,7 @@
               :key="preset.seconds"
               size="small"
               variant="tonal"
+              :title="'立即开始 ' + preset.label + ' 倒计时'"
               @click="applyPreset(preset.seconds)"
             >
               {{ preset.label }}
@@ -55,7 +56,8 @@
           <div class="fs-controls">
             <v-btn
               color="primary"
-              :prepend-icon="draftMs > 0 ? 'mdi-play' : 'mdi-plus'"
+              :disabled="draftMs <= 0"
+              prepend-icon="mdi-play"
               size="large"
               variant="elevated"
               @click="createFromDraft"
@@ -66,6 +68,9 @@
         </div>
 
         <div class="fs-timer-list">
+          <div v-if="timerRows.length === 0" class="fs-timer-empty text-caption text-medium-emphasis">
+            还没有倒计时，在上方设置时长或点击预设即可开始
+          </div>
           <div v-for="row in timerRows" :key="row.id" class="fs-timer-row">
             <div class="fs-timer-row-time num" :class="{ 'is-done': row.timer.finishedAt !== null }">
               {{ formatClock(timerRemainingOf(row.timer)) }}
@@ -79,6 +84,7 @@
             <v-spacer />
             <v-btn
               :color="row.timer.running ? 'error' : 'primary'"
+              :disabled="!row.timer.running && !row.timer.armed && row.timer.durationMs <= 0"
               :icon="row.timer.running ? 'mdi-pause' : 'mdi-play'"
               variant="tonal"
               @click="toggleRow(row)"
@@ -243,7 +249,7 @@ const clock = computed(() => {
 })
 
 // ---------- 倒计时（可同时存在多个） ----------
-const draft = reactive({ hours: 0, minutes: 5, seconds: 0 })
+const draft = reactive({ hours: 0, minutes: 0, seconds: 0 })
 const draftMs = computed(() => (draft.hours * 3600 + draft.minutes * 60 + draft.seconds) * 1000)
 
 const draftUnits = computed(() => {
@@ -259,7 +265,6 @@ const draftUnits = computed(() => {
 const presets = [
   { label: '1 分钟', seconds: 60 },
   { label: '3 分钟', seconds: 180 },
-  { label: '5 分钟', seconds: 300 },
   { label: '10 分钟', seconds: 600 },
   { label: '15 分钟', seconds: 900 },
   { label: '30 分钟', seconds: 1800 },
@@ -270,6 +275,8 @@ function applyPreset(seconds: number): void {
   draft.hours = Math.floor(seconds / 3600)
   draft.minutes = Math.floor((seconds % 3600) / 60)
   draft.seconds = seconds % 60
+  // 预设即快捷开始：直接创建并启动一个该时长的倒计时
+  createFromDraft()
 }
 
 function adjustDraft(key: 'hours' | 'minutes' | 'seconds', delta: number): void {
@@ -284,10 +291,16 @@ interface TimerRow {
   timer: TimerState
 }
 
-const timerRows = computed<TimerRow[]>(() => [
-  { id: 'primary', primary: true, timer: timeTools.timer },
-  ...timeTools.extraTimers.map((timer) => ({ id: timer.id, primary: false, timer })),
-])
+const timerRows = computed<TimerRow[]>(() => {
+  const primary = timeTools.timer
+  const rows: TimerRow[] = []
+  // 没有任何时长/计时记录的空白主计时器不展示，避免列表里出现一个无意义的 00:00
+  if (primary.running || primary.armed || primary.durationMs > 0 || primary.finishedAt !== null) {
+    rows.push({ id: 'primary', primary: true, timer: primary })
+  }
+  for (const timer of timeTools.extraTimers) rows.push({ id: timer.id, primary: false, timer })
+  return rows
+})
 
 function createFromDraft(): void {
   if (draftMs.value <= 0) return
@@ -311,6 +324,7 @@ function toggleRow(row: TimerRow): void {
     startTimerOf(timer)
     return
   }
+  if (timer.durationMs <= 0) return
   startTimerOf(timer, timer.durationMs)
 }
 

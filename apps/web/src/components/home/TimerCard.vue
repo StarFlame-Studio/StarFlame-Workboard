@@ -18,12 +18,13 @@
     <v-card-text class="tool-body">
       <div class="tool-value num" :class="{ 'is-done': finished, 'is-running': running }">{{ text }}</div>
 
-      <div v-if="!locked" class="tool-presets" @click.stop>
+      <div v-if="!running" class="tool-presets" @click.stop>
         <v-btn
           v-for="preset in presets"
           :key="preset.seconds"
           size="small"
           variant="tonal"
+          :title="'立即开始 ' + preset.label + ' 倒计时'"
           @click="applyPreset(preset.seconds)"
         >
           {{ preset.label }}
@@ -34,13 +35,14 @@
         <v-btn
           :color="running ? 'error' : 'primary'"
           :prepend-icon="running ? 'mdi-pause' : 'mdi-play'"
+          :disabled="!canStart"
           size="large"
           variant="elevated"
           @click="toggle"
         >
-          {{ running ? '暂停' : armed ? '继续' : '开始' }}
+          {{ startLabel }}
         </v-btn>
-        <v-btn icon="mdi-restart" size="large" variant="tonal" @click="reset" />
+        <v-btn :disabled="!canReset" icon="mdi-restart" size="large" variant="tonal" @click="reset" />
       </div>
     </v-card-text>
   </v-card>
@@ -65,9 +67,15 @@ const props = defineProps<{ fontScale?: number }>()
 
 const running = computed(() => timeTools.timer.running)
 const armed = computed(() => timeTools.timer.armed)
-const locked = computed(() => running.value || armed.value)
 const finished = computed(() => timeTools.timer.finishedAt !== null)
 const text = computed(() => formatClock(timerRemainingMs()))
+const canStart = computed(() => running.value || timeTools.timer.durationMs > 0)
+const canReset = computed(() => timeTools.timer.durationMs > 0 || running.value || armed.value)
+const startLabel = computed(() => {
+  if (running.value) return '暂停'
+  if (finished.value) return '重新开始'
+  return armed.value ? '继续' : '开始'
+})
 
 const showPage = ref(false)
 function openPage(): void {
@@ -77,14 +85,14 @@ function openPage(): void {
 const presets = [
   { label: '1 分钟', seconds: 60 },
   { label: '3 分钟', seconds: 180 },
-  { label: '5 分钟', seconds: 300 },
   { label: '10 分钟', seconds: 600 },
   { label: '15 分钟', seconds: 900 },
   { label: '30 分钟', seconds: 1800 },
 ]
 
 function applyPreset(seconds: number): void {
-  resetTimer(seconds * 1000)
+  // 快捷预设点一下就直接开始，不再需要先选中再点「开始」
+  startTimer(seconds * 1000)
 }
 
 function toggle(): void {
@@ -92,9 +100,10 @@ function toggle(): void {
     pauseTimer()
     return
   }
-  // 快捷卡片的「开始」必须自己上膛：预设/重置后 armed=false，
+  // 快捷卡片的「开始」必须自己上膛：重置后 armed=false，
   // 直接调无参 startTimer() 会被 lib 里的未上膛判断挡掉，表现为点了没反应。
   const timer = timeTools.timer
+  if (timer.durationMs <= 0) return
   if (!timer.armed || timer.remainingMs <= 0) startTimer(timer.durationMs)
   else startTimer()
 }
