@@ -20,6 +20,7 @@ import ExamBoardHost from '@/components/ExamBoardHost.vue'
 import DesktopTitleBar from '@/components/DesktopTitleBar.vue'
 import { initDataSource } from '@/lib/dataSource'
 import { initDesktopFloating } from '@/lib/desktopFloating'
+import { getDesktopBridge } from '@/lib/platform/desktop'
 import { initSilentUpdatePreference } from '@/lib/updatePreference'
 import { initNoticePositionSync } from '@/lib/noticeDisplay'
 import { loadReleaseNotes } from '@/lib/changelogStore'
@@ -144,6 +145,9 @@ function readFloatingTool(): { kind: FloatingToolKind; subjectId?: string } | nu
 export function mountPage(PageComponent: Component, options?: { public?: boolean; versionBadge?: boolean; ownTitleBar?: boolean }): void {
   // 桌面端悬浮球打开的独立工具窗：同一个 index.html，只挂一个对话框
   const floatingTool = readFloatingTool()
+  // 旧版桌面端主进程没有 tool.resize：沿用原来的可拖动标题栏，避免升级前的客户端失去拖动能力
+  const legacyFloatingTool = !!floatingTool && typeof getDesktopBridge()?.tool?.resize !== 'function'
+  const showDesktopTitleBar = !floatingTool || legacyFloatingTool
   // 看板 / 设置页的原有顶栏本身充当桌面标题栏（内置窗口操作按钮），不再叠一条新标题栏
   const ownTitleBar = !floatingTool && options?.ownTitleBar === true
   const app = createApp({
@@ -152,8 +156,8 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
     render: () =>
       h(VApp, null, {
         default: () => [
-          // 桌面端统一的自定义标题栏（网页端、悬浮工具窗不渲染）
-          ...(!floatingTool && !ownTitleBar ? [h(DesktopTitleBar)] : []),
+          // 桌面端统一的自定义标题栏（网页端、新版悬浮工具窗不渲染）
+          ...(showDesktopTitleBar && !ownTitleBar ? [h(DesktopTitleBar)] : []),
           floatingTool
             ? h(ToolPopupPage as unknown as Component, {
                 kind: floatingTool.kind,
