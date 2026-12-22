@@ -129,7 +129,6 @@ body.closing .arc-btn{opacity:0;transform:scale(.9)}
 let ORB=56,SIZE=380,scale=90,EDGE=8
 const GAP=4
 const LEGEND={board:['▦','作业看板'],homework:['✎','布置作业'],random:['⟳','随机点名'],timer:['⏱','计时器'],stopwatch:['⏲','秒表']}
-const ARC={lt:0,rt:90,rb:180,lb:270}
 const api=window.sfFloating
 const orb=document.getElementById('orb')
 const subjectsEl=document.getElementById('subjects')
@@ -180,31 +179,36 @@ function clearArc(){
   arcKey=''
 }
 
-function arcLayout(list){
+// 紧凑扇形布局：两端按钮贴着球体（留 8px 间隙），中间按钮错层向外排开，
+// 不再让所有按钮都挤在同一条大圆弧上；整体始终收在展开窗口内，随球体大小自适应。
+function menuLayout(list){
   const n=list.length
-  const step=n>1?90/(n-1):0
   const atLeft=corner.indexOf('l')===0, atTop=corner.indexOf('t')===1
-  // 以展开窗口固定尺寸 SIZE 和球体锚点计算，不等 resize 事件，缩放途中也不会用错窗口尺寸
-  const cx=atLeft?GAP+ORB/2:SIZE-GAP-ORB/2
-  const cy=atTop?GAP+ORB/2:SIZE-GAP-ORB/2
-  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
   const BW=68,BH=68
-  // 最少半径由相邻按钮弦长决定：圆形按钮直径 68 + 间隙 8，留 4px 余量
-  let r=n>1?Math.ceil((BW/2+4)/Math.sin((step/2)*Math.PI/180))+4:0
-  const orbBox={left:cx-ORB/2-2,top:cy-ORB/2-2,right:cx+ORB/2+2,bottom:cy+ORB/2+2}
-  const collide=(a,b)=>a.left<b.right+6&&b.left<a.right+6&&a.top<b.bottom+6&&b.top<a.bottom+6
-  const layout=(radius)=>list.map((kind,i)=>{
-    const a=(ARC[corner]+step*i)*Math.PI/180
-    const left=clamp(cx+Math.cos(a)*radius-BW/2,2,SIZE-BW-2)
-    const top=clamp(cy+Math.sin(a)*radius-BH/2,2,SIZE-BH-2)
+  const oc=GAP+ORB/2
+  // 贴着球体的那圈半径 = 球半径 + 按钮半径 + 8px 间隙
+  const halo=ORB/2+BW/2+8
+  // [半径, 角度]：角度以屏幕内侧两条边之间为 0~90°；条目顺序与菜单条目一致
+  const patterns={
+    1:[[halo+20,45]],
+    2:[[halo,8],[halo,82]],
+    3:[[halo+56,10],[halo+56,45],[halo+56,80]],
+    4:[[halo,8],[halo+76,25],[halo+76,65],[halo,82]],
+    5:[[halo,8],[halo+76,25],[halo+124,45],[halo+76,65],[halo,82]],
+  }
+  const pattern=patterns[Math.min(n,5)]||[]
+  const rects=list.map((kind,i)=>{
+    const [r,deg]=pattern[i]
+    const a=deg*Math.PI/180
+    const cx=oc+Math.cos(a)*r
+    const cy=oc+Math.sin(a)*r
+    let left=(atLeft?cx:SIZE-cx)-BW/2
+    let top=(atTop?cy:SIZE-cy)-BH/2
+    left=Math.round(Math.max(2,Math.min(SIZE-BW-2,left)))
+    top=Math.round(Math.max(2,Math.min(SIZE-BH-2,top)))
     return {left,top,right:left+BW,bottom:top+BH}
   })
-  for(;r<=280;r+=4){
-    const rects=layout(r)
-    const clear=rects.every((rc,i)=>!collide(rc,orbBox)&&rects.every((o,j)=>j<=i||!collide(rc,o)))
-    if(clear) return {radius:r,rects}
-  }
-  return {radius:280,rects:layout(280)}
+  return {rects}
 }
 function renderArc(force){
   if(!expanded||subjectsOpen){clearArc();return}
@@ -213,7 +217,7 @@ function renderArc(force){
   clearArc()
   arcKey=key
   const list=items.filter(k=>LEGEND[k])
-  const {rects}=arcLayout(list)
+  const {rects}=menuLayout(list)
   list.forEach((kind,i)=>{
     const el=document.createElement('button')
     el.className='arc-btn'
