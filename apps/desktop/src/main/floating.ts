@@ -55,12 +55,16 @@ let dragStart: {
 } | null = null
 /** 拖动中上一次已应用的窗口坐标，光标没动时不重复 setPosition */
 let dragPosition: { x: number; y: number } | null = null
-/** 拖动时主进程按 60fps 轮询光标移动窗口；按下球即启动，松开结束 */
+/** 拖动时主进程按约 8ms 轮询最新输入移动窗口；按下球即启动，松开结束 */
 let dragTimer: ReturnType<typeof setInterval> | null = null
+/** 拖动循环间隔：约 125Hz 消费最新触点，由系统合成器按刷新率对齐，避免高频事件逐条移动窗口 */
+const DRAG_INTERVAL_MS = 8
 /** 位移不超过该值按「点击」处理，避免按下时手抖把球挪走 */
 const DRAG_THRESHOLD = 3
 /** 触屏手指抖动比鼠标大，阈值放宽，否则轻点会变成挪动 */
 const TOUCH_THRESHOLD = 10
+/** 触屏启动前的轻微死区：超过它才真正开始挪球，之后按「位移 - 死区」跟手，既不跳变也不把轻点蹭走 */
+const TOUCH_SLOP = 6
 let stored: StoredFloating = { enabled: false, items: [...FLOATING_ITEMS] }
 /** 小球圆心（屏幕坐标）：展开/收起都围绕它换窗口，避免收起时跳到展开窗口的几何中心 */
 let anchor: { x: number; y: number } | null = null
@@ -95,6 +99,7 @@ const iconSvg = `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><de
 const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8" />
 <style>
 html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;user-select:none;
+  touch-action:none;overscroll-behavior:none;-webkit-user-select:none;
   font-family:system-ui,"Microsoft YaHei",sans-serif}
 #orb{position:absolute;width:56px;height:56px;box-sizing:border-box;border-radius:50%;background:radial-gradient(circle at 32% 28%,#3a2a20,#140e0b 72%);
   border:1px solid rgba(255,165,58,.45);
@@ -131,21 +136,8 @@ const subjectsEl=document.getElementById('subjects')
 const emptyEl=document.getElementById('empty')
 let corner='lt',items=[],subjects=[],expanded=false,subjectsOpen=false
 let pressed=false,pointerId=0,settled=false,touchPointer=false
-let startX=0,startY=0,lastX=0,lastY=0,moved=false
-let touchRaf=0,pendingTouch=null
+let startX=0,startY=0,lastX=0,lastY=0
 let toggling=false,arcKey=''
-
-// 触屏每帧只送最新一个触点，避免 pointermove 高频把 IPC 打满
-function queueTouch(x,y){
-  pendingTouch={x,y}
-  if(touchRaf) return
-  touchRaf=requestAnimationFrame(()=>{
-    touchRaf=0
-    const p=pendingTouch
-    pendingTouch=null
-    if(p) api.dragTo(p.x,p.y)
-  })
-}
 
 // 收起态窗口 = 球径 + EDGE(8)，展开态 = 380×380：小球统一距外角 GAP(4)。
 // 用 CSS 左右/上下吸附到对应屏幕角，窗口缩放期间由浏览器自动贴住，不依赖 JS 重算 innerWidth，避免先跳位再归位。
@@ -358,22 +350,32 @@ function applyConfig(cfg){
 orb.addEventListener('pointerdown',e=>{
   if(toggling)return
   if(e.pointerType==='mouse'&&e.button!==0)return
-  pressed=true;pointerId=e.pointerId;settled=false;moved=false
-  touchPointer=e.pointerType==='touch'
+  if(e.pointerType!=='mouse'&&e.cancelable)e.preventDefault()
+  pressed=true;pointerId=e.pointerId;settled=false
+  touchPointer=e.pointerType!=='mouse'
   startX=e.screenX;startY=e.screenY;lastX=startX;lastY=startY
   try{orb.setPointerCapture(e.pointerId)}catch{}
   // 展开态/科目面板下按住球是"点击收起"，不进入拖动
   if(expanded||subjectsOpen) return
   if(touchPointer) api.beginDrag(startX,startY); else api.beginDrag()
 })
-orb.addEventListener('pointermove',e=>{
+// 触屏/触控笔：直接把最新触点屏幕坐标送主进程，不再等工作流 rAF，也不在渲染进程做位移阈值过滤。
+// 主进程自己按固定节拍消费最新点，并在松手时用总位移判断是“点击”还是“拖动”。这样手指压下到球开始移动没有
+// 10px 的死区和跳变；非鼠标 pointer 还支持高频 pointerrawupdate（不支持则退回 pointermove）。
+function trackTouch(e){
   if(!pressed||!touchPointer||e.pointerId!==pointerId)return
-  if(Math.abs(e.screenX-startX)+Math.abs(e.screenY-startY)>10) moved=true
-  if(!moved)return
-  lastX=e.screenX;lastY=e.screenY
   if(expanded||subjectsOpen)return
-  queueTouch(lastX,lastY)
-})
+  if(e.cancelable)e.preventDefault()
+  let p=e
+  if(typeof e.getCoalescedEvents==='function'){
+    const list=e.getCoalescedEvents()
+    if(list&&list.length)p=list[list.length-1]
+  }
+  if(p.screenX===lastX&&p.screenY===lastY)return
+  lastX=p.screenX;lastY=p.screenY
+  api.dragTo(lastX,lastY)
+}
+orb.addEventListener('onpointerrawupdate' in window?'pointerrawupdate':'pointermove',trackTouch)
 // 触屏长按不要弹系统右键菜单/选字
 orb.addEventListener('contextmenu',e=>e.preventDefault())
 
@@ -382,12 +384,10 @@ function finishPointer(e,cancel){
   settled=true
   pressed=false;pointerId=0
   if(cancel){
-    if(touchRaf){cancelAnimationFrame(touchRaf);touchRaf=0;pendingTouch=null}
     api.cancelDrag();return
   }
   // 触屏松手前把最后一帧触点补发出去，别丢最后一段位移
   if(touchPointer){
-    if(touchRaf){cancelAnimationFrame(touchRaf);touchRaf=0;pendingTouch=null}
     api.dragTo(lastX,lastY)
   }
   api.endDrag().then(r=>{
@@ -691,18 +691,46 @@ function applyDragTo(px: number, py: number): void {
   if (!win || win.isDestroyed() || !dragStart) return
   const dx = px - dragStart.x
   const dy = py - dragStart.y
-  const limit = dragStart.touch ? TOUCH_THRESHOLD : DRAG_THRESHOLD
-  if (Math.abs(dx) + Math.abs(dy) <= limit) return
-  const nx = Math.round(dragStart.winX + dx)
-  const ny = Math.round(dragStart.winY + dy)
+  // 触屏/触控笔不做启动死区：立即跟手，松手时再用总位移判断是否算点击并回弹到原位。
+  // 鼠标仍保留很小的防抖阈值，避免点击时把球蹭走。
+  if (!dragStart.touch && Math.abs(dx) + Math.abs(dy) <= DRAG_THRESHOLD) return
+  const pos = draggedPosition(px, py)
+  if (!pos) return
+  const nx = pos.x
+  const ny = pos.y
   if (dragPosition && dragPosition.x === nx && dragPosition.y === ny) return
   dragPosition = { x: nx, y: ny }
   win.setPosition(nx, ny, false)
 }
 
-/** 鼠标拖动：读真实光标并移动窗口（主进程自己驱动，不依赖渲染进程 pointermove） */
+/** 当前触点到窗口左上角的映射：用球心做工作区钳制，拖动中球也不会被拖出屏幕/卡到任务栏下。
+ *  触屏/触控笔先扣掉 TOUCH_SLOP，避免越过阈值瞬间球向前跳一截。 */
+function draggedPosition(px: number, py: number): { x: number; y: number } | null {
+  if (!dragStart) return null
+  let dx = px - dragStart.x
+  let dy = py - dragStart.y
+  if (dragStart.touch) {
+    const dist = Math.hypot(dx, dy)
+    if (dist <= TOUCH_SLOP) return null
+    const k = (dist - TOUCH_SLOP) / dist
+    dx *= k
+    dy *= k
+  }
+  const half = halfCollapsed()
+  const center = clampCenter({
+    x: Math.round(dragStart.winX + dx + half),
+    y: Math.round(dragStart.winY + dy + half),
+  })
+  return { x: Math.round(center.x - half), y: Math.round(center.y - half) }
+}
+
+/** 拖动节拍：鼠标读真实光标，触屏/触控笔消费渲染进程送来的最新触点（都不依赖事件逐条移动窗口） */
 function applyDragStep(): void {
-  if (!dragStart || dragStart.touch) return
+  if (!dragStart) return
+  if (dragStart.touch) {
+    applyDragTo(dragStart.lastX, dragStart.lastY)
+    return
+  }
   const cursor = screen.getCursorScreenPoint()
   applyDragTo(cursor.x, cursor.y)
 }
@@ -734,6 +762,7 @@ function registerIpc(): void {
     const ty = Number(payload?.y)
     if (Number.isFinite(tx) && Number.isFinite(ty)) {
       dragStart = { winX: b.x, winY: b.y, x: tx, y: ty, touch: true, lastX: tx, lastY: ty }
+      dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
       logFloating(`drag-begin 输入=触屏 触点=${tx},${ty} 窗口=${b.x},${b.y}`)
       return
     }
@@ -742,10 +771,11 @@ function registerIpc(): void {
     // 收不到按住鼠标时的移动事件，早先的「拖动完全没反应」就是卡在这里。
     const cursor = screen.getCursorScreenPoint()
     dragStart = { winX: b.x, winY: b.y, x: cursor.x, y: cursor.y, touch: false, lastX: cursor.x, lastY: cursor.y }
-    dragTimer = setInterval(applyDragStep, 16)
+    dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
     logFloating(`drag-begin 输入=鼠标 光标=${cursor.x},${cursor.y} 窗口=${b.x},${b.y}`)
   })
-  // 触摸拖动中的触点位置（渲染进程 rAF 节流后送最新一帧）
+  // 触摸拖动中的触点位置：这里只记录最新点，由上面的固定节拍统一移动窗口，
+  // 高频 pointerrawupdate 不会造成 IPC/SetWindowPos 风暴。
   ipcMain.on('floating:drag-move', (_e, payload?: { x?: number; y?: number }) => {
     if (!dragStart || !dragStart.touch) return
     const x = Number(payload?.x)
@@ -753,7 +783,6 @@ function registerIpc(): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
     dragStart.lastX = x
     dragStart.lastY = y
-    applyDragTo(x, y)
   })
   // 取消拖动（pointercancel / 丢失指针捕获）：停在当前位置，不吸附也不跳回起点
   ipcMain.on('floating:drag-cancel', () => {
@@ -785,10 +814,9 @@ function registerIpc(): void {
       clicked = true
       win.setPosition(dragStart.winX, dragStart.winY, false)
     } else {
-      const nx = Math.round(dragStart.winX + dx)
-      const ny = Math.round(dragStart.winY + dy)
-      if (!dragPosition || dragPosition.x !== nx || dragPosition.y !== ny) {
-        win.setPosition(nx, ny, false)
+      const pos = draggedPosition(pointer.x, pointer.y)
+      if (pos && (!dragPosition || dragPosition.x !== pos.x || dragPosition.y !== pos.y)) {
+        win.setPosition(pos.x, pos.y, false)
       }
     }
     dragStart = null
