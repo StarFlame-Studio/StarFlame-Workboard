@@ -39,6 +39,11 @@ function getPubSubBase(): RedisClient | null {
 /** 连接 Redis；失败时静默回退到进程内模式，不影响服务启动 */
 export function initRedis(): Promise<boolean> {
   if (initPromise) return initPromise
+  // REDIS_URL 留空＝显式禁用 Redis，直接走进程内模式（本地开发没装 Redis 时用，省去重连等待）
+  if (!env.redisUrl) {
+    initPromise = Promise.resolve(false)
+    return initPromise
+  }
   initPromise = (async () => {
     const c = createClient({
       url: env.redisUrl,
@@ -135,10 +140,16 @@ export async function publishJson(channel: string, payload: unknown): Promise<vo
 
 /** 新建一个独立 Redis 连接（供 Socket.IO 适配器等需要独立连接的组件使用） */
 export async function createRedisClient(): Promise<RedisClient | null> {
+  // initRedis() 已判定 Redis 不可用（或地址留空）时直接返回 null：
+  // 独立连接默认会无限重连，而 initSocket() 会 await 这里 —— 没装 Redis 的机器上服务会永远起不来。
+  if (!available || !env.redisPubSubUrl) return null
   try {
     const c = createClient({
       url: env.redisPubSubUrl,
-      socket: { connectTimeout: 2000 },
+      socket: {
+        connectTimeout: 2000,
+        reconnectStrategy: (retries) => (retries > 2 ? false : 200),
+      },
     })
     c.on('error', () => {
       // 独立连接错误不刷屏

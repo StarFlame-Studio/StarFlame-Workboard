@@ -373,7 +373,9 @@ const props = withDefaults(defineProps<GlassSurfaceProps>(), {
   greenOffset: 10,
   blueOffset: 20,
   xChannel: 'R',
-  yChannel: 'G',
+  // 位移贴图的水平渐变在 R、竖直渐变在 B（蓝色渐变），竖直方向必须取 B：
+  // 取 G 时只有中性灰块边缘参与竖直位移，顶部与底部圆角弯折方向不一致（底部圆角发鼓/漏色）。
+  yChannel: 'B',
   mixBlendMode: 'difference',
   refraction: true,
   renderer: 'auto',
@@ -428,7 +430,9 @@ const generateDisplacementMap = () => {
   const svgContent = `
       <svg width="${rasterWidth}" height="${rasterHeight}" viewBox="0 0 ${actualWidth} ${actualHeight}" xmlns="http://www.w3.org/2000/svg">
         <defs>
-          <linearGradient id="${redGradId}" x1="100%" y1="0%" x2="0%" y2="0%">
+          <!-- 水平渐变成左透明右红：配合负的 displacementScale，左右两侧采样的都是卡片内部，
+               与上下方向一致，边缘折射会顺着中间玻璃连续过渡，而不是从卡片外拉一条错位带。 -->
+          <linearGradient id="${redGradId}" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="#0000"/>
             <stop offset="100%" stop-color="red"/>
           </linearGradient>
