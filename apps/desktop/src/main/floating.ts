@@ -109,10 +109,14 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
 #orb svg{width:38px;height:38px;pointer-events:none;filter:drop-shadow(0 2px 6px rgba(244,81,30,.35))}
 .arc-btn{position:absolute;box-sizing:border-box;width:68px;height:68px;padding:0;border-radius:50%;border:1px solid rgba(255,165,58,.34);
   background:rgba(26,19,16,.95);color:#F7E9DC;font-size:12px;display:flex;flex-direction:column;align-items:center;
-  justify-content:center;gap:2px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;transform:scale(.72);
-  transition:opacity .16s ease,transform .16s ease;pointer-events:none}
-body.open .arc-btn{opacity:1;transform:scale(1);pointer-events:auto}
-body.closing .arc-btn{opacity:0;transform:scale(.9)}
+  justify-content:center;gap:2px;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;
+  transform:translate(var(--dx,0px),var(--dy,0px)) scale(.35);
+  transition:opacity .18s ease var(--out-delay,0ms),transform .24s cubic-bezier(.4,0,.2,1) var(--out-delay,0ms);
+  pointer-events:none;will-change:transform,opacity}
+body.open .arc-btn{opacity:1;transform:translate(0,0) scale(1);pointer-events:auto;
+  transition:opacity .2s ease var(--in-delay,0ms),transform .3s cubic-bezier(.16,1,.3,1) var(--in-delay,0ms)}
+body.closing .arc-btn{opacity:0;transform:translate(var(--dx,0px),var(--dy,0px)) scale(.35);
+  transition:opacity .18s ease var(--out-delay,0ms),transform .24s cubic-bezier(.4,0,.2,1) var(--out-delay,0ms)}
 .glyph{font-size:15px;line-height:1;color:#FFB264}
 #subjects{position:absolute;width:238px;padding:10px;border-radius:20px;background:rgba(20,15,12,.97);
   border:1px solid rgba(255,165,58,.3);display:none;grid-template-columns:1fr 1fr;gap:8px;max-height:252px;
@@ -218,12 +222,24 @@ function renderArc(force){
   arcKey=key
   const list=items.filter(k=>LEGEND[k])
   const {rects}=menuLayout(list)
+  // 展开时按钮从球心由内向外飞出，收起时由外向内收回；按距球心的远近分层延迟
+  const atLeft=corner.indexOf('l')===0, atTop=corner.indexOf('t')===1
+  const ocx=atLeft?GAP+ORB/2:SIZE-GAP-ORB/2
+  const ocy=atTop?GAP+ORB/2:SIZE-GAP-ORB/2
+  const dists=list.map((_,i)=>Math.hypot(rects[i].left+34-ocx,rects[i].top+34-ocy))
+  const tiers=[...new Set(dists.map(d=>Math.round(d)))].sort((a,b)=>a-b)
   list.forEach((kind,i)=>{
     const el=document.createElement('button')
     el.className='arc-btn'
     el.innerHTML='<span class="glyph">'+LEGEND[kind][0]+'</span><span>'+LEGEND[kind][1]+'</span>'
     el.style.left=rects[i].left+'px'
     el.style.top=rects[i].top+'px'
+    const cx=rects[i].left+34, cy=rects[i].top+34
+    const tier=tiers.indexOf(Math.round(dists[i]))
+    el.style.setProperty('--dx',(ocx-cx)+'px')
+    el.style.setProperty('--dy',(ocy-cy)+'px')
+    el.style.setProperty('--in-delay',(tier*35)+'ms')
+    el.style.setProperty('--out-delay',((tiers.length-1-tier)*30)+'ms')
     el.addEventListener('click',ev=>{ev.stopPropagation();choose(kind)})
     document.body.appendChild(el)
   })
@@ -290,7 +306,7 @@ async function setExpandedState(next){
   }else{
     document.body.classList.remove('open')
     document.body.classList.add('closing')
-    await sleep(170)
+    await sleep(330)
     await api.setExpanded(false)
     await waitForResized(false)
     expanded=false
