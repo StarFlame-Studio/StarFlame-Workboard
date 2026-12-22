@@ -474,6 +474,9 @@
 .mdi-file-pdf-box::before {
   content: "\F0226";
 }
+.mdi-filmstrip::before {
+  content: "\F0230";
+}
 .mdi-flag-plus::before {
   content: "\F0B9A";
 }
@@ -542,9 +545,6 @@
 }
 .mdi-image-outline::before {
   content: "\F0976";
-}
-.mdi-image-plus::before {
-  content: "\F087C";
 }
 .mdi-image-search::before {
   content: "\F0977";
@@ -893,6 +893,9 @@
 }
 .mdi-upload::before {
   content: "\F0552";
+}
+.mdi-video-outline::before {
+  content: "\F0BDC";
 }
 .mdi-view-dashboard-edit-outline::before {
   content: "\F1948";
