@@ -586,6 +586,14 @@ const group = {
 
 const settings = reactive<Record<string, unknown>>({})
 
+// 本机大值（本地背景图、动态壁纸视频 Blob）由 bootstrap 在挂载后从 IndexedDB 异步补读；
+// 补读完成会把 localSettings 整体换成新对象，这里同步进设置模型，设置页刷新后能立刻看到预览
+watch(localSettings, (local) => {
+  for (const [key, value] of Object.entries(local)) {
+    if (isLocalSettingKey(key)) settings[key] = value
+  }
+})
+
 /** 自定义时间源的前端即时校验提示 */
 const timeSyncHintType = computed<'warning' | 'error' | 'info'>(() => {
   if (settings['timeSync.source'] !== 'custom') return 'info'

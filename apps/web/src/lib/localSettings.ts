@@ -8,8 +8,10 @@
  * 存储分两层：
  * - 普通设置写 localStorage（同步读，首屏就能用）；
  * - `background.imageData` 是最大 10MB 图片的 data URL（约 13.6M 字符），
- *   远超 localStorage 约 5MB 的配额，必须写 IndexedDB，否则刷新就丢。
- *   IndexedDB 是异步的，由 bootstrap 在挂载后调用 hydrateLocalSettings() 补读。
+ *   `background.videoData` 是动态壁纸的视频 Blob（可能几十 MB），
+ *   都远超 localStorage 约 5MB 的配额，必须写 IndexedDB，否则刷新就丢。
+ *   IndexedDB 是异步的，由 bootstrap 在挂载后调用 hydrateLocalSettings() 补读；
+ *   `localSettingsHydrated` 标记补读是否完成，供需要区分「还没读完」和「确实没有」的页面使用。
  *
  * theme.mode（明亮/暗黑）是更早就本地化的设置，由 lib/theme.ts 用 `sf.themeMode` 单独管理，
  * 这里刻意跳过它，避免两份存储互相打架。
@@ -27,7 +29,7 @@ const PREFIX = 'sf.setting.'
 /** 由 theme.ts 单独管理的本机设置，不参与这里的读写 */
 const EXCLUDED = new Set(['theme.mode'])
 /** 体积可能撑爆 localStorage 的键：改存 IndexedDB */
-const LARGE_KEYS = new Set(['background.imageData'])
+const LARGE_KEYS = new Set(['background.imageData', 'background.videoData'])
 
 const IDB_NAME = 'sf-local-settings'
 const IDB_STORE = 'values'
@@ -163,6 +165,12 @@ function readLocal(): Record<string, unknown> {
 /** 当前本机设置（响应式）：设置页写入、看板读取，切页面不丢 */
 export const localSettings = ref<Record<string, unknown>>(readLocal())
 
+/**
+ * IndexedDB 里的大值（背景图 data URL、动态壁纸视频 Blob）是否已经补读完成。
+ * 首屏同步读到的是不含大值的 localSettings；需要判断「视频还没读完」还是「确实没有视频」时看它。
+ */
+export const localSettingsHydrated = ref(false)
+
 /** 这个 key 是否是本机设置（由 settingDefs 的 local 标记决定） */
 export function isLocalSettingKey(key: string): boolean {
   if (EXCLUDED.has(key)) return false
@@ -196,9 +204,13 @@ export function writeLocalSetting(key: string, value: unknown): void {
  * localStorage 是同步的，IndexedDB 不是，所以首屏先渲染不含背景图的一帧，读到后由响应式补上。
  */
 export async function hydrateLocalSettings(): Promise<void> {
-  if (!hasIdb()) return
+  if (!hasIdb()) {
+    localSettingsHydrated.value = true
+    return
+  }
   const patch: Record<string, unknown> = {}
-  for (const key of LARGE_KEYS) {
+  try {
+    for (const key of LARGE_KEYS) {
     // 老版本把大图塞在 localStorage 里：迁移到 IndexedDB 后删除，避免配额被占满
     const legacy = (() => {
       try {
@@ -219,11 +231,15 @@ export async function hydrateLocalSettings(): Promise<void> {
     }
     if (value !== undefined) patch[key] = value
   }
-  if (Object.keys(patch).length > 0) localSettings.value = { ...localSettings.value, ...patch }
+    if (Object.keys(patch).length > 0) localSettings.value = { ...localSettings.value, ...patch }
+  } finally {
+    localSettingsHydrated.value = true
+  }
 }
 
 /** 重新从本地读取（切换账号/清缓存后用） */
 export function reloadLocalSettings(): void {
+  localSettingsHydrated.value = false
   localSettings.value = readLocal()
   void hydrateLocalSettings()
 }

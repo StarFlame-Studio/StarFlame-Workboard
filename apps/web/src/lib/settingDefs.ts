@@ -146,9 +146,11 @@ export const SETTING_DEFS: SettingDef[] = [
   bool('randomPicker.excludeExcluded', '排除不参与学生', true, 'mdi-account-cancel-outline', '不抽取不参与学生'),
 
   // ---- 背景 background.* ----
-  bool('background.enabled', '启用自定义背景', false, 'mdi-toggle-switch-outline', '使用图片作为大屏背景'),
+  bool('background.enabled', '启用自定义背景', false, 'mdi-toggle-switch-outline', '使用图片或动态壁纸作为大屏背景'),
   text('background.url', '背景图地址', '', 'mdi-link-variant', '必须是 https 图片地址'),
   text('background.imageData', '本地背景图', '', 'mdi-image-outline', '本地上传的图片（data URL）'),
+  text('background.videoInfo', '本地动态壁纸', '', 'mdi-filmstrip', '本地上传视频解析出的元数据与封面（JSON）'),
+  text('background.videoData', '本地动态壁纸视频', '', 'mdi-video-outline', '本地上传的视频壁纸（Blob 存 IndexedDB）'),
   num('background.blur', '模糊程度', 10, 0, 40, 1, 'mdi-blur', '单位：px'),
   num('background.opacity', '遮罩不透明度', 30, 0, 90, 5, 'mdi-circle-opacity', '单位：%'),
   { key: 'background.gallery', title: '壁纸图库', desc: '从内置壁纸中单选/多选，可开启每天轮换', icon: 'mdi-image', type: 'json', default: { enabled: false, daily: true, ids: [] } },

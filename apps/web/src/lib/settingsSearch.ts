@@ -122,7 +122,7 @@ const ALIASES: Record<string, string[]> = {
   'notification.speakVolume': ['朗读', '音量'],
   'notification.speakDuckVolume': ['朗读', '系统音量', '自动调音量'],
   'theme.card': ['玻璃', '材质', '液态', '磨砂', '卡片外观'],
-  'background.enabled': ['壁纸', '背景图', '背景'],
+  'background.enabled': ['壁纸', '背景图', '背景', '视频', '动态壁纸', '上传视频'],
   'display.showExamScheduleButton': ['考试', '考试看板'],
   'display.showAttendance': ['出勤', '考勤'],
   'display.lateStudentsArePresent': ['迟到', '出勤', '考勤'],

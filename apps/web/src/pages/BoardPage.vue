@@ -1,16 +1,39 @@
 <template>
-  <template v-if="bg.enabled && wallpaperUrl && wallpaperDisplayUrl">
-    <div class="bg-image" :style="bgImageStyle" />
+  <template v-if="bg.enabled && wallpaperVisible">
+    <!-- 动态壁纸：本地上传的视频（Blob → object URL），静音循环 -->
+    <video
+      v-if="bgVideoActive && videoWallpaperUrl && !videoPlaybackFailed"
+      ref="wallpaperVideoEl"
+      class="bg-video"
+      :src="videoWallpaperUrl"
+      :poster="bgVideoPoster || undefined"
+      :style="bgVideoStyle"
+      aria-hidden="true"
+      autoplay
+      disablePictureInPicture
+      loop
+      muted
+      playsinline
+      preload="auto"
+      @loadeddata="onWallpaperVideoReady"
+      @error="onWallpaperVideoError"
+    ></video>
+    <!-- 动态壁纸的封面兜底：IndexedDB 视频还没补读完，或视频解码失败时 -->
+    <div v-else-if="bgVideoMode && bgVideoPoster" class="bg-image" :style="bgPosterStyle" />
+    <!-- 图片壁纸 -->
+    <div v-else-if="!bgVideoMode" class="bg-image" :style="bgImageStyle" />
     <div class="bg-overlay" :style="bgOverlayStyle" />
-    <!-- 共享 WebGL 需要一张真实 <img> 当纹理源；只参与采样，肉眼不可见 -->
+    <!-- 共享 WebGL 需要一张真实 <img> 当纹理源；只参与采样，肉眼不可见。
+         动态壁纸在 WebGL 折射模式下用封面帧采样（SVG 模式直接折射实时视频）。 -->
     <img
-      v-if="backdropReady"
+      v-if="glassBackdropSrc"
       ref="glassBackdropEl"
       alt=""
       aria-hidden="true"
       class="bg-image bg-image--source"
-      :src="wallpaperBlobUrl"
+      :src="glassBackdropSrc"
       @error="onBackdropImageError"
+      @load="onGlassBackdropLoad"
     />
   </template>
 
@@ -886,7 +909,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue'
 import { useDisplay } from 'vuetify'
 import type { ExamItem, ExamSubjectItem, GlobalAnnouncementItem, NoticeItem, NoticeReplyItem, StudentItem, SubjectInfo } from '@starflame/shared'
 import { getData, patchData, postData } from '@/lib/api'
@@ -908,7 +931,7 @@ import { captureSnapshot, discardPending, ds, flushPending } from '@/lib/dataSou
 import { initOffline, offlineUi, retryNow, setOfflineNotify, setOfflineReloadHandler } from '@/lib/offline'
 import { applyTheme, currentTheme, toggleTheme, type ThemeMode } from '@/lib/theme'
 import { applyCardTheme, cardThemeMode, cardThemeSetting } from '@/lib/cardTheme'
-import { localSettings, writeLocalSetting } from '@/lib/localSettings'
+import { localSettings, localSettingsHydrated, writeLocalSetting } from '@/lib/localSettings'
 import { isSmallDeviceMode, settingsCloudSyncEnabled } from '@/lib/settingsScope'
 import { applyLiquidGlassSettings } from '@/lib/liquidGlassSettings'
 
@@ -997,6 +1020,7 @@ import { readBellOffsetConfig } from '@/lib/bellOffset'
 import { timeCardRotationFromSettings } from '@/lib/timeCardRotation'
 import { useWallpaperDay } from '@/lib/useWallpaperDay'
 import { ensureWallpaperSources, resolveGalleryWallpaper, resolveWallpaperSource } from '@/lib/wallpaperSources'
+import { captureVideoPosterFrame } from '@/lib/videoWallpaper'
 import {
   backgroundSetting,
   boolSetting,
@@ -1774,10 +1798,68 @@ const weeklySchedule = computed<
     : {}
 })
 
-// 背景设置（图片 + 模糊 + 遮罩） background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）。
+// 背景设置（图片 / 动态壁纸视频 + 模糊 + 遮罩） background.* 是本机设置：以 localSettings 为准，云端旧值只做兜底（换设备时还能看到原背景）。
 const bg = computed(() => backgroundSetting({ ...settings.value, ...localSettings.value }))
 
 const wallpaperDay = useWallpaperDay()
+
+/** 本地上传的动态壁纸：视频 Blob 转成当前页面的 object URL；封面用于补读/解码失败兜底 */
+const videoWallpaperUrl = ref('')
+const videoPosterOverride = ref('')
+const videoPlaybackFailed = ref(false)
+const wallpaperVideoEl = ref<HTMLVideoElement | null>(null)
+
+watch(
+  () => bg.value.video,
+  (blob) => {
+    videoPlaybackFailed.value = false
+    videoPosterOverride.value = ''
+    if (videoWallpaperUrl.value) URL.revokeObjectURL(videoWallpaperUrl.value)
+    videoWallpaperUrl.value = blob ? URL.createObjectURL(blob) : ''
+  },
+  { immediate: true },
+)
+
+const galleryWallpaper = computed(() => resolveGalleryWallpaper(bg.value.gallery, wallpaperDay.value))
+/** 本地视频壁纸真正可用（Blob 已补读出来，且没有启用壁纸图库覆盖） */
+const bgVideoActive = computed(() => Boolean(bg.value.video) && !galleryWallpaper.value)
+/** 首屏 IndexedDB 还没补读完：先按元数据里的封面占位，避免闪一下图片/纯色背景 */
+const bgVideoPending = computed(
+  () => Boolean(bg.value.videoInfo) && !bg.value.video && !galleryWallpaper.value && !localSettingsHydrated.value,
+)
+const bgVideoMode = computed(() => bgVideoActive.value || bgVideoPending.value)
+const bgVideoPoster = computed(() => bg.value.videoInfo?.poster || videoPosterOverride.value)
+
+function syncWallpaperVideoPlayback(): void {
+  const video = wallpaperVideoEl.value
+  if (!video) return
+  if (document.hidden || !bg.value.enabled) video.pause()
+  else void video.play().catch(() => undefined)
+}
+function onWallpaperVideoReady(): void {
+  const video = wallpaperVideoEl.value
+  if (!video) return
+  if (!bgVideoPoster.value) {
+    const poster = captureVideoPosterFrame(video)
+    if (poster) videoPosterOverride.value = poster
+  }
+  syncWallpaperVideoPlayback()
+}
+function onWallpaperVideoError(): void {
+  const video = wallpaperVideoEl.value
+  // 只处理当前元素仍处于错误状态的情况（切换 src 时旧资源的中止事件不应误判新视频失败）
+  if (video?.error) videoPlaybackFailed.value = true
+}
+
+watch(
+  [videoWallpaperUrl, () => bg.value.enabled],
+  async () => {
+    videoPlaybackFailed.value = false
+    await nextTick()
+    syncWallpaperVideoPlayback()
+  },
+)
+
 /** 采样图加载失败：撤掉元素，避免浏览器显示破图标 */
 function onBackdropImageError(): void {
   glassBackdrop.value = null
@@ -1796,6 +1878,7 @@ function refreshWallpaperSources(): void {
   })
 }
 function onWallpaperSourcesVisible(): void {
+  syncWallpaperVideoPlayback()
   if (!document.hidden) refreshWallpaperSources()
 }
 window.addEventListener('focus', refreshWallpaperSources)
@@ -1803,13 +1886,26 @@ document.addEventListener('visibilitychange', onWallpaperSourcesVisible)
 
 const wallpaperUrl = computed(() => {
   void wallpaperSourceEpoch.value
-  const fromGallery = resolveGalleryWallpaper(bg.value.gallery, wallpaperDay.value)
-  if (fromGallery) return fromGallery.url
+  if (galleryWallpaper.value) return galleryWallpaper.value.url
+  if (bgVideoMode.value) return ''
   return resolveWallpaperSource(bg.value.url, wallpaperDay.value).url
 })
 
+const wallpaperVisible = computed(
+  () => bgVideoMode.value || Boolean(wallpaperUrl.value && wallpaperDisplayUrl.value),
+)
+
 const bgImageStyle = computed(() => ({
   backgroundImage: 'url(' + wallpaperDisplayUrl.value + ')',
+  filter: 'blur(' + bg.value.blur + 'px)',
+}))
+
+const bgPosterStyle = computed(() => ({
+  backgroundImage: bgVideoPoster.value ? 'url("' + bgVideoPoster.value + '")' : undefined,
+  filter: 'blur(' + bg.value.blur + 'px)',
+}))
+
+const bgVideoStyle = computed(() => ({
   filter: 'blur(' + bg.value.blur + 'px)',
 }))
 
@@ -1839,14 +1935,27 @@ watch(
 )
 
 const glassBackdropEl = ref<HTMLImageElement | null>(null)
+/** WebGL 共享画布采样源：图片壁纸用同源 blob；动态壁纸用封面帧（WebGL 不感知视频帧） */
+const glassBackdropSrc = computed(() => {
+  if (liquidGlassRenderer.value !== 'webgl') return ''
+  if (bgVideoMode.value) return bgVideoPoster.value
+  return backdropReady.value ? wallpaperBlobUrl.value : ''
+})
+function onGlassBackdropLoad(): void {
+  // 采样图解码完成后主动重绘一次，避免共享画布停在首次挂载时的空白帧
+  requestRedraw()
+}
 watch(
   glassBackdropEl,
   (el) => {
     glassBackdrop.value = el
-    if (el) requestRedraw()
+    requestRedraw()
   },
   { immediate: true, flush: 'post' },
 )
+watch(glassBackdropSrc, () => {
+  requestRedraw()
+})
 
 // 遮罩暗度与壁纸模糊：WebGL 只采到纯壁纸，要按同样的暗度和模糊才能和页面一致
 watch(
@@ -1894,7 +2003,7 @@ watch(wallpaperSamplingBlocked, (blocked) => {
  */
 watchEffect(() => {
   if (typeof document === 'undefined') return
-  const flat = cardThemeMode.value === 'liquid' && !(bg.value.enabled && wallpaperUrl.value)
+  const flat = cardThemeMode.value === 'liquid' && !(bg.value.enabled && (wallpaperUrl.value || bgVideoMode.value))
   document.documentElement.classList.toggle('sf-glass-flat', flat)
 })
 
@@ -1904,9 +2013,12 @@ watchEffect(() => {
  * 只差壁纸就切内容，会先露出没有壁纸的浅色底——就是那 0.1 秒白闪。
  * 壁纸失败或超时也照常出内容，不会把看板挡死。
  */
-const wallpaperSettled = computed(
-  () => !bg.value.enabled || !wallpaperUrl.value || Boolean(wallpaperDisplayUrl.value),
-)
+const wallpaperSettled = computed(() => {
+  if (!bg.value.enabled) return true
+  if (bgVideoPending.value) return false
+  if (bgVideoActive.value) return true
+  return !wallpaperUrl.value || Boolean(wallpaperDisplayUrl.value)
+})
 
 function revealBoard(): void {
   if (!skeletonMounted.value) return
@@ -3076,6 +3188,9 @@ onBeforeUnmount(() => {
   wallpaperSeq += 1
   // 释放当前与所有待释放的 blob，避免反复进出页面累积
   if (wallpaperBlobUrl.value) URL.revokeObjectURL(wallpaperBlobUrl.value)
+  wallpaperVideoEl.value?.pause()
+  if (videoWallpaperUrl.value) URL.revokeObjectURL(videoWallpaperUrl.value)
+  videoWallpaperUrl.value = ''
   for (const url of pendingRevoke) URL.revokeObjectURL(url)
   pendingRevoke.clear()
   window.clearTimeout(revealFallbackTimer)
@@ -3425,7 +3540,7 @@ onBeforeUnmount(() => {
   }
 }
 
-.bg-image,.bg-overlay {
+.bg-image,.bg-overlay,.bg-video {
   position: fixed;
   inset: 0;
   z-index: 0;
@@ -3436,6 +3551,15 @@ onBeforeUnmount(() => {
   background-size: cover;
   background-position: center;
   transform: scale(1.05);
+}
+
+.bg-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  transform: scale(1.05);
+  background: #000;
 }
 
 .bg-overlay {

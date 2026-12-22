@@ -31,6 +31,20 @@
         <!-- 预览 -->
         <div class="preview-area mb-6" :style="previewContainerStyle">
           <div class="preview-bg" :style="previewBgStyle" />
+          <video
+            v-if="previewVideoActive && previewVideoUrl"
+            ref="previewVideoEl"
+            class="preview-video"
+            :src="previewVideoUrl"
+            :poster="videoInfo?.poster || undefined"
+            :style="previewVideoStyle"
+            autoplay
+            disablePictureInPicture
+            loop
+            muted
+            playsinline
+            preload="auto"
+          ></video>
           <div class="preview-overlay" :style="previewOverlayStyle" />
           <div class="preview-text">背景预览</div>
         </div>
@@ -58,32 +72,58 @@
             placeholder="https://example.com/background.jpg"
             prepend-inner-icon="mdi-link"
             variant="outlined"
-            @update:model-value="(v) => update('background.url', String(v ?? ''))"
+            @update:model-value="(v) => setUrlSource(String(v ?? ''))"
           />
         </div>
 
         <div v-else-if="imageSource === 'upload'" class="mb-4">
           <div
             class="upload-area rounded-xl pa-6 text-center mb-3"
-            :class="{ 'upload-hover': isDragging }"
+            :class="{ 'upload-hover': isDragging, 'upload-area--busy': parsingVideo }"
             @dragover.prevent="isDragging = true"
             @dragleave="isDragging = false"
             @drop.prevent="handleDrop"
             @click="triggerFileInput"
           >
-            <v-icon class="mb-2" color="primary" size="40">mdi-image-plus</v-icon>
-            <div class="text-body-2">点击或拖拽图片到此处上传</div>
-            <div class="text-caption text-medium-emphasis mt-1">支持 JPG、PNG、WebP、GIF（最大 10MB，建议小于 2MB）</div>
-            <input ref="fileInput" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
+            <v-icon class="mb-2" color="primary" size="40">mdi-upload</v-icon>
+            <div class="text-body-2">{{ parsingVideo ? '正在解析视频…' : '点击或拖拽图片 / 视频到此处上传' }}</div>
+            <div class="text-caption text-medium-emphasis mt-1">
+              图片：JPG、PNG、WebP、GIF（最大 10MB，建议小于 2MB）<br />
+              视频：MP4、WebM（最大 100MB，自动解析为动态壁纸）
+            </div>
+            <input
+              ref="fileInput"
+              accept="image/*,video/mp4,video/webm,video/ogg"
+              style="display: none"
+              type="file"
+              @change="handleFileChange"
+            />
           </div>
+
+          <v-progress-linear v-if="parsingVideo" class="mb-2" color="primary" indeterminate rounded />
 
           <v-alert v-if="uploadWarning" class="mb-2" density="compact" icon="mdi-alert" type="warning" variant="tonal">
             {{ uploadWarning }}
           </v-alert>
 
-          <div v-if="imageData" class="d-flex align-center" style="gap: 8px">
+          <div v-if="videoBlob || videoInfo" class="local-upload-row">
+            <v-chip color="success" prepend-icon="mdi-filmstrip" size="small">已上传动态壁纸</v-chip>
+            <span class="local-upload-meta text-caption text-medium-emphasis">
+              {{ videoInfo?.name || '本地视频' }}
+              <template v-if="videoInfo">
+                · {{ videoInfo.width }}×{{ videoInfo.height }} · {{ formatVideoDuration(videoInfo.duration) }}
+                <template v-if="videoInfo.size"> · {{ formatVideoSize(videoInfo.size) }}</template>
+              </template>
+            </span>
+            <v-btn color="error" prepend-icon="mdi-delete" size="small" variant="text" @click="clearVideo">清除</v-btn>
+          </div>
+          <div v-else-if="imageData" class="d-flex align-center" style="gap: 8px">
             <v-chip color="success" prepend-icon="mdi-check-circle" size="small">已上传本地图片</v-chip>
             <v-btn color="error" prepend-icon="mdi-delete" size="small" variant="text" @click="update('background.imageData', '')">清除</v-btn>
+          </div>
+
+          <div v-if="videoBlob || videoInfo" class="text-caption text-medium-emphasis mt-1">
+            动态壁纸在本机静音循环播放，仅保存在当前设备；大屏播放不需要联网。
           </div>
         </div>
 
@@ -225,7 +265,7 @@
         <v-divider class="my-5" />
 
         <div class="text-caption text-medium-emphasis mb-3">
-          背景图是本机设置：只保存在当前这台设备上，不同步云端。改动即时生效。
+          背景图片 / 动态壁纸是本机设置：只保存在当前这台设备上，不同步云端。改动即时生效。
         </div>
         <div class="d-flex justify-end" style="gap: 12px">
           <v-btn prepend-icon="mdi-restore" variant="text" @click="resetAll">重置</v-btn>
@@ -236,7 +276,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   ALL_WALLPAPERS,
   dynamicWallpaperSources,
@@ -249,6 +289,16 @@ import {
   type DynamicWallpaperSource,
   type GalleryWallpaperConfig,
 } from '@/lib/wallpaperSources'
+import {
+  VIDEO_WALLPAPER_RECOMMEND_BYTES,
+  formatVideoDuration,
+  formatVideoSize,
+  isBlobValue,
+  parseVideoWallpaper,
+  parseVideoWallpaperInfo,
+  resolveVideoMime,
+  type VideoWallpaperInfo,
+} from '@/lib/videoWallpaper'
 
 const props = defineProps<{ model: Record<string, unknown> }>()
 const emit = defineEmits<{
@@ -265,6 +315,31 @@ onMounted(async () => {
 })
 const uploadWarning = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
+const parsingVideo = ref(false)
+const previewVideoEl = ref<HTMLVideoElement | null>(null)
+const previewVideoUrl = ref('')
+
+/** 本地上传的动态壁纸视频（Blob 存 IndexedDB；异步补读完成前为 null） */
+const videoBlob = computed<Blob | null>(() => {
+  const value = props.model['background.videoData']
+  return isBlobValue(value) && value.size > 0 ? value : null
+})
+const videoInfo = computed<VideoWallpaperInfo | null>(() => parseVideoWallpaperInfo(props.model['background.videoInfo']))
+
+watch(
+  videoBlob,
+  (blob) => {
+    if (previewVideoUrl.value) URL.revokeObjectURL(previewVideoUrl.value)
+    previewVideoUrl.value = blob ? URL.createObjectURL(blob) : ''
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  previewVideoEl.value?.pause()
+  if (previewVideoUrl.value) URL.revokeObjectURL(previewVideoUrl.value)
+  previewVideoUrl.value = ''
+})
 
 const enabled = computed(() => Boolean(props.model['background.enabled']))
 const url = computed(() => String(props.model['background.url'] ?? ''))
@@ -297,6 +372,7 @@ const activeOnlineSourceId = computed(() => {
 const activeOnlineSourceName = computed(() => onlineWallpaperSource(activeOnlineSourceId.value)?.name ?? '')
 
 function selectOnlineSource(id: string): void {
+  clearLocalUploads()
   update('background.gallery', { ...galleryConfig.value, enabled: false })
   update('background.enabled', true)
   update('background.url', onlineWallpaperToken(id))
@@ -304,15 +380,47 @@ function selectOnlineSource(id: string): void {
 
 function shuffleOnline(): void {
   if (!activeOnlineSourceId.value) return
+  clearLocalUploads()
+  update('background.gallery', { ...galleryConfig.value, enabled: false })
   update('background.enabled', true)
   update('background.url', onlineWallpaperToken(activeOnlineSourceId.value, String(Date.now())))
 }
 
+/** 切到网络地址 / 在线随机来源时清掉本地上传，避免它们继续覆盖新选中的来源 */
+function clearLocalUploads(): void {
+  if (imageData.value) update('background.imageData', '')
+  if (videoBlob.value || videoInfo.value) {
+    update('background.videoData', '')
+    update('background.videoInfo', '')
+  }
+}
+
+function setUrlSource(value: string): void {
+  update('background.url', value)
+  if (value.trim()) clearLocalUploads()
+}
+
+const previewHasGallery = computed(() => {
+  const config = galleryConfig.value
+  return config.enabled && config.ids.length > 0
+})
+
+const previewVideoActive = computed(() => {
+  if (previewHasGallery.value) return false
+  return Boolean(videoBlob.value || videoInfo.value)
+})
+
+const previewVideoStyle = computed(() => ({
+  filter: 'blur(' + blur.value + 'px)',
+  transform: 'scale(1.06)',
+}))
+
 const previewImage = computed(() => {
-  if (galleryConfig.value.enabled && galleryConfig.value.ids.length) {
+  if (previewHasGallery.value) {
     const first = ALL_WALLPAPERS.find(w => w.id === galleryConfig.value.ids[0])
     if (first) return first.url
   }
+  if (previewVideoActive.value) return videoInfo.value?.poster || ''
   if (url.value.startsWith('builtin-wallpaper:')) {
     return resolveWallpaperSource(url.value, localWallpaperDate(new Date())).url
   }
@@ -345,16 +453,55 @@ function resetAll(): void {
   update('background.enabled', false)
   update('background.url', '')
   update('background.imageData', '')
+  update('background.videoData', '')
+  update('background.videoInfo', '')
   update('background.blur', 10)
   update('background.opacity', 30)
   update('background.gallery', { enabled: false, daily: true, ids: [] })
 }
 
 function triggerFileInput(): void {
+  if (parsingVideo.value) return
   fileInput.value?.click()
 }
 
-function readFile(file: File): void {
+/** 上传并解析视频为动态壁纸 */
+async function uploadVideo(file: File): Promise<void> {
+  parsingVideo.value = true
+  uploadWarning.value = ''
+  try {
+    const info = await parseVideoWallpaper(file)
+    update('background.videoData', file)
+    update('background.videoInfo', info)
+    update('background.imageData', '')
+    if (galleryConfig.value.enabled) setGallery({ enabled: false })
+    update('background.enabled', true)
+    uploadWarning.value =
+      info.size > VIDEO_WALLPAPER_RECOMMEND_BYTES
+        ? '视频较大（' + formatVideoSize(info.size) + '），大屏首次加载可能稍慢，建议压缩到 30MB 以内'
+        : ''
+  } catch (error) {
+    uploadWarning.value = error instanceof Error ? error.message : '视频解析失败，请换一个视频重试'
+  } finally {
+    parsingVideo.value = false
+  }
+}
+
+function clearVideo(): void {
+  if (parsingVideo.value) return
+  update('background.videoData', '')
+  update('background.videoInfo', '')
+  uploadWarning.value = ''
+}
+
+async function readFile(file: File): Promise<void> {
+  if (parsingVideo.value) return
+  uploadWarning.value = ''
+  // 视频：解析分辨率 / 时长 / 封面后作为动态壁纸
+  if (resolveVideoMime(file)) {
+    await uploadVideo(file)
+    return
+  }
   // 上限 10MB：图片会转成 data URL 存在本机 IndexedDB，太大既占本机存储也拖慢大屏首屏
   if (file.size > 10 * 1024 * 1024) {
     uploadWarning.value = '图片超过 10MB，请压缩后再上传'
@@ -366,21 +513,28 @@ function readFile(file: File): void {
       ? '图片较大（超过 2MB），大屏加载时可能出现卡顿，建议压缩到 2MB 以内'
       : ''
   const reader = new FileReader()
-  reader.onload = () => update('background.imageData', String(reader.result ?? ''))
+  reader.onload = () => {
+    update('background.imageData', String(reader.result ?? ''))
+    update('background.videoData', '')
+    update('background.videoInfo', '')
+    if (galleryConfig.value.enabled) setGallery({ enabled: false })
+    update('background.enabled', true)
+  }
   reader.readAsDataURL(file)
 }
 
 function handleFileChange(event: Event): void {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
-  if (file) readFile(file)
+  if (file) void readFile(file)
   target.value = ''
 }
 
 function handleDrop(event: DragEvent): void {
   isDragging.value = false
+  if (parsingVideo.value) return
   const file = event.dataTransfer?.files?.[0]
-  if (file) readFile(file)
+  if (file) void readFile(file)
 }
 </script>
 
@@ -437,6 +591,30 @@ function handleDrop(event: DragEvent): void {
   opacity: 0.85;
 }
 
+.preview-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.local-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.local-upload-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .upload-area {
   border: 2px dashed rgba(255, 255, 255, 0.2);
   cursor: pointer;
@@ -447,6 +625,11 @@ function handleDrop(event: DragEvent): void {
 .upload-hover {
   border-color: rgb(var(--v-theme-primary));
   background: rgba(var(--v-theme-primary), 0.05);
+}
+
+.upload-area--busy {
+  pointer-events: none;
+  opacity: 0.75;
 }
 
 .cursor-pointer {

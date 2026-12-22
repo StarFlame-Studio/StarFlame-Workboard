@@ -11,6 +11,7 @@
  * 新设置的开关也能真正生效。
  */
 import { parseGalleryWallpaperConfig, type GalleryWallpaperConfig } from './wallpaperSources'
+import { isBlobValue, parseVideoWallpaperInfo, type VideoWallpaperInfo } from './videoWallpaper'
 
 export type SettingsMap = Record<string, unknown>
 
@@ -172,6 +173,9 @@ export interface BackgroundView {
   blur: number
   opacity: number
   gallery: GalleryWallpaperConfig
+  /** 本地上传的动态壁纸视频（IndexedDB Blob；异步补读完成前为 null） */
+  video: Blob | null
+  videoInfo: VideoWallpaperInfo | null
 }
 
 /** 背景设置：新键 background.* 优先，旧键 bgEnabled/bgUrl/bgBlur/bgOpacity 兜底 */
@@ -185,5 +189,7 @@ export function backgroundSetting(settings: SettingsMap): BackgroundView {
     blur: Math.max(0, Math.min(40, numberSetting(settings, 'background.blur', 10))),
     opacity: Math.max(0, Math.min(90, numberSetting(settings, 'background.opacity', 30))),
     gallery,
+    video: isBlobValue(settings['background.videoData']) ? settings['background.videoData'] : null,
+    videoInfo: parseVideoWallpaperInfo(settings['background.videoInfo']),
   }
 }
