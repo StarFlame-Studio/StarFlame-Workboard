@@ -149,6 +149,7 @@ import { useBoardStore } from '@/stores/board'
 import { useSessionStore } from '@/stores/session'
 import { LOCAL_CLASS_ID } from '@/lib/dataSource'
 import { isManualLocalPreferred } from '@/lib/dataModePreference'
+import { deviceMode } from '@/lib/deviceMode'
 import { onBoardChange, onRealtimeStatus, isRealtimeConnected } from '@/lib/realtime'
 import { ApiError, isServerConnectionError } from '@/lib/api'
 import {
@@ -257,12 +258,15 @@ const conflictText = computed(() => {
 })
 
 /**
- * 触屏设备（安卓手机 / 平板、iPad、触摸一体机）：
- * 刷新后即使有笔记也先锁画布、显示「开始书写」，避免误触写画。
- * 鼠标设备保持「有笔记就直接可写、不显示按钮」。
+ * 只有手机 / 平板（deviceMode phone / tablet）在载入/刷新后先锁画布、显示「开始书写」
+ * （即使有笔记也显示，避免误触写画）。
+ * 一体机（terminal）和桌面（desktop）保持「有笔记就直接可写、不显示按钮」。
  */
-function isTouchUi(): boolean {
+function lockCanvasOnLoad(): boolean {
   if (typeof window === 'undefined') return false
+  const mode = deviceMode.value
+  if (mode !== 'phone' && mode !== 'tablet') return false
+  // 非触屏的窄桌面窗口也会被判成 phone：没有触摸就不锁，保持桌面行为
   const points = typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0
   return (
     points > 0 ||
@@ -304,7 +308,7 @@ watch(strokeCount, (count) => {
   // 空文档 → 重新显示「开始书写」；非触屏有笔画 → 直接算已开始。
   // 触屏（安卓等）有笔画时不改 started：刷新/翻页后保持锁定，等用户点「开始书写」。
   if (count === 0) started.value = false
-  else if (!isTouchUi()) started.value = true
+  else if (!lockCanvasOnLoad()) started.value = true
 })
 
 const palette = [
@@ -1334,8 +1338,9 @@ async function loadActivePage(target: number): Promise<void> {
   if (!alive || activeKey !== key) return
   canUndo.value = actions.length > 0
   strokeCount.value = doc.strokes.length
-  // 触屏：载入/刷新一律先锁画布（即使有笔记也显示「开始书写」）；鼠标：有笔记就直接可写
-  started.value = isTouchUi() ? false : doc.strokes.length > 0
+  // 手机 / 平板：载入/刷新一律先锁画布（即使有笔记也显示「开始书写」）；
+  // 一体机 / 桌面：有笔记就直接可写，不显示按钮（空页仍会显示按钮）
+  started.value = lockCanvasOnLoad() ? false : doc.strokes.length > 0
   dirty = false
   syncState.value = 'idle'
   redraw()
