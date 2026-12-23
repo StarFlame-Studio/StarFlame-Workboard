@@ -99,9 +99,9 @@
               @click="minimizeRow(row)"
             />
             <v-btn
-              v-if="!row.primary || timerRows.length > 1"
               class="ml-2"
               icon="mdi-delete-outline"
+              title="删除倒计时"
               variant="text"
               @click="removeRow(row)"
             />
@@ -303,9 +303,9 @@ const timerRows = computed<TimerRow[]>(() => {
 
 function createFromDraft(): void {
   if (draftMs.value <= 0) return
-  // 主计时器空闲时优先用主计时器，保证看板卡片与角标跟着走
+  // 主计时器空闲或已经结束时优先复用主计时器，避免残留一条无用的「时间到」记录
   const primary = timeTools.timer
-  if (!primary.running && !primary.armed) {
+  if (!primary.running && (!primary.armed || primary.finishedAt !== null)) {
     resetTimerOf(primary, draftMs.value)
     startTimerOf(primary)
     return
@@ -332,14 +332,7 @@ function resetRow(row: TimerRow): void {
 }
 
 function removeRow(row: TimerRow): void {
-  if (row.primary) {
-    // 主计时器不能删：用下一个计时器顶上，保持看板卡片有数据
-    const next = timeTools.extraTimers[0]
-    if (!next) return
-    Object.assign(timeTools.timer, { ...next, id: 'primary' })
-    removeTimer(next.id)
-    return
-  }
+  // 主计时器也允许删除：有额外计时器时由下一条顶上，否则清空主计时器
   removeTimer(row.id)
 }
 

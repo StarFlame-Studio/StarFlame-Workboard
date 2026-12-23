@@ -118,8 +118,20 @@ export function createTimer(durationMs: number): TimerEntry {
   return entry
 }
 
-/** 删除一个额外计时器（主计时器不能删，只能重置） */
+/** 删除一个计时器。删除主计时器 id='primary' 时：有额外计时器则把最早一条顶上来，
+ *  没有则清空主计时器，从而真正删掉用户添加的最后一个倒计时。 */
 export function removeTimer(id: string): void {
+  if (id === 'primary') {
+    const next = timeTools.extraTimers.shift()
+    if (next) {
+      const { id: _id, ...state } = next
+      Object.assign(timeTools.timer, state)
+    } else {
+      resetTimerOf(timeTools.timer, 0)
+    }
+    timeTools.now = Date.now()
+    return
+  }
   const at = timeTools.extraTimers.findIndex((entry) => entry.id === id)
   if (at >= 0) timeTools.extraTimers.splice(at, 1)
 }
