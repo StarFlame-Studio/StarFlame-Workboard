@@ -17,6 +17,13 @@ let sweeping = false
  * 若有则广播给所有看板，让定时公告与过期公告无需刷新即可生效。
  */
 let lastGlobalSweepAt: Date | null = null
+/**
+ * 上一次本实例的通知发布扫描时间：用于判断本次扫描窗口内是否有通知到点。
+ * 通知广播必须在每个服务集群本地发出：主站与香港各自运行调度器、使用独立的
+ * Redis/Socket，但共享同一个数据库，只由更新数据库的实例广播会让另一个集群
+ * 的大屏收不到事件。这里让每个实例按 publishAt 窗口各自广播一次。
+ */
+let lastNoticeSweepAt: Date | null = null
 
 /** 扫描全局公告的发送与到期变化，命中时向全部看板广播一次 */
 async function sweepGlobalAnnouncements(now: Date): Promise<void> {
@@ -59,9 +66,9 @@ export async function sweepScheduledNotices(): Promise<number> {
     .from(notices)
     .where(and(eq(notices.status, 'scheduled'), lte(notices.publishAt, now)))
     .limit(SWEEP_LIMIT)
-  if (due.length === 0) return 0
 
   let sent = 0
+  const changedClassIds = new Set<string>()
   for (const row of due) {
     // 条件更新：只有仍为 scheduled 的记录才会被切换，保证同一条只发送一次
     const result = (await db
@@ -72,13 +79,45 @@ export async function sweepScheduledNotices(): Promise<number> {
     ]
     const affected = result[0]?.affectedRows ?? 0
     if (affected > 0) {
-      invalidateClass(row.classId)
-      broadcastChange({ classId: row.classId, scope: 'notice', action: 'create' })
+      changedClassIds.add(row.classId)
       sent += 1
     }
   }
+  await sweepNoticeBroadcasts(now, changedClassIds)
   if (sent > 0) logger.info('定时通知已发布 ' + sent + ' 条')
   return sent
+}
+
+/**
+ * 每个调度器实例都在本地广播本扫描窗口内到点的通知。
+ * 即使数据库条件更新被另一个集群抢先，本集群仍会收到发布事件并刷新大屏。
+ */
+async function sweepNoticeBroadcasts(now: Date, changedClassIds: Set<string>): Promise<void> {
+  const since = lastNoticeSweepAt
+  let rows: Array<{ classId: string }> = []
+  if (since && since < now) {
+    try {
+      rows = await db
+        .select({ classId: notices.classId })
+        .from(notices)
+        .where(and(gt(notices.publishAt, since), lte(notices.publishAt, now)))
+        .limit(SWEEP_LIMIT)
+      lastNoticeSweepAt = now
+    } catch (error) {
+      logger.warn({ err: error }, '通知到点窗口扫描失败')
+    }
+  } else {
+    lastNoticeSweepAt = now
+  }
+  const classIds = new Set<string>(changedClassIds)
+  for (const row of rows) classIds.add(row.classId)
+  if (classIds.size === 0) return
+  const ids = [...classIds]
+  for (const classId of ids) {
+    invalidateClass(classId)
+    broadcastChange({ classId, scope: 'notice', action: 'create' })
+  }
+  logger.info('定时通知到点广播，涉及 ' + ids.length + ' 个班级')
 }
 
 /** 启动定时通知调度器；返回停止函数，可重复调用不会重复启动 */
