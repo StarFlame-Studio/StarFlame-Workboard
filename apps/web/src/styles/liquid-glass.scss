@@ -290,6 +290,19 @@ html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card {
   background-image:
     var(--lg-sheen, none),
     linear-gradient(var(--lg-wb-bg, transparent), var(--lg-wb-bg, transparent)) !important;
+}
+
+/* 背景模糊分两种渲染方式加，保证手写板底色看着一样：
+   · WebGL 共享画布：折射图在画布上、卡片后面，模糊加在卡片 backdrop-filter 上（模糊玻璃）。
+   · SVG 折射：折射层 .lg-layer 是卡片子元素、自带 backdrop-filter。如果卡片自己也有
+     backdrop-filter，卡片会成为 backdrop root，子元素采样不到卡片底色（霜层/板面底色），
+     SVG 下看起来比 WebGL 明显更不透明（实测卡片亮度和 WebGL 不一致）。
+     所以 SVG 模式卡片不加 backdrop-filter，把模糊加到玻璃层的 --lg-blur 上。 */
+html.ct-liquid.ct-liquid.sf-glass-shared .grid-item > .wb-card.wb-card {
   -webkit-backdrop-filter: blur(var(--lg-wb-blur, 6px));
-  backdrop-filter: blur(var(--lg-wb-blur, 12px));
+  backdrop-filter: blur(var(--lg-wb-blur, 6px));
+}
+
+html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card .lg-layer.lg-layer {
+  --lg-blur: var(--lg-wb-blur, 6px);
 }
