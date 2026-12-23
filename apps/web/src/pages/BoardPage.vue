@@ -899,7 +899,7 @@
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
   >
-    <span class="board-corner-badge__label">赣ICP备2026027627号-2</span>
+    <span class="board-corner-badge__label">{{ currentIcpRecord }}</span>
   </a>
 
   <!-- 桌面悬浮球「计时器 / 秒表」：弹窗形态，最小化后变成角落浮标 -->
@@ -917,6 +917,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, w
 import { useDisplay } from 'vuetify'
 import type { ExamItem, ExamSubjectItem, GlobalAnnouncementItem, NoticeItem, NoticeReplyItem, StudentItem, SubjectInfo } from '@starflame/shared'
 import { getData, patchData, postData } from '@/lib/api'
+import { currentIcpRecord } from '@/lib/siteIcp'
 import { playTone, unlockAudioOnFirstGesture } from '@/lib/soundPresets'
 import { ensureNoticePermission, sendSystemNotice } from '@/lib/systemNotify'
 import {
