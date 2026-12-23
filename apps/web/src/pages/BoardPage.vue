@@ -749,7 +749,11 @@
   />
 
   <v-navigation-drawer v-if="noticeSupported" v-model="noticeDrawer" location="right" temporary width="420">
-    <v-list-item subtitle="开启「弹窗提醒」的新通知会自动弹窗，需点击「我已阅读」才会关闭" title="通知" />
+    <v-list-item subtitle="开启「弹窗提醒」的新通知会自动弹窗，需点击「我已阅读」才会关闭" title="通知">
+      <template #append>
+        <v-btn aria-label="关闭通知列表" icon="mdi-close" title="关闭" variant="text" @click="noticeDrawer = false" />
+      </template>
+    </v-list-item>
     <v-divider />
     <!-- 全局公告/通知固定置顶在通知侧栏最上方 -->
     <v-list v-if="globalAnnouncements.length" class="global-announcement-side-list">
