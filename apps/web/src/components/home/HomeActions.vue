@@ -413,8 +413,9 @@ watch(
 }
 
 .home-actions .act-fullscreen {
-  background: var(--bg-card-sub) !important;
-  color: var(--text-2) !important;
+  /* 全屏按钮原来用 --bg-card-sub（暗色下接近黑色），和旁边带色胶囊不一致；改为同款淡紫胶囊 */
+  background: rgba(122, 108, 216, 0.16) !important;
+  color: #5b4cc0 !important;
 }
 
 .home-actions .act-random {
@@ -446,7 +447,7 @@ watch(
 .v-theme--dark .home-actions .act-sync { color: #5ec38d !important; }
 .v-theme--dark .home-actions .act-random { color: #e0a049 !important; }
 .v-theme--dark .home-actions .act-exam { color: #e08a5f !important; }
-.v-theme--dark .home-actions .act-fullscreen { background: var(--bg-card-sub) !important; color: var(--text-2) !important; }
+.v-theme--dark .home-actions .act-fullscreen { background: rgba(122, 108, 216, 0.24) !important; color: #b3a7ff !important; }
 .v-theme--dark .home-actions .act-list { color: #ff8a5c !important; }
 .v-theme--dark .home-actions .act-transfer { color: #86bcf5 !important; }
 </style>

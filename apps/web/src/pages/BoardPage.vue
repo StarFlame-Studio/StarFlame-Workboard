@@ -1616,11 +1616,16 @@ function scheduleRevoke(url: string): void {
 /** 请求序号：晚到的旧响应不能覆盖新壁纸 */
 let wallpaperSeq = 0
 
+/** 需要「读壁纸字节做 WebGL 纹理」才满足：液态玻璃主题 + WebGL 渲染 */
+const wantsWebglBackdrop = computed(
+  () => cardThemeMode.value === 'liquid' && liquidGlassRenderer.value === 'webgl',
+)
+
 async function prepareWallpaperBlob(url: string): Promise<void> {
   const seq = ++wallpaperSeq
   wallpaperSamplingBlocked.value = false
-  // 只有 WebGL 需要把壁纸当纹理采样；SVG 用 backdrop-filter，不需要读字节
-  if (liquidGlassRenderer.value !== 'webgl' || !url) {
+  // 只有「液态玻璃 + WebGL」需要把壁纸当纹理采样；SVG / 磨砂 / 默认主题不需要读字节
+  if (!wantsWebglBackdrop.value || !url) {
     backdropReady.value = false
     return
   }
@@ -1652,8 +1657,8 @@ async function prepareWallpaperBlob(url: string): Promise<void> {
  * SVG 渲染不需要采样，直接用原图，不参与 blob 流程。
  */
 const wallpaperDisplayUrl = computed(() => {
-  // SVG 渲染不需要采样，直接用原图：不走 fetch，也不会因为等 blob 拖慢首屏
-  if (liquidGlassRenderer.value !== 'webgl') return wallpaperUrl.value
+  // SVG 渲染 / 非液态主题不需要采样，直接用原图：不走 fetch，也不会因为等 blob 拖慢首屏
+  if (!wantsWebglBackdrop.value) return wallpaperUrl.value
   if (wallpaperBlobUrl.value) return wallpaperBlobUrl.value
   return wallpaperSamplingBlocked.value ? wallpaperUrl.value : ''
 })
@@ -1950,7 +1955,7 @@ watch(
 const glassBackdropEl = ref<HTMLImageElement | null>(null)
 /** WebGL 共享画布采样源：图片壁纸用同源 blob；动态壁纸用封面帧（WebGL 不感知视频帧） */
 const glassBackdropSrc = computed(() => {
-  if (liquidGlassRenderer.value !== 'webgl') return ''
+  if (!wantsWebglBackdrop.value) return ''
   if (bgVideoMode.value) return bgVideoPoster.value
   return backdropReady.value ? wallpaperBlobUrl.value : ''
 })
@@ -1987,8 +1992,8 @@ watch(
 )
 
 // 换壁纸/换日期时重新预加载，避免一次失败就永久不再尝试
-// 切换渲染方式时重新决定是否需要 blob（webgl → 取一次；svg → 释放）
-watch(liquidGlassRenderer, () => {
+// 切换渲染方式 / 主题时重新决定是否需要 blob（液态玻璃 + webgl → 取一次；其他 → 不读）
+watch([liquidGlassRenderer, cardThemeMode], () => {
   void prepareWallpaperBlob(wallpaperUrl.value)
 })
 
@@ -2003,7 +2008,8 @@ watch(
 
 // CORS 拿不到字节时，采样层无法保证「和背景是同一张图」→ 直接永久失败、回退 SVG
 watch(wallpaperSamplingBlocked, (blocked) => {
-  if (blocked) failScene('wallpaper-cors')
+  // 非液态玻璃主题没有 WebGL 场景，不要误报回退
+  if (blocked && cardThemeMode.value === 'liquid') failScene('wallpaper-cors')
 })
 
 /**

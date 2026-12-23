@@ -11,6 +11,7 @@ import { debugFlag } from '@/lib/nav'
 import { drawStats, mapStats, mountScene, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
 import { showBoardNotice } from '@/lib/boardNotice'
 import { liquidGlassRenderer } from '@/lib/liquidGlassSettings'
+import { cardThemeMode } from '@/lib/cardTheme'
 
 const canvasRef = ref<HTMLCanvasElement | null>(null)
 let dispose: (() => void) | null = null
@@ -23,6 +24,15 @@ let noWebglRetries = 0
 function mount(): void {
   dispose?.()
   dispose = null
+  // 只有液态玻璃主题才需要共享 WebGL 画布：
+  // 默认 / 磨砂玻璃主题根本不渲染 <LiquidGlass> 的折射层，却还会建一个 WebGL 上下文
+  // （白耗 GPU；上下文/着色器失败时还会误弹「已回退为 SVG 折射」的黄色提示）。
+  if (cardThemeMode.value !== 'liquid') {
+    sceneStatus.value = 'idle'
+    sceneFailed.value = true
+    document.documentElement.classList.remove('sf-glass-shared')
+    return
+  }
   // 用户选了「SVG 位移」：不建共享上下文，直接把回退标记置真，卡片走逐卡 SVG
   if (liquidGlassRenderer.value === 'svg') {
     sceneStatus.value = 'forced-svg'
@@ -39,6 +49,25 @@ function mount(): void {
 }
 
 // 上下文丢了先自动重建一次（例如切后台、GPU 重置），还不行就保持回退
+// 主题切换：离开液态玻璃立即销毁 WebGL 场景并移除共享标记；切回液态玻璃再按渲染方式重建
+watch(cardThemeMode, async (mode) => {
+  dispose?.()
+  dispose = null
+  document.documentElement.classList.remove('sf-glass-shared')
+  retried = false
+  noWebglRetries = 0
+  if (mode !== 'liquid') {
+    sceneStatus.value = 'idle'
+    sceneFailed.value = true
+    return
+  }
+  sceneFailed.value = false
+  sceneStatus.value = 'init'
+  gen.value += 1
+  await nextTick()
+  mount()
+})
+
 watch(liquidGlassRenderer, async (mode) => {
   if (mode === 'svg') {
     // 切到 SVG 前必须先销毁旧的 WebGL 场景，否则滚动/尺寸/可见性监听和上下文会残留
@@ -62,7 +91,7 @@ watch(liquidGlassRenderer, async (mode) => {
 watch(sceneFailed, async (bad) => {
   // 壁纸 CORS / 纹理上传 / 着色器失败都是永久性的，盲目清状态重建会出现
   // 「画布空着、卡片也没折射」的死状态
-  if (!bad || liquidGlassRenderer.value === 'svg') return
+  if (!bad || liquidGlassRenderer.value === 'svg' || cardThemeMode.value !== 'liquid') return
   const reason = sceneFailReason.value
   if (reason === 'context-lost' && !retried) {
     retried = true
@@ -79,7 +108,7 @@ watch(sceneFailed, async (bad) => {
     noWebglRetries += 1
     sceneStatus.value = 'no-webgl-retry'
     window.setTimeout(async () => {
-      if (liquidGlassRenderer.value === 'svg') return
+      if (liquidGlassRenderer.value === 'svg' || cardThemeMode.value !== 'liquid') return
       sceneFailed.value = false
       sceneStatus.value = 'retry'
       gen.value += 1
@@ -126,6 +155,7 @@ const REASON: Record<string, string> = {
   'texture-tainted': '纹理上传失败',
   'stalled': '渲染卡死',
   retry: '重建中',
+  idle: '未启用（非液态玻璃主题）',
 }
 
 const tick = (now: number): void => {
