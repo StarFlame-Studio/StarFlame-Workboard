@@ -106,7 +106,7 @@
             <td class="text-medium-emphasis label-cell">备案</td>
             <td>
               <a class="about-link" href="https://beian.miit.gov.cn/" rel="noopener noreferrer" target="_blank">
-                粤ICP备2026147155号-2
+                赣ICP备2026027627号-2
                 <v-icon icon="mdi-open-in-new" size="12" />
               </a>
             </td>

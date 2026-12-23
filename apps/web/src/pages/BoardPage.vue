@@ -899,7 +899,7 @@
     target="_blank"
     title="工业和信息化部政务服务平台 ICP/IP地址/域名信息备案管理系统"
   >
-    <span class="board-corner-badge__label">粤ICP备2026147155号-2</span>
+    <span class="board-corner-badge__label">赣ICP备2026027627号-2</span>
   </a>
 
   <!-- 桌面悬浮球「计时器 / 秒表」：弹窗形态，最小化后变成角落浮标 -->
