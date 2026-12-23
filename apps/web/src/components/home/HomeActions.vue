@@ -1,65 +1,88 @@
 <template>
-  <div class="home-actions d-flex flex-wrap align-center mt-4">
-    <LiquidGlassPill v-if="!synced">
-      <v-btn :loading="loadingUpload" class="act act-upload" @click="$emit('upload')"> 上传 </v-btn>
-    </LiquidGlassPill>
-    <LiquidGlassPill>
-      <v-btn class="act act-sync" prepend-icon="mdi-check-circle-outline" @click="$emit('show-sync-message')">
-        同步完成
-      </v-btn>
-    </LiquidGlassPill>
+  <div class="home-actions-wrap">
+    <div
+      ref="rowRef"
+      class="home-actions d-flex flex-wrap align-center mt-4"
+      :class="{ 'is-editing': editing }"
+    >
+      <LiquidGlassPill v-if="!synced">
+        <v-btn :loading="loadingUpload" class="act act-upload" @click="$emit('upload')"> 上传 </v-btn>
+      </LiquidGlassPill>
 
-    <LiquidGlassPill v-if="showFullscreenButton">
-      <v-btn
-        :prepend-icon="isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'"
-        class="act act-full"
-        @click="$emit('toggle-fullscreen')"
+      <div
+        v-for="action in displayActions"
+        :key="action.id"
+        class="action-item"
+        :class="{
+          'is-editing': editing,
+          'is-hidden': editing && !isActionVisible(action.id),
+          'is-dragging': editing && drag?.id === action.id && drag?.moved,
+        }"
+        :data-action-id="action.id"
+        @pointerdown="onActionPointerDown($event, action.id)"
+        @pointermove="onActionPointerMove"
+        @pointerup="onActionPointerUp"
+        @pointercancel="onActionPointerCancel"
       >
-        {{ isFullscreen ? '退出全屏' : '全屏' }}
-      </v-btn>
-    </LiquidGlassPill>
+        <LiquidGlassPill>
+          <v-btn
+            :append-icon="action.appendIcon"
+            :class="['act', 'act-' + action.id]"
+            :data-tutorial-anchor="action.tutorialAnchor"
+            :prepend-icon="actionIcon(action)"
+            @click="runAction(action.id)"
+          >
+            {{ actionLabel(action) }}
+          </v-btn>
+        </LiquidGlassPill>
+        <v-icon v-if="editing" class="action-edit-mark" size="18">
+          {{ isActionVisible(action.id) ? 'mdi-minus' : 'mdi-plus-circle-outline' }}
+        </v-icon>
+      </div>
 
-    <LiquidGlassPill v-if="showRandomPickerButton">
-      <v-btn
-        append-icon="mdi-dice-multiple"
-        class="act act-random"
-        data-tutorial-anchor="random-btn"
-        prepend-icon="mdi-account-question"
-        @click="$emit('open-random-picker')"
-      >
-        随机点名
-      </v-btn>
-    </LiquidGlassPill>
-
-    <LiquidGlassPill v-if="showExamScheduleButton">
-      <v-btn class="act act-exam" data-tutorial-anchor="exam-btn" prepend-icon="mdi-calendar-check" @click="$emit('open-exam-picker')">
-        考试看板
-      </v-btn>
-    </LiquidGlassPill>
-
-    <LiquidGlassPill v-if="showListCardButton">
-      <v-btn class="act act-list" prepend-icon="mdi-list-box" @click="$emit('open-list')"> 列表 </v-btn>
-    </LiquidGlassPill>
-
-    <LiquidGlassPill v-if="showTransferButton">
-      <v-btn class="act act-transfer" prepend-icon="mdi-swap-vertical-bold" @click="$emit('open-transfer')">
-        导入导出
-      </v-btn>
-    </LiquidGlassPill>
-
-    <LiquidGlassPill v-if="showTestCardButton">
-      <v-btn class="act act-test" prepend-icon="mdi-test-tube" @click="$emit('add-test-card')">
-        添加测试卡片
-      </v-btn>
-    </LiquidGlassPill>
+      <LiquidGlassPill v-if="showTestCardButton">
+        <v-btn class="act act-test" prepend-icon="mdi-test-tube" @click="$emit('add-test-card')">
+          添加测试卡片
+        </v-btn>
+      </LiquidGlassPill>
+    </div>
+    <div v-if="editing" class="actions-edit-hint">拖动按钮调整顺序，点按钮添加或移除</div>
   </div>
-
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
+import {
+  addCardToLayout,
+  cardVisible,
+  moveCard,
+  removeCardFromLayout,
+  sortByLayout,
+} from '@/lib/boardLayout'
 
-withDefaults(
+type ActionId = 'sync' | 'fullscreen' | 'random' | 'exam' | 'list' | 'transfer'
+
+interface ActionDef {
+  id: ActionId
+  key: string
+  label: string
+  icon: string
+  appendIcon?: string
+  tutorialAnchor?: string
+}
+
+const ACTIONS: ActionDef[] = [
+  { id: 'sync', key: 'action-sync', label: '同步完成', icon: 'mdi-check-circle-outline' },
+  { id: 'fullscreen', key: 'action-fullscreen', label: '全屏', icon: 'mdi-fullscreen' },
+  { id: 'random', key: 'action-random', label: '随机点名', icon: 'mdi-account-question', appendIcon: 'mdi-dice-multiple', tutorialAnchor: 'random-btn' },
+  { id: 'exam', key: 'action-exam', label: '考试看板', icon: 'mdi-calendar-check', tutorialAnchor: 'exam-btn' },
+  { id: 'list', key: 'action-list', label: '列表', icon: 'mdi-list-box' },
+  { id: 'transfer', key: 'action-transfer', label: '导入导出', icon: 'mdi-swap-vertical-bold' },
+]
+const ALL_ACTION_KEYS = ACTIONS.map((action) => action.key)
+
+const props = withDefaults(
   defineProps<{
     synced?: boolean
     loadingUpload?: boolean
@@ -70,6 +93,8 @@ withDefaults(
     isFullscreen?: boolean
     showTestCardButton?: boolean
     showTransferButton?: boolean
+    editing?: boolean
+    availableActionIds?: string[]
   }>(),
   {
     synced: true,
@@ -81,10 +106,12 @@ withDefaults(
     isFullscreen: false,
     showTestCardButton: false,
     showTransferButton: true,
+    editing: false,
+    availableActionIds: () => ['sync', 'fullscreen', 'random', 'exam', 'list', 'transfer'],
   },
 )
 
-defineEmits<{
+const emit = defineEmits<{
   upload: []
   'show-sync-message': []
   'open-random-picker': []
@@ -95,12 +122,263 @@ defineEmits<{
   'open-transfer': []
   'add-test-card': []
 }>()
+
+const rowRef = ref<HTMLElement | null>(null)
+const drag = ref<{
+  id: ActionId
+  pointerId: number
+  startX: number
+  startY: number
+  moved: boolean
+} | null>(null)
+const dragOrder = ref<ActionId[] | null>(null)
+
+const availableSet = computed(() => new Set(props.availableActionIds))
+
+function actionById(id: ActionId): ActionDef | undefined {
+  return ACTIONS.find((action) => action.id === id)
+}
+
+/** 班级设置 / 角色给出的默认可见性；本机布局的隐藏与加回再叠在上面 */
+function fallbackVisible(id: ActionId): boolean {
+  switch (id) {
+    case 'sync':
+      return true
+    case 'fullscreen':
+      return props.showFullscreenButton
+    case 'random':
+      return props.showRandomPickerButton
+    case 'exam':
+      return props.showExamScheduleButton
+    case 'list':
+      return props.showListCardButton
+    case 'transfer':
+      return props.showTransferButton
+  }
+}
+
+function isActionVisible(id: ActionId): boolean {
+  const action = actionById(id)
+  return action ? cardVisible(action.key, fallbackVisible(id)) : false
+}
+
+/** 可用的按钮按布局顺序排好；角色或功能整体关闭的按钮不在编辑列表里 */
+const orderedActions = computed(() =>
+  sortByLayout(ACTIONS.filter((action) => availableSet.value.has(action.id))),
+)
+
+const displayActions = computed<ActionDef[]>(() => {
+  if (!props.editing) return orderedActions.value.filter((action) => isActionVisible(action.id))
+  if (!dragOrder.value) return orderedActions.value
+  return dragOrder.value
+    .map((id) => actionById(id))
+    .filter((action): action is ActionDef => Boolean(action) && availableSet.value.has(action!.id))
+})
+
+function actionIcon(action: ActionDef): string {
+  if (action.id === 'fullscreen') {
+    return props.isFullscreen ? 'mdi-fullscreen-exit' : 'mdi-fullscreen'
+  }
+  return action.icon
+}
+
+function actionLabel(action: ActionDef): string {
+  if (action.id === 'fullscreen') return props.isFullscreen ? '退出全屏' : '全屏'
+  return action.label
+}
+
+function runAction(id: ActionId): void {
+  if (props.editing) return
+  switch (id) {
+    case 'sync':
+      emit('show-sync-message')
+      break
+    case 'fullscreen':
+      emit('toggle-fullscreen')
+      break
+    case 'random':
+      emit('open-random-picker')
+      break
+    case 'exam':
+      emit('open-exam-picker')
+      break
+    case 'list':
+      emit('open-list')
+      break
+    case 'transfer':
+      emit('open-transfer')
+      break
+  }
+}
+
+function toggleAction(id: ActionId): void {
+  const action = actionById(id)
+  if (!action || !props.editing) return
+  const fallback = fallbackVisible(id)
+  if (isActionVisible(id)) {
+    removeCardFromLayout(action.key)
+  } else {
+    addCardToLayout(action.key, null, ALL_ACTION_KEYS, !fallback)
+  }
+}
+
+function commitOrder(draggedId: ActionId, order: ActionId[]): void {
+  const dragged = actionById(draggedId)
+  if (!dragged) return
+  const index = order.indexOf(draggedId)
+  const next = index >= 0 ? actionById(order[index + 1]) : undefined
+  moveCard(dragged.key, next?.key ?? null, ALL_ACTION_KEYS)
+}
+
+function onActionPointerDown(event: PointerEvent, id: ActionId): void {
+  if (!props.editing || event.button !== 0) return
+  const order = displayActions.value.map((action) => action.id)
+  drag.value = {
+    id,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    moved: false,
+  }
+  dragOrder.value = order
+  try {
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  } catch {
+    // 某些浏览器在合成事件上不支持捕获，拖动仍然可用
+  }
+  event.preventDefault()
+}
+
+function onActionPointerMove(event: PointerEvent): void {
+  const current = drag.value
+  if (!current || event.pointerId !== current.pointerId) return
+  if (!current.moved) {
+    if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 8) return
+    current.moved = true
+  }
+  const row = rowRef.value
+  const order = dragOrder.value
+  if (!row || !order) return
+
+  let nearest: ActionId | null = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (const element of row.querySelectorAll<HTMLElement>('[data-action-id]')) {
+    const id = element.dataset.actionId as ActionId | undefined
+    if (!id || !order.includes(id)) continue
+    const rect = element.getBoundingClientRect()
+    const dx = event.clientX - (rect.left + rect.width / 2)
+    const dy = event.clientY - (rect.top + rect.height / 2)
+    const distance = dx * dx + dy * dy
+    if (distance < bestDistance) {
+      bestDistance = distance
+      nearest = id
+    }
+  }
+  if (!nearest) return
+  const from = order.indexOf(current.id)
+  const to = order.indexOf(nearest)
+  if (from < 0 || to < 0 || from === to) return
+  const nextOrder = [...order]
+  nextOrder.splice(from, 1)
+  nextOrder.splice(to, 0, current.id)
+  dragOrder.value = nextOrder
+}
+
+function finishActionPointer(event: PointerEvent, cancelled: boolean): void {
+  const current = drag.value
+  if (!current || event.pointerId !== current.pointerId) return
+  try {
+    ;(event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId)
+  } catch {
+    // 未捕获时忽略
+  }
+  const order = dragOrder.value
+  drag.value = null
+  dragOrder.value = null
+  if (cancelled) return
+  if (current.moved) {
+    if (order) commitOrder(current.id, order)
+  } else {
+    toggleAction(current.id)
+  }
+}
+
+function onActionPointerUp(event: PointerEvent): void {
+  finishActionPointer(event, false)
+}
+
+function onActionPointerCancel(event: PointerEvent): void {
+  finishActionPointer(event, true)
+}
+
+watch(
+  () => props.editing,
+  (editing) => {
+    if (!editing) {
+      drag.value = null
+      dragOrder.value = null
+    }
+  },
+)
 </script>
 
 <style scoped>
 .home-actions {
   gap: 10px;
   padding: 2px 0;
+}
+
+.action-item {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 999px;
+}
+
+.action-item.is-editing {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.action-item.is-editing:active {
+  cursor: grabbing;
+}
+
+.action-item.is-editing .lg-pill,
+.action-item.is-editing .act {
+  pointer-events: none;
+}
+
+.action-item.is-hidden {
+  opacity: 0.55;
+}
+
+.action-item.is-hidden .act {
+  filter: grayscale(0.35);
+}
+
+.action-item.is-dragging {
+  transform: scale(1.05);
+  z-index: 2;
+}
+
+.action-edit-mark {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg-card, rgb(var(--v-theme-surface)));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.actions-edit-hint {
+  margin-top: 6px;
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 .home-actions .act {
@@ -134,7 +412,7 @@ defineEmits<{
   color: #237a4c !important;
 }
 
-.home-actions .act-full {
+.home-actions .act-fullscreen {
   background: var(--bg-card-sub) !important;
   color: var(--text-2) !important;
 }
@@ -168,9 +446,7 @@ defineEmits<{
 .v-theme--dark .home-actions .act-sync { color: #5ec38d !important; }
 .v-theme--dark .home-actions .act-random { color: #e0a049 !important; }
 .v-theme--dark .home-actions .act-exam { color: #e08a5f !important; }
-.v-theme--dark .home-actions .act-full { background: var(--bg-card-sub) !important; color: var(--text-2) !important; }
+.v-theme--dark .home-actions .act-fullscreen { background: var(--bg-card-sub) !important; color: var(--text-2) !important; }
 .v-theme--dark .home-actions .act-list { color: #ff8a5c !important; }
 .v-theme--dark .home-actions .act-transfer { color: #86bcf5 !important; }
-
-
 </style>

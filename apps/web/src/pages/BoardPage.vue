@@ -434,6 +434,8 @@
       </div>
 
       <home-actions
+        :available-action-ids="toolbarAvailableActions"
+        :editing="layoutEditing"
         :is-fullscreen="isFullscreen"
         :show-exam-schedule-button="showExamButtonSetting"
         :show-fullscreen-button="showFullscreenButtonSetting"
@@ -530,6 +532,8 @@
       />
 
       <home-actions
+        :available-action-ids="toolbarAvailableActions"
+        :editing="layoutEditing"
         :is-fullscreen="isFullscreen"
         :show-exam-schedule-button="showExamButtonSetting"
         :show-fullscreen-button="showFullscreenButtonSetting"
@@ -1719,6 +1723,13 @@ const showExamButtonSetting = computed(() =>
 const showListCardSetting = computed(
   () => !isViewerRole.value && boolSetting(settings.value, 'display.showListCard', true),
 )
+/** 编辑布局时可增删的底栏按钮：角色或功能整体关闭的按钮不允许被本机布局强行放出 */
+const toolbarAvailableActions = computed<string[]>(() => {
+  const ids = ['sync', 'fullscreen', 'exam', 'transfer']
+  if (!isViewerRole.value) ids.push('list')
+  if (!isViewerRole.value && randomPickerFeature.value) ids.push('random')
+  return ids
+})
 const showQuickToolsSetting = computed(() =>
   boolSetting(settings.value, 'display.showQuickTools', true),
 )
