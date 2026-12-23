@@ -39,14 +39,12 @@
         当前材质：{{ currentTitle }}。切换后立即生效，每台设备各自保留自己的选择。
       </div>
     </v-card-text>
-    <v-card-actions class="justify-end pa-4 pt-0">
+    <v-card-actions class="mt-n2 px-4 pb-4 pt-0">
       <v-btn
-        color="primary"
+        class="theme-close-btn"
         prepend-icon="mdi-close"
-        rounded="lg"
-        size="large"
         title="关闭这张卡片（可在设置 → 显示里重新打开）"
-        variant="tonal"
+        variant="outlined"
         @click="emit('close')"
       >
         关闭
@@ -75,6 +73,10 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 <style scoped>
 .theme-intro-card {
   overflow: hidden;
+}
+.theme-close-btn {
+  min-height: 42px;
+  border-radius: 999px !important;
 }
 .theme-sub {
   white-space: normal !important;

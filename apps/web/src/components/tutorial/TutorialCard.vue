@@ -22,14 +22,12 @@
         基础教程：布置作业、调字体、切日期。进阶教程：考试看板、随机点名{{ noticeUnsupported ? '' : '、发送通知' }}。
       </div>
     </v-card-text>
-    <v-card-actions class="justify-end pa-4 pt-0">
+    <v-card-actions class="mt-n2 px-4 pb-4 pt-0">
       <v-btn
-        color="primary"
+        class="tutorial-close-btn"
         prepend-icon="mdi-close"
-        rounded="lg"
-        size="large"
         title="关闭教程卡片"
-        variant="tonal"
+        variant="outlined"
         @click="dismiss"
       >
         关闭
@@ -85,6 +83,10 @@ onMounted(() => {
 <style scoped>
 .tutorial-card {
   overflow: hidden;
+}
+.tutorial-close-btn {
+  min-height: 42px;
+  border-radius: 999px !important;
 }
 .tutorial-sub {
   white-space: normal !important;
