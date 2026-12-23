@@ -39,7 +39,7 @@
         当前材质：{{ currentTitle }}。切换后立即生效，每台设备各自保留自己的选择。
       </div>
     </v-card-text>
-    <v-card-actions class="justify-end mt-n2 px-4 pb-4 pt-0">
+    <v-card-actions class="justify-end mt-n2 px-4 pb-2 pt-0">
       <v-btn
         class="theme-close-btn"
         prepend-icon="mdi-close"
@@ -72,8 +72,10 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 
 <style scoped>
 .theme-intro-card {
-  max-width: 760px;
   overflow: hidden;
+}
+.theme-intro-card :deep(.v-card-title) {
+  padding-block: 4px;
 }
 .theme-close-btn {
   min-height: 42px;
