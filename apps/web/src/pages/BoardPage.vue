@@ -53,7 +53,7 @@
       </span>
       <span class="board-headings">
         <span class="board-overline" :title="className || '星焰作业板'">{{ className || '星焰作业板' }}</span>
-        <span class="board-heading" :title="titleText">{{ compact && !isToday ? '历史作业' : titleText }}</span>
+        <h1 class="board-heading" :title="titleText">{{ compact && !isToday ? '历史作业' : titleText }}</h1>
       </span>
     </v-app-bar-title>
 
@@ -241,9 +241,11 @@
           >
             <time-card
               :bell="bellOffsetConfig"
+              :editing="layoutEditing"
               :rotation="timeCardRotation"
               :use12h="clock12h"
               :weekly="weeklySchedule"
+              @update:rotation="updateTimeCardRotation"
             />
             <div v-if="layoutEditing" class="wall-rail-controls">
               <button
@@ -529,6 +531,7 @@
         @open-attendance="attDialogOpen = true"
         @open-dialog="openEditorById"
         @open-exam="openExamDetail"
+        @update:rotation="updateTimeCardRotation"
       />
 
       <home-actions
@@ -1027,7 +1030,8 @@ import { resolveAutoBoardDate, type AutoDateResult } from '@/lib/boardAutoDate'
 import { isMobileUi } from '@/lib/deviceMode'
 import { isDesktop, setFullscreen as platformSetFullscreen, showNoticePopup, toggleFullscreen as platformToggleFullscreen, windowState as platformWindowState } from '@/lib/platform'
 import { readBellOffsetConfig } from '@/lib/bellOffset'
-import { timeCardRotationFromSettings } from '@/lib/timeCardRotation'
+import { normalizeTimeCardRotation, TIME_CARD_ROTATE_KEY, timeCardRotationFromSettings, type TimeCardRotationConfig } from '@/lib/timeCardRotation'
+import { saveSettingsPatch } from '@/lib/settingsWrite'
 import { useWallpaperDay } from '@/lib/useWallpaperDay'
 import { ensureWallpaperSources, resolveGalleryWallpaper, resolveWallpaperSource } from '@/lib/wallpaperSources'
 import { captureVideoPosterFrame } from '@/lib/videoWallpaper'
@@ -1810,6 +1814,21 @@ function onToggleTheme(event: MouseEvent | KeyboardEvent): void {
 // 课铃偏移：时间卡的时钟与作息文字不变，只有放学倒计时跟随课铃提前/延后
 const bellOffsetConfig = computed(() => readBellOffsetConfig(settings.value))
 const timeCardRotation = computed(() => timeCardRotationFromSettings(settings.value))
+
+/** 编辑模式下修改时间卡片右侧的轮换组件：先更新当前界面，再写本机 / 云端设置 */
+function updateTimeCardRotation(value: TimeCardRotationConfig): void {
+  const normalized = normalizeTimeCardRotation(value)
+  if (settingsCloudSyncEnabled.value) {
+    if (board.data) {
+      board.data.settings = { ...(board.data.settings ?? {}), [TIME_CARD_ROTATE_KEY]: normalized }
+    }
+  } else {
+    writeLocalSetting(TIME_CARD_ROTATE_KEY, normalized)
+  }
+  void saveSettingsPatch({ [TIME_CARD_ROTATE_KEY]: normalized }).catch((error) => {
+    notify(error instanceof Error ? error.message : '时间卡片右侧组件保存失败，请稍后重试', 'error')
+  })
+}
 
 const weeklySchedule = computed<
   Record<string, { start: string; end: string; endBoarding?: string | null } | null>
@@ -3538,6 +3557,8 @@ onBeforeUnmount(() => {
 
 .board-heading {
   min-width: 0;
+  margin: 0;
+  font: inherit;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -3705,6 +3726,15 @@ onBeforeUnmount(() => {
 
 .wall-rail-item.is-editing > :not(.wall-rail-controls) {
   pointer-events: none;
+}
+
+/* 作业墙时间卡片在编辑模式下需要操作内嵌的轮换组件编辑器 */
+.wall-rail-item.is-editing.wall-rail-time > :not(.wall-rail-controls) {
+  pointer-events: auto;
+}
+
+.wall-rail-time :deep(.rotation-editor-in-card) {
+  padding-top: 30px;
 }
 
 .wall-rail.is-editing .wall-rail-item {

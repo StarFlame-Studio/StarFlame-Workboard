@@ -108,7 +108,7 @@ const ALIASES: Record<string, string[]> = {
   'schedule.bellOffset': ['课铃', '打铃', '铃声偏移', '提前响铃'],
   'schedule.bellOffsetAutoEnabled': ['课铃', '自动偏移', '每天自动'],
   'schedule.bellOffsetAutoStep': ['课铃', '增量', '每天累加'],
-  'timeCard.rotate': ['轮换', '右侧', '时间卡片', '倒计时', '倒数日', '天气'],
+  'timeCard.rotate': ['轮换', '右侧', '时间卡片', '倒计时', '倒数日', '天气', '空'],
   'update.pauseDuringClass': ['静默', '上课暂停', '不刷新'],
   'notification.enabled': ['提示音', '铃声', '声音'],
   'notification.volume': ['铃声', '声音大小'],

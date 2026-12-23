@@ -19,6 +19,7 @@
         class="grid-item"
         :class="{
           'is-editing': editMode,
+          'is-time-card': item.type === 'time',
           'is-dragging': editMode && boardDrag.moved && boardDrag.kind === 'card' && boardDrag.key === item.key,
           'is-drop-target': editMode && boardDrag.moved && boardDrag.overKey === item.key && boardDrag.key !== item.key,
         }"
@@ -49,10 +50,12 @@
         <div v-if="item.type === 'time'" class="grid-item-inner">
           <time-card
             :bell="bell"
+            :editing="editMode"
             :hide-countdown="countdownDetached"
             :rotation="rotation"
             :use12h="clock12h"
             :weekly="weekly"
+            @update:rotation="$emit('update:rotation', $event)"
           />
         </div>
 
@@ -340,6 +343,7 @@ const emit = defineEmits<{
   'open-attendance': []
   'open-exam': [id: string]
   'enter-edit': []
+  'update:rotation': [value: TimeCardRotationConfig]
 }>()
 
 // ---------- 编辑模式 ----------
@@ -631,6 +635,13 @@ function linesOf(key: string): string[] {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* 编辑模式下时间卡片右半部分可以直接编辑轮换组件，需要保留交互 */
+.grid-item.is-editing.is-time-card .grid-item-inner {
+  pointer-events: auto;
+  user-select: auto;
+  -webkit-user-select: auto;
 }
 
 .grid-item.is-editing {

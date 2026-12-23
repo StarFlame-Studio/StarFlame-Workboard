@@ -89,7 +89,7 @@ export const SETTING_DEFS: SettingDef[] = [
   num('liquid.whiteboardBlur', '手写板背景模糊（px）', 6, 0, 40, 1, 'mdi-blur', '手写板背后壁纸的模糊半径；越大字越清楚'),
 
   bool('timeCard.enabled', '启用时间卡片', true, 'mdi-clock-outline', '大号时钟与日期'),
-  { key: TIME_CARD_ROTATE_KEY, title: '时间卡片右侧轮换', desc: '选择时间卡片右半部分轮流展示的组件，并设置每个组件的停留时间', icon: 'mdi-rotate-3d-variant', type: 'json', default: DEFAULT_TIME_CARD_ROTATION },
+  { key: TIME_CARD_ROTATE_KEY, title: '时间卡片右侧轮换', desc: '添加多个组件按顺序轮流展示，可加入空组件并统一设置轮换时间', icon: 'mdi-rotate-3d-variant', type: 'json', default: DEFAULT_TIME_CARD_ROTATION },
   { key: 'display.emptySubjectDisplay', title: '空科目的显示方式', desc: '当日无作业的科目如何展示', icon: 'mdi-card-plus-outline', type: 'select', default: 'button',
     options: [{ title: '卡片', value: 'card' }, { title: '按钮', value: 'button' }] },
   bool('display.dynamicSort', '是否启用动态排序', true, 'mdi-sort-variant', '按内容高度自动调整卡片顺序'),

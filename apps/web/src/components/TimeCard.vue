@@ -1,5 +1,13 @@
 <template>
-  <v-card border class="time-card glow-track" elevation="2" rounded="xl" style="cursor: pointer" @click="showFullscreen = true">
+  <v-card
+    border
+    class="time-card glow-track"
+    :class="{ 'is-editing': editing }"
+    elevation="2"
+    rounded="xl"
+    :style="{ cursor: editing ? 'default' : 'pointer' }"
+    @click="onCardClick"
+  >
     <LiquidGlass />
     <v-card-text class="card-body d-flex align-center">
       <!-- 左侧：时间 -->
@@ -11,11 +19,21 @@
         <div class="date-line">{{ dateString }} {{ weekdayString }} {{ periodOfDay }}</div>
       </div>
 
-      <!-- 右侧：按设置轮换展示放学倒计时 / 倒数日 / 实时天气 -->
+      <!-- 右侧：按设置轮换展示放学倒计时 / 天气 / 倒数日 / 空；编辑模式下直接编辑轮换组件 -->
       <div class="school-block">
+        <time-card-rotation-editor
+          v-if="editing"
+          class="rotation-editor-in-card"
+          compact
+          :disabled-types="hideCountdown ? ['school'] : []"
+          :model-value="rotationConfig"
+          @update:model-value="onRotationUpdate"
+        />
+        <template v-else>
         <Transition name="rotate-panel" mode="out-in">
-          <div :key="activeKey" class="rotate-panel">
-            <template v-if="activeKey === 'school'">
+          <div :key="activePanelKey" class="rotate-panel">
+            <div v-if="activeKey === 'empty' || !activeKey" class="rotate-empty-panel" aria-hidden="true" />
+            <template v-else-if="activeKey === 'school'">
               <template v-if="school.enabled">
                 <div class="school-label">{{ school.label }}</div>
                 <div class="school-countdown num" :class="school.color">{{ school.countdown }}</div>
@@ -89,7 +107,7 @@
             <span class="tool-badge-time num">{{ tool.text }}</span>
           </button>
         </div>
-
+        </template>
       </div>
     </v-card-text>
 
@@ -101,6 +119,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TimeCardFullscreen from '@/components/TimeCardFullscreen.vue'
 import TimeCardWeather from '@/components/TimeCardWeather.vue'
+import TimeCardRotationEditor from '@/components/TimeCardRotationEditor.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { serverNow, startTimeSync } from '@/lib/serverTime'
 import type { BellOffsetConfig } from '@/lib/bellOffset'
@@ -110,6 +129,7 @@ import {
   normalizeTimeCardRotation,
   type TimeCardRotateKey,
   type TimeCardRotationConfig,
+  type TimeCardRotationItem,
 } from '@/lib/timeCardRotation'
 import {
   formatBadge,
@@ -129,14 +149,25 @@ const props = withDefaults(
     hideCountdown?: boolean
     /** 右半部分的组件轮换配置；不传时使用默认配置 */
     rotation?: TimeCardRotationConfig
+    /** 编辑模式：右侧直接展示轮换组件编辑器，并暂停轮换、禁用打开全屏 */
+    editing?: boolean
   }>(),
-  { use12h: false, weekly: () => ({}), bell: () => ({ seconds: 0 }), hideCountdown: false },
+  { use12h: false, weekly: () => ({}), bell: () => ({ seconds: 0 }), hideCountdown: false, editing: false },
 )
+
+const emit = defineEmits<{
+  (e: 'update:rotation', value: TimeCardRotationConfig): void
+}>()
 
 const now = ref(new Date())
 const showFullscreen = ref(false)
 const openMode = ref<'clock' | 'timer' | 'stopwatch'>('clock')
 let clockTimer: number | undefined
+
+function onCardClick(): void {
+  if (props.editing) return
+  showFullscreen.value = true
+}
 
 /** 顶栏角标：仅展示正在运行的倒计时与秒表 */
 const runningTools = computed(() => {
@@ -214,37 +245,57 @@ const school = useSchoolCountdown(
 
 /* ---- 右半部分组件轮换 ---- */
 const rotationConfig = computed(() => normalizeTimeCardRotation(props.rotation))
-/** 实际参与轮换的组件；单独展示放学倒计时卡片时不再重复显示学校倒计时 */
-const rotationItems = computed<TimeCardRotateKey[]>(() =>
-  rotationConfig.value.items.filter((key) => !(key === 'school' && props.hideCountdown)),
+/** 实际参与轮换的槽位；单独展示放学倒计时卡片时不再重复显示学校倒计时 */
+const rotationItems = computed<TimeCardRotationItem[]>(() =>
+  rotationConfig.value.items.filter((item) => !(item.type === 'school' && props.hideCountdown)),
 )
-const activeKey = ref<TimeCardRotateKey | ''>(rotationItems.value[0] ?? '')
+const activeId = ref<string | null>(null)
+const activeItem = computed(
+  () => rotationItems.value.find((item) => item.id === activeId.value) ?? rotationItems.value[0] ?? null,
+)
+const activeKey = computed<TimeCardRotateKey | ''>(() => activeItem.value?.type ?? '')
+const activePanelKey = computed(() => activeItem.value?.id ?? 'no-rotation')
 let rotateTimer: number | undefined
 
 function scheduleRotation(): void {
   if (rotateTimer) window.clearTimeout(rotateTimer)
   rotateTimer = undefined
-  if (rotationItems.value.length <= 1 || !activeKey.value) return
-  const current = activeKey.value
-  if (!rotationItems.value.includes(current)) return
+  if (props.editing) return
+  const items = rotationItems.value
+  if (items.length <= 1) return
+  const currentId = activeItem.value?.id
+  if (!currentId || !items.some((item) => item.id === currentId)) return
   rotateTimer = window.setTimeout(() => {
-    const items = rotationItems.value
-    if (items.length > 1) {
-      const index = items.indexOf(activeKey.value as TimeCardRotateKey)
-      activeKey.value = items[(index + 1) % items.length] ?? items[0]!
+    const list = rotationItems.value
+    if (list.length > 1) {
+      const index = list.findIndex((item) => item.id === activeItem.value?.id)
+      const next = list[(index + 1) % list.length] ?? list[0]
+      activeId.value = next?.id ?? null
     }
     scheduleRotation()
-  }, rotationConfig.value.seconds[current] * 1000)
+  }, rotationConfig.value.interval * 1000)
 }
 
 watch(
   rotationItems,
   (items) => {
-    if (!activeKey.value || !items.includes(activeKey.value)) activeKey.value = items[0] ?? ''
+    if (!items.length) {
+      activeId.value = null
+      return
+    }
+    if (!items.some((item) => item.id === activeId.value)) activeId.value = items[0]?.id ?? null
   },
   { immediate: true },
 )
-watch([rotationItems, rotationConfig, activeKey], scheduleRotation, { immediate: true })
+watch(
+  [rotationItems, () => rotationConfig.value.interval, activeId, () => props.editing],
+  scheduleRotation,
+  { immediate: true },
+)
+
+function onRotationUpdate(value: TimeCardRotationConfig): void {
+  emit('update:rotation', normalizeTimeCardRotation(value))
+}
 
 /* ---- 倒数日 ---- */
 const manualCountdowns = computed(() => readManualCountdowns())
@@ -479,6 +530,11 @@ onBeforeUnmount(() => {
   font-size: clamp(var(--fs-2xs), 2.1cqw, var(--fs-xs));
   color: rgba(var(--v-theme-warning), 0.9);
   opacity: 0.9;
+}
+
+.rotate-empty-panel {
+  width: 100%;
+  min-height: 104px;
 }
 
 .rotate-panel {
