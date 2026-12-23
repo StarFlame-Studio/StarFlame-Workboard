@@ -5,7 +5,6 @@
       使用教程
       <v-spacer />
       <v-icon class="mr-2" icon="mdi-school" size="30" />
-      <v-btn icon="mdi-close" size="small" title="关闭教程卡片" variant="text" @click="dismiss" />
     </v-card-title>
     <v-card-subtitle class="tutorial-sub">
       没时间一次看完没关系：可以只练一段，随时回来继续。关闭后可在「设置 → 首页 → 使用教程」里重新打开。
@@ -23,6 +22,19 @@
         基础教程：布置作业、调字体、切日期。进阶教程：考试看板、随机点名{{ noticeUnsupported ? '' : '、发送通知' }}。
       </div>
     </v-card-text>
+    <v-card-actions class="justify-end pa-4 pt-0">
+      <v-btn
+        color="primary"
+        prepend-icon="mdi-close"
+        rounded="lg"
+        size="large"
+        title="关闭教程卡片"
+        variant="tonal"
+        @click="dismiss"
+      >
+        关闭
+      </v-btn>
+    </v-card-actions>
   </v-card>
 </template>
 

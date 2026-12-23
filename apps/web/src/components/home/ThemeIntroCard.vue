@@ -5,15 +5,6 @@
       卡片主题
       <v-spacer />
       <v-icon class="mr-2" icon="mdi-palette" size="30" />
-      <v-btn
-        class="theme-close mr-n2"
-        density="comfortable"
-        icon="mdi-close"
-        size="small"
-        title="关闭这张卡片（可在设置 → 显示里重新打开）"
-        variant="text"
-        @click="emit('close')"
-      />
     </v-card-title>
     <v-card-subtitle class="theme-sub">
       学科卡片、底栏按钮、通知与考试安排都能换外观：默认、磨砂玻璃、液态玻璃三种材质，设置后只在本机生效。
@@ -48,6 +39,19 @@
         当前材质：{{ currentTitle }}。切换后立即生效，每台设备各自保留自己的选择。
       </div>
     </v-card-text>
+    <v-card-actions class="justify-end pa-4 pt-0">
+      <v-btn
+        color="primary"
+        prepend-icon="mdi-close"
+        rounded="lg"
+        size="large"
+        title="关闭这张卡片（可在设置 → 显示里重新打开）"
+        variant="tonal"
+        @click="emit('close')"
+      >
+        关闭
+      </v-btn>
+    </v-card-actions>
   </v-card>
 </template>
 
@@ -71,13 +75,6 @@ const currentTitle = computed(() => OPTIONS.find((item) => item.value === curren
 <style scoped>
 .theme-intro-card {
   overflow: hidden;
-}
-.theme-close {
-  opacity: 0.55;
-  transition: opacity 0.16s ease;
-}
-.theme-close:hover {
-  opacity: 1;
 }
 .theme-sub {
   white-space: normal !important;
