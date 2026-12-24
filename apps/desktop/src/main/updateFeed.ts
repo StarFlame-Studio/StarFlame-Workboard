@@ -9,7 +9,7 @@
  * 注意：清单给出的七牛地址现在是**备用**下载通道。真正下载包体时优先并发测速五个
  * GitHub Release 加速代理（见 updateChannels.ts），最快的通道都不可用时才用这里的七牛地址。
  */
-export const UPDATE_ORIGIN = 'https://zyoss.yanhuoyiyou.cn'
+export const UPDATE_ORIGIN = 'https://zyoss.starflameleap.com'
 
 /** 稳定更新目录：每次发版只覆盖同名清单，历史版本不在 CDN 留存 */
 export const UPDATE_FEED_BASE = UPDATE_ORIGIN + '/download/update'

@@ -120,8 +120,8 @@ Linux 通道：
 客户端（v1.2.1 起）优先按这个数字判断有没有新版本，所以**每次发布都必须递增 `APP_VERSION_CODE`**，
 否则显示版本号相同、只是重新构建的包，已安装的设备会认为「已经是最新」而收不到。
 
-更新源与发布目录一致，统一放在七牛 CDN 的稳定目录：`https://zyoss.yanhuoyiyou.cn/download/update/<channel>/`。
-主服务器与备用服务器**不再承载任何安装包与更新清单**（`/desktop/` 只保留下载页本身）。目录里是固定文件名：
+更新源与发布目录一致，统一放在七牛 CDN 的稳定目录：`https://zyoss.starflameleap.com/download/update/<channel>/`。
+主服务器与备用服务器**不再承载任何安装包与更新清单**（下载页在 `/download/`，旧 `/desktop` 入口与 `/desktop/<channel>/` 更新路径由 nginx 兼容跳转）。目录里是固定文件名：
 
 - `latest.yml`（Windows，含 `versionCode`） / `latest-linux.yml`（Linux AppImage）
 - 清单所引用的 `StarflameWorkboard-<version>-<versionCode>-<arch>.exe` 及 `*.blockmap`
@@ -255,7 +255,7 @@ debsig-verify StarflameWorkboard-1.4.0-1022-x64.deb
 
 - `build/bootstrap.nsi` + `scripts/build-bootstrap.mjs` → `release/bootstrap/StarflameWorkboard-Setup-<version>.exe`（版本号取自 `apps/desktop/package.json`）
   （按 `AtLeastWin10` / `RunningX64` 选通道，用系统自带的 PowerShell/.NET 走 **https** 从七牛下载后拉起真正的安装包）；
-- `download-page/index.html` → 发布为 `https://zy.starflameleap.com/desktop/`。
+- `download-page/index.html` → 发布为 `https://zy.starflameleap.com/download/`（页面静态资源统一用 `/download/...` 绝对路径，`/download` 不带尾斜杠也可访问）。
 
 ```bash
 node apps/desktop/scripts/build-bootstrap.mjs

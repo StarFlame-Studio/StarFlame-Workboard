@@ -2,7 +2,7 @@
   <settings-card icon="mdi-microsoft-windows" subtitle="与网页端同一套界面与功能，装到教室一体机后开机即用。" title="Windows 桌面端">
     <div class="desktop-body">
       <div class="d-flex flex-wrap align-center" style="gap: 10px">
-        <v-btn class="desktop-download" color="primary" href="/desktop/" prepend-icon="mdi-download" target="_blank" variant="elevated">
+        <v-btn class="desktop-download" color="primary" href="/download" prepend-icon="mdi-download" target="_blank" variant="elevated">
           下载 Windows 版
         </v-btn>
         <span class="text-caption text-medium-emphasis">Win10 / 11 与 Win7 SP1 均有对应安装包</span>

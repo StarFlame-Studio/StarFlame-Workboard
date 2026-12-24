@@ -3,8 +3,8 @@
 // win10-*    → Electron 33（当前 33.x 线最新），按系统位数二选一
 // linux-x64  → 同一份 Electron 33，产物为 AppImage（应用内自更新）与 deb（由包管理器维护）
 // 更新清单与安装包统一放在七牛 CDN 的稳定目录（主服务器/备用服务器不再承载应用包体）：
-//   https://zyoss.yanhuoyiyou.cn/download/update/<channel>/latest*.yml
-const UPDATE_BASE_URL = 'https://zyoss.yanhuoyiyou.cn/download/update'
+//   https://zyoss.starflameleap.com/download/update/<channel>/latest*.yml
+const UPDATE_BASE_URL = 'https://zyoss.starflameleap.com/download/update'
 
 const CHANNELS = {
   'win7-ia32': {

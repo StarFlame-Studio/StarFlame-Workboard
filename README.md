@@ -9,7 +9,7 @@
 - GitHub：<https://github.com/StarFlame-Studio/StarFlame-Workboard>
 - Gitee：<https://gitee.com/starflame-studio/starflame-workboard>
 - 官网：<https://zy.starflameleap.com> ｜ 后台管理：<https://zyadmin.starflameleap.com>
-- 桌面端下载：<https://zy.starflameleap.com/desktop/>
+- 桌面端下载：<https://zy.starflameleap.com/download/>
 
 > 本项目以 GNU AGPL-3.0 协议开源，欢迎 Issue / PR。
 
@@ -128,7 +128,7 @@ GitHub 发行版的每个版本都要同时上传三个通道（`win10-x64` / `w
 
 - GitHub Releases：<https://github.com/StarFlame-Studio/StarFlame-Workboard/releases>
 - Gitee 发行版：<https://gitee.com/starflame-studio/starflame-workboard/releases>
-- 官网下载页：<https://zy.starflameleap.com/desktop/>
+- 官网下载页：<https://zy.starflameleap.com/download/>
 
 ## 安全说明
 

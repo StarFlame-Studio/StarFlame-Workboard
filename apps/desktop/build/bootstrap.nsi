@@ -35,7 +35,7 @@ Unicode true
 !endif
 !define APP_PUBLISHER "焰火工作室"
 ; 安装包统一放在七牛 CDN 的稳定更新目录（主服务器/备用服务器不再承载应用包体）
-!define BASE_URL "https://zyoss.yanhuoyiyou.cn/download/update"
+!define BASE_URL "https://zyoss.starflameleap.com/download/update"
 !define DOWNLOAD_PAGE "https://zy.starflameleap.com/desktop/"
 
 Name "${APP_NAME} 安装引导"

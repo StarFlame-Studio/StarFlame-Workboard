@@ -58,8 +58,9 @@ export default defineConfig({
               globPatterns: ['**/*.{js,css,html,svg,woff2,png,ico,webmanifest}'],
               ignoreURLParametersMatching: [/.*/],
               navigateFallback: 'index.html',
-              // /desktop/ 是独立的静态下载页，不能被 SPA 的 navigateFallback 抢走（否则老用户带 SW 打开会白屏）
-              navigateFallbackDenylist: [/^\/desktop\//, /^\/desktop$/],
+              // /download/ 是独立的静态下载页，不能被 SPA 的 navigateFallback 抢走（否则老用户带 SW 打开会白屏）；
+              // 同时保留旧地址 /desktop/，让尚未切到新链接的浏览器也能打开下载页。
+              navigateFallbackDenylist: [/^\/download\//, /^\/download$/, /^\/desktop\//, /^\/desktop$/],
               cleanupOutdatedCaches: true,
               // 老内核兼容包不进预缓存：能在低版本内核上跑的服务 Worker 本来就极少，预缓存它会多下载 ~1.4MB
               globIgnores: ['**/*-legacy-*.js', '**/polyfills-legacy-*.js'],

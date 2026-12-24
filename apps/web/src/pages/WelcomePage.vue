@@ -355,8 +355,8 @@ import { navigate, ROUTES } from '@/lib/nav'
 import { captureSnapshot, createLocalClass, ensureLocalBoard, hasLocalClass, setMode } from '@/lib/dataSource'
 import { isDesktop } from '@/lib/platform'
 
-/** 桌面端下载页（与网页端同源部署，目录 /desktop/） */
-const DOWNLOAD_PAGE_URL = '/desktop/'
+/** 桌面端下载页（与网页端同源部署，目录 /download/；支持不带尾斜杠访问） */
+const DOWNLOAD_PAGE_URL = '/download'
 /** 桌面端应用内不再提示下载自己 */
 const showDesktopCard = computed(() => !isDesktop)
 
