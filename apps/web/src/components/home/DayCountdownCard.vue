@@ -29,8 +29,7 @@
         <div v-else-if="cardItem.days === 0" class="day-countdown-value num is-today">就是今天</div>
         <div v-else class="day-countdown-value num is-past">已过 {{ Math.abs(cardItem.days) }} 天</div>
         <div class="day-countdown-date">
-          {{ formatDate(cardItem.date)
-          }}<template v-if="cardItem.end && cardItem.end !== cardItem.date"> – {{ formatDate(cardItem.end) }}</template>
+          {{ formatCountdownRange(cardItem.date, cardItem.end) }}
         </div>
         <div class="day-countdown-source">{{ cardSourceLabel }}</div>
       </template>
@@ -102,7 +101,7 @@
           <div v-for="item in manualItems" :key="item.id" class="day-row">
             <div class="day-row-main">
               <div class="day-row-name">{{ item.name }}</div>
-              <div class="day-row-date">{{ formatDate(item.date) }}</div>
+              <div class="day-row-date">{{ formatCountdownDate(item.date) }}</div>
             </div>
             <div class="day-row-days" :class="{ 'is-past': item.days < 0 }">{{ daysText(item.days) }}</div>
             <v-btn
@@ -126,6 +125,8 @@ import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { serverNow, startTimeSync } from '@/lib/serverTime'
 import {
   addManualCountdown,
+  formatCountdownDate,
+  formatCountdownRange,
   holidayItems,
   manualCountdownItems,
   pickCardItem,
@@ -178,15 +179,8 @@ function openDialog(): void {
   dialogOpen.value = true
 }
 
-function formatDate(date: string): string {
-  const [y, m, d] = date.split('-').map(Number)
-  return `${y}年${m}月${d}日`
-}
-
 function holidayRange(item: CountdownItem): string {
-  const start = formatDate(item.date)
-  if (item.end && item.end !== item.date) return `${start} – ${formatDate(item.end)}`
-  return start
+  return formatCountdownRange(item.date, item.end)
 }
 
 function daysText(days: number): string {

@@ -150,6 +150,23 @@ export function holidayItems(now: Date): CountdownItem[] {
   }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }
 
+/** 格式化倒数日日期，例如 2027-01-01 → 2027年1月1日 */
+export function formatCountdownDate(value: string): string {
+  const [year, month, day] = value.split('-')
+  return `${year}年${Number(month)}月${Number(day)}日`
+}
+
+/** 格式化日期区间；同年只显示一次年份，例如 2027年1月1日 – 1月3日 */
+export function formatCountdownRange(start: string, end?: string): string {
+  const startLabel = formatCountdownDate(start)
+  if (!end || end === start) return startLabel
+  if (start.slice(0, 4) === end.slice(0, 4)) {
+    const [, month, day] = end.split('-')
+    return `${startLabel} – ${Number(month)}月${Number(day)}日`
+  }
+  return `${startLabel} – ${formatCountdownDate(end)}`
+}
+
 /**
  * 卡片上展示的那一条：有手动倒数日就优先手动（取最近的一个未来日期，全过了就取最近过去的），
  * 没有手动倒数日时默认展示法定节假日（下一个未开始的节假日）。

@@ -79,10 +79,7 @@
                   已过 {{ Math.abs(countdownItem.days) }} 天
                 </div>
                 <div class="countdown-date">
-                  {{ formatCountdownDate(countdownItem.date)
-                  }}<template v-if="countdownItem.end && countdownItem.end !== countdownItem.date"
-                    > – {{ formatCountdownDate(countdownItem.end) }}</template
-                  >
+                  {{ formatCountdownRange(countdownItem.date, countdownItem.end) }}
                 </div>
                 <div class="school-meta countdown-source">{{ countdownSourceLabel }}</div>
               </template>
@@ -124,7 +121,7 @@ import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { serverNow, startTimeSync } from '@/lib/serverTime'
 import type { BellOffsetConfig } from '@/lib/bellOffset'
 import { useSchoolCountdown, type WeeklySchedule } from '@/lib/schoolCountdown'
-import { pickCardItem, readManualCountdowns } from '@/lib/countdownDays'
+import { formatCountdownRange, pickCardItem, readManualCountdowns } from '@/lib/countdownDays'
 import {
   normalizeTimeCardRotation,
   type TimeCardRotateKey,
@@ -301,11 +298,6 @@ function onRotationUpdate(value: TimeCardRotationConfig): void {
 const manualCountdowns = computed(() => readManualCountdowns())
 const countdownItem = computed(() => pickCardItem(manualCountdowns.value, now.value))
 const countdownSourceLabel = computed(() => (manualCountdowns.value.length > 0 ? '我的倒数日' : '法定节假日'))
-
-function formatCountdownDate(value: string): string {
-  const [year, month, day] = value.split('-')
-  return `${year}年${Number(month)}月${Number(day)}日`
-}
 
 /* 数字 1 之类的字形左侧有留白，直接左对齐会和下面一行日期看着不齐，
    这里用 canvas 量出首个字符的墨迹左偏移，再把整行左移相同距离做视觉对齐 */
