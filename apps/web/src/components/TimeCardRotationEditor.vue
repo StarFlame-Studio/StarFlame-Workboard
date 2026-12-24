@@ -1,9 +1,13 @@
 <template>
-  <div class="rotation-editor" :class="{ 'is-compact': compact }" @click.stop>
+  <div
+    class="rotation-editor"
+    :class="{ 'is-compact': compact, 'is-horizontal': horizontal }"
+    @click.stop
+  >
     <div class="rotation-editor-head">
       <span class="rotation-editor-title">
         <v-icon size="14" icon="mdi-rotate-3d-variant" />
-        右侧轮换组件
+        {{ heading }}
       </span>
       <v-menu location="bottom end">
         <template #activator="{ props: menuProps }">
@@ -116,10 +120,14 @@ const props = withDefaults(
     modelValue: TimeCardRotationConfig
     /** 嵌在时间卡片编辑区里时使用紧凑样式 */
     compact?: boolean
+    /** 横向展开（时间卡片内编辑器位于时间下方时使用） */
+    horizontal?: boolean
+    /** 编辑器标题，默认用于设置页的「右侧轮换组件」 */
+    heading?: string
     /** 当前不参与右侧展示的组件类型（例如放学倒计时已单独成卡） */
     disabledTypes?: TimeCardRotateKey[]
   }>(),
-  { compact: false, disabledTypes: () => [] },
+  { compact: false, horizontal: false, heading: '右侧轮换组件', disabledTypes: () => [] },
 )
 
 const emit = defineEmits<{
@@ -367,5 +375,52 @@ function onIntervalEnter(event: KeyboardEvent): void {
 
 .rotation-editor.is-compact .rotation-interval-input {
   height: 28px;
+}
+
+.rotation-editor.is-horizontal {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.rotation-editor.is-horizontal .rotation-editor-head {
+  flex: 0 0 auto;
+  order: 1;
+}
+
+.rotation-editor.is-horizontal .rotation-interval {
+  flex: 0 0 auto;
+  order: 2;
+  width: auto;
+  margin-left: auto;
+}
+
+.rotation-editor.is-horizontal .rotation-list {
+  flex: 1 0 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: center;
+  order: 3;
+  max-height: none;
+  overflow: visible;
+}
+
+.rotation-editor.is-horizontal .rotation-slot {
+  flex: 1 1 150px;
+  min-width: 0;
+  max-width: 100%;
+  gap: 2px;
+  padding: 2px 3px 2px 6px;
+}
+
+.rotation-editor.is-horizontal .rotation-slot-index,
+.rotation-editor.is-horizontal .rotation-slot-icon {
+  display: none;
+}
+
+.rotation-editor.is-horizontal .rotation-editor-hint {
+  flex: 1 0 100%;
+  order: 4;
 }
 </style>

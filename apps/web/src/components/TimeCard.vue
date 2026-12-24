@@ -9,27 +9,19 @@
     @click="onCardClick"
   >
     <LiquidGlass />
-    <v-card-text class="card-body d-flex align-center">
-      <!-- 左侧：时间 -->
-      <div class="time-left">
+    <v-card-text class="card-body">
+      <div class="time-row">
+        <!-- 左侧：时间 -->
+        <div class="time-left">
         <div ref="clockRef" class="time-display" :style="clockStyle">
           {{ timeString }}<span class="seconds-text">{{ secondsString }}</span>
           <span v-if="use12hClock" class="ampm-text">{{ amPmString }}</span>
         </div>
         <div class="date-line">{{ dateString }} {{ weekdayString }} {{ periodOfDay }}</div>
-      </div>
+        </div>
 
-      <!-- 右侧：按设置轮换展示放学倒计时 / 天气 / 倒数日 / 空；编辑模式下直接编辑轮换组件 -->
-      <div class="school-block">
-        <time-card-rotation-editor
-          v-if="editing"
-          class="rotation-editor-in-card"
-          compact
-          :disabled-types="hideCountdown ? ['school'] : []"
-          :model-value="rotationConfig"
-          @update:model-value="onRotationUpdate"
-        />
-        <template v-else>
+        <!-- 右侧：按设置轮换展示放学倒计时 / 天气 / 倒数日 / 空 -->
+        <div v-if="!editing" class="school-block">
         <Transition name="rotate-panel" mode="out-in">
           <div :key="activePanelKey" class="rotate-panel">
             <div v-if="activeKey === 'empty' || !activeKey" class="rotate-empty-panel" aria-hidden="true" />
@@ -104,8 +96,20 @@
             <span class="tool-badge-time num">{{ tool.text }}</span>
           </button>
         </div>
-        </template>
+        </div>
       </div>
+
+      <!-- 编辑模式：轮换组件编辑器放在时间下方，横向展开 -->
+      <time-card-rotation-editor
+        v-if="editing"
+        class="rotation-editor-in-card"
+        compact
+        horizontal
+        heading="轮换组件"
+        :disabled-types="hideCountdown ? ['school'] : []"
+        :model-value="rotationConfig"
+        @update:model-value="onRotationUpdate"
+      />
     </v-card-text>
 
     <time-card-fullscreen v-model="showFullscreen" :clock12h="use12hClock" :initial-mode="openMode" />
@@ -369,10 +373,19 @@ onBeforeUnmount(() => {
 }
 
 .card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   padding: 20px 22px;
+  min-width: 0;
+}
+
+.time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   /* 左右两个板块分别贴合卡片两侧；间距由时钟字号自适应吸收 */
   gap: clamp(16px, 3cqw, 32px);
-  justify-content: space-between;
   min-width: 0;
 }
 
@@ -609,10 +622,14 @@ onBeforeUnmount(() => {
    第一板块（时间 / 日期）放大，第二板块（距离放学）缩小，突出主体信息 */
 @container (max-width: 360px) {
   .card-body {
+    gap: 10px;
+    padding: 18px 20px;
+  }
+
+  .time-row {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
-    padding: 18px 20px;
   }
 
   /* —— 第一板块：放大 —— */

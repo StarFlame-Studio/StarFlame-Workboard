@@ -3798,10 +3798,6 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
-.wall-rail-time :deep(.rotation-editor-in-card) {
-  padding-top: 30px;
-}
-
 .wall-rail.is-editing .wall-rail-item {
   border-radius: var(--r-lg, 22px);
   outline: 1px dashed rgba(var(--v-theme-primary), 0.5);
