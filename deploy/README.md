@@ -18,9 +18,11 @@ pnpm --filter @starflame/server build     # 需要时
 pnpm --filter @starflame/web build
 pnpm --filter @starflame/admin build
 
-rsync -a --delete --exclude 'baidu_verify_codeva-baaorErIEa.html' --exclude 'download' --exclude 'desktop' --exclude '.user.ini' \
+rsync -a --delete --exclude 'baidu_verify_codeva-baaorErIEa.html' --exclude 'download' --exclude 'desktop' --exclude '.user.ini' --exclude 'assets/' \
   apps/web/dist/ /www/wwwroot/starflame-workboard-web/
-rsync -a --delete --exclude '.user.ini' apps/admin/dist/ /www/wwwroot/starflame-workboard-admin/
+rsync -a apps/web/dist/assets/ /www/wwwroot/starflame-workboard-web/assets/
+rsync -a --delete --exclude '.user.ini' --exclude 'assets/' apps/admin/dist/ /www/wwwroot/starflame-workboard-admin/
+rsync -a apps/admin/dist/assets/ /www/wwwroot/starflame-workboard-admin/assets/
 rsync -a apps/server/dist/ /www/wwwroot/starflame-workboard/apps/server/dist/
 rsync -a packages/shared/dist/ /www/wwwroot/starflame-workboard/packages/shared/dist/
 chown -R www:www /www/wwwroot/starflame-workboard-web /www/wwwroot/starflame-workboard-admin
@@ -30,6 +32,8 @@ pm2 restart starflame-workboard-api --update-env
 `--exclude download` 不能省：web 的 `download/` 是静态下载页，独立于 web 构建，`--delete` 会把它删掉。
 `--exclude desktop` 也不能省：它是旧下载页地址与老安装包更新路径的兼容入口，`--delete` 同样会把它删掉。
 `--exclude .user.ini` 不能省：宝塔建的不动文件，rsync 删除会 `Operation not permitted`（exit 23）。
+`assets/` 必须单独同步且不能带 `--delete`：CDN 可能仍返回旧版 `index.html`，旧版带 hash 的资源一旦被删就会 404，整个 Vue 无法启动（2026-12-25 线上故障即由此触发）。HTML 入口也必须 no-cache，否则发版后 CDN 会继续缓存旧入口。
+网页端改动需要同时同步北京主站和香港站点（两处目录均为 `/www/wwwroot/starflame-workboard-web`），否则 ESA 不同边缘可能拿到不一致的构建。
 
 ## nginx 片段
 
@@ -40,6 +44,7 @@ pm2 restart starflame-workboard-api --update-env
 | zy.pretty-url.conf | extension/zy.starflameleap.com/pretty-url.conf |
 | zyadmin.pretty-url.conf | extension/zyadmin.starflameleap.com/pretty-url.conf |
 | zy.starflameleap.com.sw-cache.conf | extension/zy.starflameleap.com/sw-cache.conf |
+| zy.html-nocache.conf | extension/zy.starflameleap.com/zz-html-nocache.conf |
 | zy.download.conf | extension/zy.starflameleap.com/download-page.conf、extension/zy.yanhuoyiyou.cn/download-page.conf |
 | zy.yanhuoyiyou.cn.redirect.conf | extension/zy.yanhuoyiyou.cn/redirect.conf |
 | zyadmin.yanhuoyiyou.cn.redirect.conf | extension/zyadmin.yanhuoyiyou.cn/redirect.conf |
