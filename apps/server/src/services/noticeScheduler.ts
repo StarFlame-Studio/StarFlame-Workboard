@@ -5,8 +5,8 @@ import { broadcastAllChange, broadcastChange } from '../realtime/socket.js'
 import { logger } from '../logger.js'
 import { invalidate, invalidateClass } from './cache.js'
 
-/** 定时通知扫描间隔：每 30 秒检查一次是否有到期通知 */
-const SWEEP_INTERVAL_MS = 30_000
+/** 定时通知扫描间隔：每 5 秒检查一次，保证到点通知尽快广播到大屏 */
+const SWEEP_INTERVAL_MS = 5_000
 /** 单次扫描最多处理的通知条数，避免突然积压时一次性打满 */
 const SWEEP_LIMIT = 500
 

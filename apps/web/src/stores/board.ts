@@ -1,8 +1,9 @@
 import { defineStore } from 'pinia'
 import type { BoardBootstrap } from '@starflame/shared'
-import { putData } from '@/lib/api'
+import { getData, putData } from '@/lib/api'
 import { ds, loadBoard, syncModeFromSettings } from '@/lib/dataSource'
 import { setTimeSyncClass } from '@/lib/serverTime'
+import type { NoticeItem } from '@starflame/shared'
 
 function todayString(): string {
   const now = new Date()
@@ -65,6 +66,15 @@ export const useBoardStore = defineStore('board', {
       } finally {
         if (seq === refreshSeq) this.loading = false
       }
+    },
+    /**
+     * 仅补拉通知列表：实时事件可能因为断线、重连或短时间内二次刷新而漏掉，
+     * 单独轮询通知比整页 bootstrap 轻，也不会触碰作业/考勤等其它数据。
+     */
+    async refreshNotices(): Promise<void> {
+      if (!this.data || ds.mode === 'local' || ds.usingCache || ds.offline) return
+      const result = await getData<{ items: NoticeItem[] }>('/board/notices')
+      if (this.data) this.data.notices = result.items
     },
     async saveHomework(subjectId: string, content: string, version?: number) {
       const result = await putData<{ id: string; version: number; content: string }>('/board/homework', {

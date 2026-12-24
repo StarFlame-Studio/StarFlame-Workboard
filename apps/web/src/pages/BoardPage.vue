@@ -1424,6 +1424,8 @@ function handleFreshNotices(): void {
 }
 
 let refreshTimer: number | undefined
+let noticePollTimer: number | undefined
+let noticeRetryTimer: number | undefined
 let stopRealtime: (() => void) | undefined
 let stopStatus: (() => void) | undefined
 let stopFloatingWatch: (() => void) | undefined
@@ -1512,6 +1514,57 @@ async function loadOnline(): Promise<void> {
 
 // 兜底轮询：即使 socket 断了也不会长期不更新（5 分钟一次，仅用作保险）
 const FALLBACK_INTERVAL = 5 * 60 * 1000
+// 通知单独轻量轮询：定时通知到点后，即使 socket 事件丢失/断线重连，
+// 也能在一个短时间内补拉并弹出；不依赖实时连接状态。
+const NOTICE_POLL_INTERVAL = 15 * 1000
+
+let catchUpBoardPromise: Promise<void> | null = null
+
+/** 重连/页面回到前台后补一次完整数据，避免离线期间错过的变更一直不显示 */
+function catchUpBoard(): Promise<void> {
+  if (document.hidden || catchUpBoardPromise) return catchUpBoardPromise ?? Promise.resolve()
+  catchUpBoardPromise = (async () => {
+    try {
+      await board.refresh()
+      await refreshAttendance()
+      syncNoticeSnapshots()
+      handleFreshNotices()
+    } catch {
+      // 网络仍不可用，等待下次轮询/重连
+    } finally {
+      catchUpBoardPromise = null
+    }
+  })()
+  return catchUpBoardPromise
+}
+
+async function catchUpNotices(): Promise<void> {
+  if (document.hidden) return
+  try {
+    await board.refreshNotices()
+    syncNoticeSnapshots()
+    handleFreshNotices()
+  } catch {
+    // 通知补拉失败不影响看板正常使用，下一轮继续
+  }
+}
+
+/** 广播到达时服务端缓存可能还在失效途中，稍后再补拉一次，避免大屏拿到旧快照 */
+function scheduleNoticeRetry(): void {
+  if (noticeRetryTimer) window.clearTimeout(noticeRetryTimer)
+  noticeRetryTimer = window.setTimeout(() => {
+    noticeRetryTimer = undefined
+    void catchUpNotices()
+  }, 3500)
+}
+
+function onBoardVisibilityChange(): void {
+  if (!document.hidden) void catchUpBoard()
+}
+
+function onWindowOnline(): void {
+  void catchUpBoard()
+}
 
 const dataReady = computed(() => board.loaded)
 
@@ -3143,6 +3196,8 @@ onMounted(async () => {
   window.addEventListener('resize', syncIsMobile)
   window.addEventListener('beforeinstallprompt', onBeforeInstall)
   window.addEventListener('pageshow', onPageShow)
+  document.addEventListener('visibilitychange', onBoardVisibilityChange)
+  window.addEventListener('online', onWindowOnline)
 
   // ---------- 断网自动离线 ----------
   setOfflineNotify((text, color) => {
@@ -3202,7 +3257,9 @@ onMounted(async () => {
     latency.value = ms
   })
   stopStatus = onRealtimeStatus((online) => {
+    const reconnected = online && !realtimeOnline.value
     realtimeOnline.value = online
+    if (reconnected) void catchUpBoard()
   })
 
   // 收到服务端广播立即刷新对应数据，做到「改完即变」
@@ -3214,6 +3271,7 @@ onMounted(async () => {
       await board.refresh()
       syncNoticeSnapshots()
       handleFreshNotices()
+      if (event.scope === 'notice') scheduleNoticeRetry()
       // 作业或作息变了，重新判定自动日期（例如刚布置完今天的作业）
       void refreshHomeworkDates(true).then(() => evaluateAutoDate())
     }
@@ -3230,6 +3288,9 @@ onMounted(async () => {
     handleFreshNotices()
     void refreshAttendance()
   }, FALLBACK_INTERVAL)
+  noticePollTimer = window.setInterval(() => {
+    void catchUpNotices()
+  }, NOTICE_POLL_INTERVAL)
 })
 
 onBeforeUnmount(() => {
@@ -3245,6 +3306,8 @@ onBeforeUnmount(() => {
   pendingRevoke.clear()
   window.clearTimeout(revealFallbackTimer)
   if (refreshTimer) window.clearInterval(refreshTimer)
+  if (noticePollTimer) window.clearInterval(noticePollTimer)
+  if (noticeRetryTimer) window.clearTimeout(noticeRetryTimer)
   if (autoDateTimer) window.clearInterval(autoDateTimer)
   stopRealtime?.()
   stopStatus?.()
@@ -3256,6 +3319,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeinstallprompt', onBeforeInstall)
   window.removeEventListener('focus', refreshWallpaperSources)
   document.removeEventListener('visibilitychange', onWallpaperSourcesVisible)
+  document.removeEventListener('visibilitychange', onBoardVisibilityChange)
+  window.removeEventListener('online', onWindowOnline)
   window.removeEventListener('pageshow', onPageShow)
   setOfflineNotify(null)
   setBoardNotice(null)
