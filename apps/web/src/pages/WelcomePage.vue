@@ -64,7 +64,7 @@
         <span class="mode-icon" aria-hidden="true"><v-icon icon="mdi-microsoft-windows" size="23" /></span>
         <div class="desktop-body">
           <h2 id="desktop-title">Windows 桌面端 <span>推荐一体机</span></h2>
-          <p>支持开机自启、离线使用和一键更新。Win10 / 11 与 Win7 均有对应版本，约 70–86 MB。</p>
+          <p>支持开机自启、离线使用与一键更新。适配 Windows 10 / 11 与 Windows 7，安装包约 70–86 MB。</p>
         </div>
         <v-btn
           class="desktop-download"
