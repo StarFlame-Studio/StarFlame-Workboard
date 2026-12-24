@@ -25,6 +25,7 @@ const MIN_HEIGHT = 160
 
 interface ToolWindowState {
   anchored: boolean
+  subjectId?: string
 }
 
 const toolWindows = new Map<ToolKind, BrowserWindow>()
@@ -121,6 +122,14 @@ export function openToolWindow(kind: ToolKind, subjectId?: string): void {
   ensureToolIpc()
   const existing = toolWindows.get(kind)
   if (existing && !existing.isDestroyed()) {
+    const state = toolStates.get(existing)
+    // 布置作业窗按科目打开：已开着另一个科目时，重新加载为新科目，而不是继续显示旧内容
+    if (kind === 'homework' && state && (subjectId ?? '') !== (state.subjectId ?? '')) {
+      state.subjectId = subjectId
+      const query = new URLSearchParams({ floatingTool: kind })
+      if (subjectId) query.set('subjectId', subjectId)
+      void existing.loadURL(`${APP_ENTRY_URL}?${query.toString()}`)
+    }
     revealToolWindow(existing)
     return
   }
@@ -162,7 +171,7 @@ export function openToolWindow(kind: ToolKind, subjectId?: string): void {
   })
 
   toolWindows.set(kind, win)
-  toolStates.set(win, { anchored: false })
+  toolStates.set(win, { anchored: false, subjectId })
   try {
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
