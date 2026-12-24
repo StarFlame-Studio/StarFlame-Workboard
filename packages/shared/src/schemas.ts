@@ -174,6 +174,30 @@ export const noticeDeleteBatchSchema = z.object({
 })
 
 /** 全局公告/通知（超级管理员后台发布） */
+export const globalAnnouncementAudienceSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('all') }),
+  z.object({
+    mode: z.literal('school'),
+    schools: z.array(z.string().trim().min(1).max(128)).min(1).max(500),
+  }),
+  z.object({
+    mode: z.literal('grade'),
+    grades: z
+      .array(
+        z.object({
+          school: z.string().trim().min(1).max(128),
+          grade: z.string().trim().min(1).max(128),
+        }),
+      )
+      .min(1)
+      .max(500),
+  }),
+  z.object({
+    mode: z.literal('class'),
+    classIds: z.array(z.string().trim().min(1).max(64)).min(1).max(500),
+  }),
+])
+
 export const globalAnnouncementCreateSchema = z.object({
   title: z.string().trim().max(64, '标题最多 64 字').default(''),
   content: z.string().trim().min(1, '内容不能为空').max(2000, '内容最多 2000 字'),
@@ -182,6 +206,8 @@ export const globalAnnouncementCreateSchema = z.object({
   publishAt: z.string().datetime().nullable().optional(),
   /** 过期时间：留空不过期 */
   expireAt: z.string().datetime().nullable().optional(),
+  /** 发送范围：省略或 all 表示发送到全部班级 */
+  audience: globalAnnouncementAudienceSchema.optional(),
 })
 
 export const globalAnnouncementUpdateSchema = globalAnnouncementCreateSchema.partial()

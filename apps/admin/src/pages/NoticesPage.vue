@@ -227,7 +227,7 @@
       <!-- 全局公告 / 通知（仅超级管理员） -->
       <div v-if="isOwner" v-show="tab === 'global'">
         <v-alert class="mb-4" density="compact" type="info" variant="tonal">
-          全局公告会显示在所有班级大屏的顶栏下方、所有卡片和通知的上方，样式为金黄色；一行只显示一条，内容过长时自动滚动。
+          全局公告会显示在全部或所选范围内的班级大屏顶栏下方、所有卡片和通知的上方，样式为金黄色；一行只显示一条，内容过长时自动滚动。
         </v-alert>
 
         <v-card class="pa-4 mb-4" variant="outlined">
@@ -282,6 +282,58 @@
               variant="outlined"
             />
           </div>
+          <div class="form-grid form-grid--global-time mt-3">
+            <v-select
+              v-model="globalForm.audienceMode"
+              :items="globalAudienceModeOptions"
+              density="compact"
+              hide-details
+              label="发送范围"
+              variant="outlined"
+            />
+            <v-select
+              v-if="globalForm.audienceMode === 'school'"
+              v-model="globalForm.audienceSchools"
+              :items="globalSchoolOptions"
+              chips
+              closable-chips
+              density="compact"
+              hide-details
+              item-title="title"
+              item-value="value"
+              label="选择学校（可多选）"
+              multiple
+              variant="outlined"
+            />
+            <v-select
+              v-else-if="globalForm.audienceMode === 'grade'"
+              v-model="globalForm.audienceGrades"
+              :items="globalGradeOptions"
+              chips
+              closable-chips
+              density="compact"
+              hide-details
+              item-title="title"
+              item-value="value"
+              label="选择学校-年级（可多选）"
+              multiple
+              variant="outlined"
+            />
+            <v-select
+              v-else-if="globalForm.audienceMode === 'class'"
+              v-model="globalForm.audienceClassIds"
+              :items="globalClassOptions"
+              chips
+              closable-chips
+              density="compact"
+              hide-details
+              item-title="title"
+              item-value="value"
+              label="选择班级（可多选）"
+              multiple
+              variant="outlined"
+            />
+          </div>
           <div class="d-flex align-center ga-2 mt-3">
             <v-btn
               :loading="globalSaving"
@@ -317,6 +369,7 @@
             >
               {{ globalStatusLabel(item.status) }}
             </v-chip>
+            <v-chip size="small" variant="outlined">{{ globalAudienceLabel(item.audience) }}</v-chip>
             <strong class="text-subtitle-2">{{ item.title || '（无标题）' }}</strong>
             <v-spacer />
             <v-btn size="small" variant="text" prepend-icon="mdi-pencil-outline" @click="editGlobal(item)">编辑</v-btn>
@@ -474,6 +527,7 @@ import {
   type AdminGlobalAnnouncement,
   type GlobalAnnouncementType,
 } from '@/lib/globalAnnouncementsApi'
+import type { GlobalAnnouncementAudience } from '@starflame/shared'
 import SfTableSkeleton from '@/components/skeleton/SfTableSkeleton.vue'
 import {
   deleteAdminNotice,
@@ -490,6 +544,8 @@ import {
 interface ClassOption {
   id: string
   name: string
+  school?: string | null
+  grade?: string | null
 }
 
 interface BatchRow {
@@ -520,6 +576,17 @@ const globalTypeOptions = [
   { title: '通知', value: 'notification' },
 ]
 
+const globalAudienceModeOptions = [
+  { title: '全部班级', value: 'all' },
+  { title: '按学校', value: 'school' },
+  { title: '按学校-年级', value: 'grade' },
+  { title: '按班级', value: 'class' },
+]
+
+function globalGradeKey(school: string, grade: string): string {
+  return school + '\u0001' + grade
+}
+
 // ---- 全局公告 / 通知（仅超级管理员） ----
 const globalItems = ref<AdminGlobalAnnouncement[]>([])
 const globalLoading = ref(false)
@@ -531,6 +598,10 @@ const globalForm = reactive({
   type: 'announcement' as GlobalAnnouncementType,
   publishAt: '',
   expireAt: '',
+  audienceMode: 'all' as GlobalAnnouncementAudience['mode'],
+  audienceSchools: [] as string[],
+  audienceGrades: [] as string[],
+  audienceClassIds: [] as string[],
 })
 
 function resetGlobalForm(): void {
@@ -540,6 +611,10 @@ function resetGlobalForm(): void {
   globalForm.type = 'announcement'
   globalForm.publishAt = ''
   globalForm.expireAt = ''
+  globalForm.audienceMode = 'all'
+  globalForm.audienceSchools = []
+  globalForm.audienceGrades = []
+  globalForm.audienceClassIds = []
 }
 
 function globalStatusLabel(status: AdminGlobalAnnouncement['status']): string {
@@ -568,6 +643,40 @@ function editGlobal(item: AdminGlobalAnnouncement): void {
   globalForm.type = item.type
   globalForm.publishAt = toLocalInput(item.publishAt)
   globalForm.expireAt = item.expireAt ? toLocalInput(item.expireAt) : ''
+  const audience = item.audience ?? { mode: 'all' as const }
+  globalForm.audienceMode = audience.mode
+  globalForm.audienceSchools = audience.mode === 'school' ? [...audience.schools] : []
+  globalForm.audienceGrades = audience.mode === 'grade'
+    ? audience.grades.map((item) => globalGradeKey(item.school, item.grade))
+    : []
+  globalForm.audienceClassIds = audience.mode === 'class' ? [...audience.classIds] : []
+}
+
+function buildGlobalAudience(): GlobalAnnouncementAudience | null {
+  if (globalForm.audienceMode === 'all') return { mode: 'all' }
+  if (globalForm.audienceMode === 'school') {
+    if (!globalForm.audienceSchools.length) {
+      notify('请至少选择一所学校', 'error')
+      return null
+    }
+    return { mode: 'school', schools: [...new Set(globalForm.audienceSchools)] }
+  }
+  if (globalForm.audienceMode === 'grade') {
+    if (!globalForm.audienceGrades.length) {
+      notify('请至少选择一个学校-年级', 'error')
+      return null
+    }
+    const grades = globalForm.audienceGrades.map((key) => {
+      const [school, grade] = key.split('\u0001')
+      return { school, grade }
+    })
+    return { mode: 'grade', grades }
+  }
+  if (!globalForm.audienceClassIds.length) {
+    notify('请至少选择一个班级', 'error')
+    return null
+  }
+  return { mode: 'class', classIds: [...new Set(globalForm.audienceClassIds)] }
 }
 
 async function submitGlobal(): Promise<void> {
@@ -582,6 +691,8 @@ async function submitGlobal(): Promise<void> {
     notify('过期时间必须晚于发送时间', 'error')
     return
   }
+  const audience = buildGlobalAudience()
+  if (!audience) return
   globalSaving.value = true
   try {
     const input = {
@@ -590,6 +701,7 @@ async function submitGlobal(): Promise<void> {
       type: globalForm.type,
       publishAt,
       expireAt,
+      audience,
     }
     if (globalEditingId.value) {
       await updateGlobalAnnouncement(globalEditingId.value, input)
@@ -635,6 +747,40 @@ const headers = [
 // ---- 班级选项 ----
 const classes = ref<ClassOption[]>([])
 const classOptions = computed(() => classes.value.map((item) => ({ id: item.id, name: item.name })))
+const globalSchoolOptions = computed(() =>
+  [...new Set(classes.value.map((item) => item.school?.trim()).filter((item): item is string => Boolean(item)))]
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'))
+    .map((school) => ({ title: school, value: school })),
+)
+const globalGradeOptions = computed(() => {
+  const seen = new Set<string>()
+  const options: { title: string; value: string }[] = []
+  for (const item of classes.value) {
+    const school = item.school?.trim()
+    const grade = item.grade?.trim()
+    if (!school || !grade) continue
+    const value = globalGradeKey(school, grade)
+    if (seen.has(value)) continue
+    seen.add(value)
+    options.push({ title: school + ' · ' + grade, value })
+  }
+  return options.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'))
+})
+const globalClassOptions = computed(() =>
+  classes.value.map((item) => ({
+    title: [item.school, item.grade, item.name].filter(Boolean).join(' · '),
+    value: item.id,
+  })),
+)
+
+function globalAudienceLabel(audience: GlobalAnnouncementAudience | null | undefined): string {
+  if (!audience || audience.mode === 'all') return '全部班级'
+  if (audience.mode === 'school') return '学校：' + audience.schools.join('、')
+  if (audience.mode === 'grade') {
+    return '学校-年级：' + audience.grades.map((item) => item.school + '·' + item.grade).join('、')
+  }
+  return '班级：' + audience.classIds.length + ' 个'
+}
 
 async function loadClasses(): Promise<void> {
   try {

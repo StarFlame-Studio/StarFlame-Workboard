@@ -25,6 +25,7 @@ import {
   ERROR_CODE,
   type ChangelogArea,
   type DeviceRole,
+  type GlobalAnnouncementAudience,
 } from '@starflame/shared'
 import { db } from '../db/index.js'
 import {
@@ -78,6 +79,9 @@ import { issueTokens, userPayload } from './auth.js'
 import { pickPassportToken, verifyPassportToken } from '../services/passport.js'
 import { seedSubjects } from '../services/classService.js'
 import { claimQuickClass } from '../services/quickClass.js'
+import {
+  normalizeGlobalAnnouncementAudience,
+} from '../services/globalAnnouncementAudience.js'
 import { getClassSchedule, pickScheduleSettings, saveClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
 import { deviceActivityAt, forgetDeviceActivity, isDeviceOnline } from '../services/devicePresence.js'
 import { invalidate, invalidateClass, invalidateDeviceSettings, invalidateDeviceTokens, invalidateUser } from '../services/cache.js'
@@ -1820,10 +1824,48 @@ function globalAnnouncementPayload(row: GlobalAnnouncementRow) {
     type: row.type,
     publishAt: row.publishAt.toISOString(),
     expireAt: row.expireAt ? row.expireAt.toISOString() : null,
+    audience: normalizeGlobalAnnouncementAudience(row.audience),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     status: globalAnnouncementStatus(row),
   }
+}
+
+/** 校验发送范围中的学校 / 学校-年级 / 班级仍然存在，避免保存无法命中的范围 */
+async function validateGlobalAnnouncementAudience(audience: GlobalAnnouncementAudience): Promise<void> {
+  if (audience.mode === 'all') return
+  if (audience.mode === 'school') {
+    const rows = await db
+      .select({ school: classes.school })
+      .from(classes)
+      .where(and(eq(classes.status, 'active'), inArray(classes.school, audience.schools)))
+    const found = new Set(rows.map((row) => row.school).filter((item): item is string => Boolean(item)))
+    const missing = audience.schools.filter((item) => !found.has(item))
+    if (missing.length > 0) throw badRequest('发送范围包含不存在的学校：' + missing.join('、'))
+    return
+  }
+  if (audience.mode === 'grade') {
+    const schools = [...new Set(audience.grades.map((item) => item.school))]
+    const rows = await db
+      .select({ school: classes.school, grade: classes.grade })
+      .from(classes)
+      .where(and(eq(classes.status, 'active'), inArray(classes.school, schools)))
+    const found = new Set(rows.map((row) => (row.school ?? '') + '\u0000' + (row.grade ?? '')))
+    const missing = audience.grades.filter(
+      (item) => !found.has(item.school + '\u0000' + item.grade),
+    )
+    if (missing.length > 0) {
+      throw badRequest('发送范围包含不存在的学校-年级：' + missing.map((item) => item.school + '·' + item.grade).join('、'))
+    }
+    return
+  }
+  const rows = await db
+    .select({ id: classes.id })
+    .from(classes)
+    .where(and(eq(classes.status, 'active'), inArray(classes.id, audience.classIds)))
+  const found = new Set(rows.map((row) => row.id))
+  const missing = audience.classIds.filter((id) => !found.has(id))
+  if (missing.length > 0) throw badRequest('发送范围包含不存在或已删除的班级')
 }
 
 function validateGlobalAnnouncementRange(publishAt: Date, expireAt: Date | null): void {
@@ -1856,11 +1898,14 @@ router.post(
         type: 'announcement' | 'notification'
         publishAt?: string | null
         expireAt?: string | null
+        audience?: GlobalAnnouncementAudience
       }
       const schedule = resolveSchedule(input.publishAt)
       const publishAt = schedule.publishAt
       const expireAt = input.expireAt ? new Date(input.expireAt) : null
       validateGlobalAnnouncementRange(publishAt, expireAt)
+      const audience = normalizeGlobalAnnouncementAudience(input.audience)
+      await validateGlobalAnnouncementAudience(audience)
       const id = newId()
       const actorId = req.user!.id
       await db.insert(globalAnnouncements).values({
@@ -1870,6 +1915,7 @@ router.post(
         type: input.type,
         publishAt,
         expireAt,
+        audience,
         createdBy: actorId,
       })
       const row = (await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1))[0]
@@ -1881,7 +1927,13 @@ router.post(
         actorId,
         action: 'global-announcement.create',
         target: id,
-        detail: { type: input.type, title: input.title, publishAt: publishAt.toISOString(), expireAt: expireAt?.toISOString() ?? null },
+        detail: {
+          type: input.type,
+          title: input.title,
+          publishAt: publishAt.toISOString(),
+          expireAt: expireAt?.toISOString() ?? null,
+          audience,
+        },
         ip: clientIp(req),
       })
       ok(res, { item: row ? globalAnnouncementPayload(row) : null })
@@ -1909,6 +1961,7 @@ router.patch(
         type?: 'announcement' | 'notification'
         publishAt?: string | null
         expireAt?: string | null
+        audience?: GlobalAnnouncementAudience
       }
       const publishAt = input.publishAt !== undefined
         ? input.publishAt
@@ -1921,6 +1974,10 @@ router.patch(
           : null
         : existing.expireAt
       validateGlobalAnnouncementRange(publishAt, expireAt)
+      const audience = input.audience !== undefined
+        ? normalizeGlobalAnnouncementAudience(input.audience)
+        : null
+      if (audience) await validateGlobalAnnouncementAudience(audience)
       await db
         .update(globalAnnouncements)
         .set({
@@ -1929,6 +1986,7 @@ router.patch(
           ...(input.type !== undefined ? { type: input.type } : {}),
           publishAt,
           expireAt,
+          ...(audience ? { audience } : {}),
         })
         .where(eq(globalAnnouncements.id, id))
       const row = (await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1))[0]
@@ -1938,7 +1996,7 @@ router.patch(
         actorId: req.user!.id,
         action: 'global-announcement.update',
         target: id,
-        detail: { type: row?.type, title: row?.title },
+        detail: { type: row?.type, title: row?.title, audience: row?.audience ?? null },
         ip: clientIp(req),
       })
       ok(res, { item: row ? globalAnnouncementPayload(row) : null })

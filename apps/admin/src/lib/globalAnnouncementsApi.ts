@@ -1,4 +1,5 @@
 import { deleteData, getData, patchData, postData } from './api'
+import type { GlobalAnnouncementAudience } from '@starflame/shared'
 
 export type GlobalAnnouncementType = 'announcement' | 'notification'
 
@@ -9,6 +10,7 @@ export interface AdminGlobalAnnouncement {
   type: GlobalAnnouncementType
   publishAt: string
   expireAt: string | null
+  audience: GlobalAnnouncementAudience
   createdAt: string
   updatedAt: string
   status: 'scheduled' | 'active' | 'expired'
@@ -20,6 +22,7 @@ export interface GlobalAnnouncementInput {
   type: GlobalAnnouncementType
   publishAt?: string | null
   expireAt?: string | null
+  audience?: GlobalAnnouncementAudience
 }
 
 export function listGlobalAnnouncements() {

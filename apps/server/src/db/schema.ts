@@ -15,7 +15,7 @@ import {
   varchar,
 } from 'drizzle-orm/mysql-core'
 import { sql } from 'drizzle-orm'
-import type { WhiteboardDocPayload } from '@starflame/shared'
+import type { GlobalAnnouncementAudience, WhiteboardDocPayload } from '@starflame/shared'
 
 const id = () => char('id', { length: 26 }).primaryKey()
 const currentTimestamp = () => sql.raw('CURRENT_TIMESTAMP(3)')
@@ -335,6 +335,8 @@ export const globalAnnouncements = mysqlTable(
     type: mysqlEnum('type', ['announcement', 'notification']).notNull().default('announcement'),
     publishAt: timestamp('publish_at', { fsp: 3 }).notNull().default(currentTimestamp()),
     expireAt: datetime('expire_at', { fsp: 3 }),
+    /** 发送范围；为空表示全部班级 */
+    audience: json('audience').$type<GlobalAnnouncementAudience | null>(),
     createdBy: char('created_by', { length: 26 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

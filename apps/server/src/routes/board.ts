@@ -66,6 +66,7 @@ import { clientIp, readLimiter, writeLimiter } from '../middleware/rateLimit.js'
 import { cached, coalesce, invalidateClass, invalidateDeviceSettings } from '../services/cache.js'
 import { requireUserOrDevice, requireWritable } from '../middleware/auth.js'
 import { validateBody } from '../middleware/validate.js'
+import { matchesGlobalAnnouncementAudience } from '../services/globalAnnouncementAudience.js'
 
 const router = Router()
 
@@ -205,7 +206,6 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
             ),
           )
           .orderBy(desc(globalAnnouncements.publishAt))
-          .limit(20)
 
         const [
           classRow,
@@ -393,7 +393,11 @@ router.get('/bootstrap', readLimiter, async (req, res, next) => {
         myReplies: noticeMyReplies.get(n.id) ?? [],
       })),
       globalAnnouncements: globalAnnouncementRows
-        .filter((a) => !dismissedGlobalIds.has(a.id))
+        .filter(
+          (a) =>
+            matchesGlobalAnnouncementAudience(a.audience, classRow) &&
+            !dismissedGlobalIds.has(a.id),
+        )
         .map((a) => ({
           id: a.id,
           title: a.title,

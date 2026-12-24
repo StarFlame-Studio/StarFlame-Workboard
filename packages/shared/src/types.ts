@@ -109,6 +109,13 @@ export interface GlobalAnnouncementItem {
   expireAt: string | null
 }
 
+/** 全局公告发送范围：不选学校/年级/班级时发送到全部班级 */
+export type GlobalAnnouncementAudience =
+  | { mode: 'all' }
+  | { mode: 'school'; schools: string[] }
+  | { mode: 'grade'; grades: { school: string; grade: string }[] }
+  | { mode: 'class'; classIds: string[] }
+
 export interface ExamSubjectItem {
   id: string
   subjectId: string
