@@ -48,6 +48,8 @@ const CONFIG_FILE = 'floating.json'
 
 let win: BrowserWindow | null = null
 let expanded = false
+/** 展开/收起前等待渲染进程把新几何“暂存”好的回调，避免窗口先 resize 导致球在旧坐标闪一帧 */
+let configReadyWaiters: Array<() => void> = []
 let subjects: FloatingSubject[] = []
 /** 拖动起点：鼠标用主进程光标坐标；触屏用渲染进程送来的触点屏幕坐标（lastX/lastY 为最新触点） */
 let dragStart: {
@@ -61,7 +63,7 @@ let dragStart: {
 } | null = null
 /** 拖动中上一次已应用的窗口坐标，光标没动时不重复 setPosition */
 let dragPosition: { x: number; y: number } | null = null
-/** 鼠标拖动时主进程按约 16ms 轮询光标移动窗口；触屏由渲染进程按帧送点，不启轮询定时器 */
+/** 拖动时主进程按约 16ms 的固定节拍移动窗口：鼠标读真实光标，触屏消费最新上报的触点 */
 let dragTimer: ReturnType<typeof setInterval> | null = null
 /** 鼠标轮询间隔：约 60Hz；Windows 上过高的移动频率会把透明窗口的 SetWindowPos 打满，反而卡顿 */
 const DRAG_INTERVAL_MS = 16
@@ -69,8 +71,6 @@ const DRAG_INTERVAL_MS = 16
 const DRAG_THRESHOLD = 3
 /** 触屏手指抖动比鼠标大，阈值放宽，否则轻点会变成挪动 */
 const TOUCH_THRESHOLD = 10
-/** 触屏启动前的轻微死区：超过它才真正开始挪球，之后按「位移 - 死区」跟手，既不跳变也不把轻点蹭走 */
-const TOUCH_SLOP = 6
 let stored: StoredFloating = { enabled: false, items: [...FLOATING_ITEMS] }
 /** 小球圆心（屏幕坐标）：展开/收起都围绕它换窗口，避免收起时跳到展开窗口的几何中心 */
 let anchor: { x: number; y: number } | null = null
@@ -124,7 +124,7 @@ body.open .arc-btn{opacity:1;transform:translate(0,0) scale(1);pointer-events:au
 body.closing .arc-btn{opacity:0;transform:translate(var(--dx,0px),var(--dy,0px)) scale(.35);
   transition:opacity .18s ease var(--out-delay,0ms),transform .24s cubic-bezier(.4,0,.2,1) var(--out-delay,0ms)}
 .glyph{font-size:15px;line-height:1;color:#FFB264}
-#subjects{position:absolute;width:238px;padding:10px;border-radius:20px;background:rgba(20,15,12,.97);
+#subjects{position:absolute;box-sizing:border-box;width:238px;padding:10px;border-radius:20px;background:rgba(20,15,12,.97);
   border:1px solid rgba(255,165,58,.3);display:none;grid-template-columns:1fr 1fr;gap:8px;max-height:252px;
   overflow:auto;box-shadow:0 14px 40px rgba(0,0,0,.5)}
 #subjects.show{display:grid}
@@ -146,22 +146,12 @@ const emptyEl=document.getElementById('empty')
 let corner='lt',side='left',orbX=32,orbY=32,items=[],subjects=[],expanded=false,subjectsOpen=false
 let pressed=false,pointerId=0,settled=false,touchPointer=false
 let startX=0,startY=0,lastX=0,lastY=0
-let touchRaf=0,pendingTouch=null
-let toggling=false,arcKey=''
+let toggling=false,lastToggleAt=0,arcKey=''
+// 展开/收起只接受一次连点：触屏双指误碰或连续快点不应打开后立刻又被收起
+const TOGGLE_COOLDOWN=260
 
-// 触屏触点按显示帧合并后再送主进程：一体机触摸屏常以 120/240Hz 上报，
-// 逐条 IPC + 逐条移动透明窗口会把主线程打满，表现为跟手但一顿一顿。
-// 只送每帧最新一点，主进程收到即移动窗口，不再额外挂轮询定时器。
-function queueTouch(x,y){
-  pendingTouch={x,y}
-  if(touchRaf) return
-  touchRaf=requestAnimationFrame(()=>{
-    touchRaf=0
-    const p=pendingTouch
-    pendingTouch=null
-    if(p) api.dragTo(p.x,p.y)
-  })
-}
+// 触屏触点直接送主进程，由主进程自己按 60Hz 节拍消费最新一点移动窗口：
+// 不依赖会受窗口焦点/可见性影响的 requestAnimationFrame，也不会按 120/240Hz 逐条移动透明窗口。
 
 // 收起态窗口 = 球径 + EDGE(8)，展开态 = 380×380：小球统一距外角 GAP(4)。
 // 用 CSS 左右/上下吸附到对应屏幕角，窗口缩放期间由浏览器自动贴住，不依赖 JS 重算 innerWidth，避免先跳位再归位。
@@ -364,8 +354,9 @@ async function setExpandedState(next){
   }
 }
 async function toggle(){
-  if(toggling) return
+  if(toggling||Date.now()-lastToggleAt<TOGGLE_COOLDOWN) return
   toggling=true
+  lastToggleAt=Date.now()
   try{
     if(subjectsOpen){
       closeAll()
@@ -427,6 +418,8 @@ function applyConfig(cfg){
 // 触屏相反：Windows 触屏不会移动系统光标，必须由渲染进程把触点屏幕坐标送过来。
 orb.addEventListener('pointerdown',e=>{
   if(toggling)return
+  // 多指同时按下时只跟随第一根手指，避免第二个触点覆盖拖动起点造成球跳动
+  if(pressed)return
   if(e.pointerType==='mouse'&&e.button!==0)return
   if(e.pointerType!=='mouse'&&e.cancelable)e.preventDefault()
   pressed=true;pointerId=e.pointerId;settled=false
@@ -437,7 +430,7 @@ orb.addEventListener('pointerdown',e=>{
   if(expanded||subjectsOpen) return
   if(touchPointer) api.beginDrag(startX,startY); else api.beginDrag()
 })
-// 触屏/触控笔：取事件里最新的触点，按显示帧合并后送主进程，由主进程直接移动窗口。
+// 触屏/触控笔：取事件里最新的触点，立即送主进程，主进程只记录最新点，由固定节拍移动窗口。
 // 同时监听 pointerrawupdate 与 pointermove：不同 Windows 驱动/Chromium 版本对触摸的 raw 事件支持不一致，
 // 两个都监听、坐标去重即可，确保不会出现「收不到 move」的卡死。
 function trackTouch(e){
@@ -451,7 +444,7 @@ function trackTouch(e){
   }
   if(p.screenX===lastX&&p.screenY===lastY)return
   lastX=p.screenX;lastY=p.screenY
-  queueTouch(lastX,lastY)
+  api.dragTo(lastX,lastY)
 }
 orb.addEventListener('pointerrawupdate',trackTouch)
 orb.addEventListener('pointermove',trackTouch)
@@ -463,17 +456,10 @@ function finishPointer(e,cancel){
   settled=true
   pressed=false;pointerId=0
   if(cancel){
-    if(touchRaf){cancelAnimationFrame(touchRaf);touchRaf=0}
-    pendingTouch=null
     api.cancelDrag();return
   }
-  // 触屏松手前把最后一帧触点补发出去，别丢最后一段位移
-  if(touchPointer){
-    if(touchRaf){cancelAnimationFrame(touchRaf);touchRaf=0}
-    pendingTouch=null
-    api.dragTo(lastX,lastY)
-  }
-  api.endDrag().then(r=>{
+  // 触屏松手时把最后一个触点随 endDrag 一并交给主进程，避免丢最后一段位移
+  api.endDrag(touchPointer?lastX:undefined,touchPointer?lastY:undefined).then(r=>{
     if(r.clicked){toggle();return}
     if(r.corner){corner=r.corner;side=corner.indexOf('l')===0?'left':'right'}
     place();renderArc()
@@ -484,7 +470,35 @@ orb.addEventListener('pointercancel',e=>finishPointer(e,true))
 orb.addEventListener('lostpointercapture',e=>{
   if(pressed&&e.pointerId===pointerId) finishPointer(e,false)
 })
-api.onConfig(applyConfig)
+let stagedCfg=null
+function stagedTarget(cfg){
+  const scale=Math.max(80,Math.min(150,Math.round(Number(cfg.scale)||90)))
+  return cfg.expanded?SIZE:Math.round(56*scale/100)+EDGE
+}
+function stagedWindowReady(cfg){
+  const target=stagedTarget(cfg)
+  return Math.abs(window.innerWidth-target)<=1&&Math.abs(window.innerHeight-target)<=1
+}
+function stageConfig(cfg){
+  if(!cfg) return
+  // 超时兜底：若窗口已按目标尺寸变完（回执来晚了），直接应用，避免等下一次 resize
+  if(stagedWindowReady(cfg)){stagedCfg=null;applyConfig(cfg)}
+  else stagedCfg=cfg
+  if(typeof api.configReady==='function') api.configReady()
+}
+function applyStagedIfResized(){
+  if(!stagedCfg) return
+  const cfg=stagedCfg
+  if(!stagedWindowReady(cfg)) return
+  stagedCfg=null
+  applyConfig(cfg)
+}
+window.addEventListener('resize',applyStagedIfResized,{passive:true})
+api.onConfig((cfg,staged)=>{
+  if(staged){stageConfig(cfg);return}
+  stagedCfg=null
+  applyConfig(cfg)
+})
 api.init().then(applyConfig)
 </script></body></html>`
 
@@ -600,7 +614,7 @@ function floatingGeometry(): FloatingGeometry & { corner: Corner } {
   return { corner, side: computeSide(center.x, center.y), orbX: mid, orbY: mid }
 }
 
-function pushConfig(): void {
+function pushConfig(staged = false): void {
   if (!win || win.isDestroyed()) return
   const geometry = floatingGeometry()
   win.webContents.send('floating:config', {
@@ -612,10 +626,26 @@ function pushConfig(): void {
     subjects,
     expanded,
     scale: orbScale,
+  }, staged)
+}
+
+/** 等渲染进程处理完这次暂存的几何后再改窗口尺寸；超时兜底，避免窗口卡死 */
+function waitForConfigReady(timeoutMs = 80): Promise<void> {
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return Promise.resolve()
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (): void => {
+      if (done) return
+      done = true
+      configReadyWaiters = configReadyWaiters.filter((waiter) => waiter !== finish)
+      resolve()
+    }
+    configReadyWaiters.push(finish)
+    setTimeout(finish, timeoutMs)
   })
 }
 
-function applyExpanded(next: boolean): boolean {
+async function applyExpanded(next: boolean): Promise<boolean> {
   if (next && !expanded && win && !win.isDestroyed()) {
     // 从收起态展开时记录小球圆心，之后收起仍回到同一位置
     anchor = clampCenter(centerOf(win.getBounds()))
@@ -623,8 +653,11 @@ function applyExpanded(next: boolean): boolean {
   expanded = next
   if (win && !win.isDestroyed()) {
     const wasVisible = win.isVisible()
-    // 先把新几何发给渲染进程，再改窗口尺寸，避免 resize 先到导致球在旧位置画一帧。
-    pushConfig()
+    // 先把新几何发给渲染进程并等它暂存完，再改窗口尺寸：保证 resize 到来时渲染进程
+    // 已经拿到新坐标，不会把收起来的球按旧 left/top 画在扩大后的窗口左上角。
+    pushConfig(true)
+    await waitForConfigReady()
+    if (!win || win.isDestroyed() || expanded !== next) return expanded
     win.setBounds(boundsFor(next), false)
     // 已上屏的窗口只改尺寸：再走 reveal 会做 1px 尺寸抖动和 moveTop，表现为每次展开闪一下。
     if (next && !wasVisible) revealFloating(4)
@@ -722,6 +755,9 @@ function createWindow(): void {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
+    // Windows 透明窗默认画 1px DWM 灰边，关掉后才没有方形黑边（与工具悬浮窗一致）
+    thickFrame: false,
+    roundedCorners: false,
     skipTaskbar: true,
     alwaysOnTop: true,
     // Windows 上 focusable:false 的窗口对 showInactive() 的落屏表现不稳定（部分显卡驱动整窗不上屏），
@@ -772,8 +808,8 @@ function destroyWindow(): void {
 
 const TOOL_KINDS: readonly ToolKind[] = ['random', 'homework', 'timer', 'stopwatch']
 
-function forwardAction(kind: string, subjectId?: string): void {
-  applyExpanded(false)
+async function forwardAction(kind: string, subjectId?: string): Promise<void> {
+  await applyExpanded(false)
   if (kind === 'board') {
     showMainWindow()
     return
@@ -831,19 +867,11 @@ function applyDragTo(px: number, py: number): void {
   win.setPosition(nx, ny, false)
 }
 
-/** 当前触点到窗口左上角的映射：用球心做工作区钳制，拖动中球也不会被拖出屏幕/卡到任务栏下。
- *  触屏/触控笔先扣掉 TOUCH_SLOP，避免越过阈值瞬间球向前跳一截。 */
+/** 当前触点到窗口左上角的映射：用球心做工作区钳制，拖动中球也不会被拖出屏幕/卡到任务栏下。 */
 function draggedPosition(px: number, py: number): { x: number; y: number } | null {
   if (!dragStart) return null
-  let dx = px - dragStart.x
-  let dy = py - dragStart.y
-  if (dragStart.touch) {
-    const dist = Math.hypot(dx, dy)
-    if (dist <= TOUCH_SLOP) return null
-    const k = (dist - TOUCH_SLOP) / dist
-    dx *= k
-    dy *= k
-  }
+  const dx = px - dragStart.x
+  const dy = py - dragStart.y
   const half = halfCollapsed()
   const center = clampCenter({
     x: Math.round(dragStart.winX + dx + half),
@@ -884,8 +912,8 @@ function registerIpc(): void {
       scale: orbScale,
     }
   })
-  ipcMain.handle('floating:set-expanded', (_e, want: boolean) => {
-    const next = applyExpanded(Boolean(want))
+  ipcMain.handle('floating:set-expanded', async (_e, want: boolean) => {
+    const next = await applyExpanded(Boolean(want))
     return { expanded: next, ...floatingGeometry() }
   })
   // 触摸拖动由渲染进程送触点屏幕坐标（Windows 上触屏不会移动系统光标，
@@ -899,6 +927,7 @@ function registerIpc(): void {
     const ty = Number(payload?.y)
     if (Number.isFinite(tx) && Number.isFinite(ty)) {
       dragStart = { winX: b.x, winY: b.y, x: tx, y: ty, touch: true, lastX: tx, lastY: ty }
+      dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
       logFloating(`drag-begin 输入=触屏 触点=${tx},${ty} 窗口=${b.x},${b.y}`)
       return
     }
@@ -910,7 +939,8 @@ function registerIpc(): void {
     dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
     logFloating(`drag-begin 输入=鼠标 光标=${cursor.x},${cursor.y} 窗口=${b.x},${b.y}`)
   })
-  // 触摸拖动中的触点位置：渲染进程已按显示帧合并，这里同步最新点并立即移动窗口。
+  // 触摸拖动中的触点位置：这里只记录最新点，由主进程固定节拍统一移动窗口，
+  // 高频 pointerrawupdate 只产生很小的 IPC，不会逐条触发 SetWindowPos。
   ipcMain.on('floating:drag-move', (_e, payload?: { x?: number; y?: number }) => {
     if (!dragStart || !dragStart.touch) return
     const x = Number(payload?.x)
@@ -918,16 +948,32 @@ function registerIpc(): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return
     dragStart.lastX = x
     dragStart.lastY = y
-    // 渲染进程已按显示帧合并过触点，这里直接移动窗口：与刷新率同步且没有额外定时器抖动。
-    applyDragTo(x, y)
   })
-  // 取消拖动（pointercancel / 丢失指针捕获）：停在当前位置，不吸附也不跳回起点
+  // 取消拖动（pointercancel / 丢失指针捕获）：吸附到最近的屏幕边缘，避免球停在屏幕中间
   ipcMain.on('floating:drag-cancel', () => {
     stopDragLoop()
+    if (!dragStart) {
+      dragPosition = null
+      return
+    }
     dragStart = null
     dragPosition = null
+    if (!win || win.isDestroyed()) return
+    anchor = clampCenter(centerOf(win.getBounds()))
+    const center = snapCenter()
+    anchor = center
+    const size = collapsedSize()
+    const half = halfCollapsed()
+    win.setBounds({ x: Math.round(center.x - half), y: Math.round(center.y - half), width: size, height: size }, false)
+    persist()
+    pushConfig()
   })
-  ipcMain.handle('floating:drag-end', () => {
+  ipcMain.on('floating:config-ready', () => {
+    const waiters = configReadyWaiters
+    configReadyWaiters = []
+    waiters.forEach((waiter) => waiter())
+  })
+  ipcMain.handle('floating:drag-end', (_e, payload?: { x?: number; y?: number }) => {
     stopDragLoop()
     if (!win || win.isDestroyed()) {
       dragStart = null
@@ -938,6 +984,14 @@ function registerIpc(): void {
     if (!dragStart) {
       const at = centerOf(win.getBounds())
       return { corner: computeCorner(at.x, at.y), clicked: true }
+    }
+    if (dragStart.touch && payload) {
+      const x = Number(payload.x)
+      const y = Number(payload.y)
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        dragStart.lastX = x
+        dragStart.lastY = y
+      }
     }
     // 位移没过阈值视为点击：窗口放回原位，交给渲染进程 toggle
     const pointer = dragStart.touch
@@ -973,10 +1027,10 @@ function registerIpc(): void {
     logFloating(`drag-end 吸附完成后 center=${center.x},${center.y}`)
     return { corner: computeCorner(center.x, center.y), clicked: false }
   })
-  ipcMain.handle('floating:action', (_e, payload: { kind?: string; subjectId?: string }) => {
+  ipcMain.handle('floating:action', async (_e, payload: { kind?: string; subjectId?: string }) => {
     const kind = String(payload?.kind ?? '')
     if (!FLOATING_ITEMS.includes(kind as FloatingKind)) return false
-    forwardAction(kind, payload?.subjectId)
+    await forwardAction(kind, payload?.subjectId)
     return true
   })
 
@@ -1021,12 +1075,11 @@ function applyConfig(config: { enabled?: boolean; items?: unknown; scale?: unkno
     createWindow()
     if (!existed) revealFloating(0)
     pushConfig()
-    // 收起态下改大小：窗口跟着球径重排（圆心不变），页面收到新 scale 后同步球体
-    if (scaleChanged && win && !win.isDestroyed() && !expanded) {
-      // 收起态下改大小：窗口跟着球径重排（圆心不变），页面收到新 scale 后同步球体
-      win.setBounds(boundsFor(false), false)
+    // 改大小后窗口按当前状态重排（圆心不变）：收起态保持小窗，展开态同步 380 窗口内的球心位置
+    if (scaleChanged && win && !win.isDestroyed()) {
+      win.setBounds(boundsFor(expanded), false)
       pushConfig()
-      logFloating(`scale=${orbScale} 窗口已重排 bounds=${JSON.stringify(win.getBounds())}`)
+      logFloating(`scale=${orbScale} 窗口已重排 expanded=${expanded} bounds=${JSON.stringify(win.getBounds())}`)
     }
   } else {
     logFloating('configure 解析为关闭 → 不建窗')
@@ -1044,7 +1097,10 @@ export function initFloating(): void {
   registerIpc()
   const reposition = (): void => {
     if (!win || win.isDestroyed()) return
+    anchor = clampCenter(currentCenter())
     win.setBounds(boundsFor(expanded), false)
+    persist()
+    pushConfig()
     revealFloating(5)
   }
   screen.on('display-metrics-changed', reposition)

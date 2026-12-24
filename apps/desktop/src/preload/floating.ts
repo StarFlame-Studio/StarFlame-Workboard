@@ -13,6 +13,8 @@ export interface FloatingInit {
   orbY: number
   items: string[]
   subjects: FloatingSubject[]
+  expanded: boolean
+  scale: number
 }
 
 export interface FloatingGeometry {
@@ -31,15 +33,21 @@ const api = {
   beginDrag: (x?: number, y?: number) => ipcRenderer.send('floating:drag-begin', { x, y }),
   /** 触屏拖动中的触点屏幕坐标 */
   dragTo: (x: number, y: number) => ipcRenderer.send('floating:drag-move', { x, y }),
-  endDrag: () => ipcRenderer.invoke('floating:drag-end') as Promise<{ corner: FloatingInit['corner']; clicked: boolean }>,
+  endDrag: (x?: number, y?: number) =>
+    ipcRenderer.invoke(
+      'floating:drag-end',
+      Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined,
+    ) as Promise<{ corner: FloatingInit['corner']; clicked: boolean }>,
   cancelDrag: () => ipcRenderer.send('floating:drag-cancel'),
   action: (kind: string, subjectId?: string) =>
     ipcRenderer.invoke('floating:action', { kind, subjectId }) as Promise<boolean>,
-  onConfig: (cb: (cfg: FloatingInit) => void) => {
-    const handler = (_e: unknown, cfg: FloatingInit): void => cb(cfg)
+  onConfig: (cb: (cfg: FloatingInit, staged?: boolean) => void) => {
+    const handler = (_e: unknown, cfg: FloatingInit, staged?: boolean): void => cb(cfg, Boolean(staged))
     ipcRenderer.on('floating:config', handler)
     return () => ipcRenderer.removeListener('floating:config', handler)
   },
+  /** 展开/收起前把新几何暂存好的回执：主进程收到后才改窗口尺寸，避免旧坐标画一帧 */
+  configReady: () => ipcRenderer.send('floating:config-ready'),
 }
 
 contextBridge.exposeInMainWorld('sfFloating', api)
