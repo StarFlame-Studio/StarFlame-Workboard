@@ -41,13 +41,11 @@ const api = {
   cancelDrag: () => ipcRenderer.send('floating:drag-cancel'),
   action: (kind: string, subjectId?: string) =>
     ipcRenderer.invoke('floating:action', { kind, subjectId }) as Promise<boolean>,
-  onConfig: (cb: (cfg: FloatingInit, staged?: boolean) => void) => {
-    const handler = (_e: unknown, cfg: FloatingInit, staged?: boolean): void => cb(cfg, Boolean(staged))
+  onConfig: (cb: (cfg: FloatingInit) => void) => {
+    const handler = (_e: unknown, cfg: FloatingInit): void => cb(cfg)
     ipcRenderer.on('floating:config', handler)
     return () => ipcRenderer.removeListener('floating:config', handler)
   },
-  /** 展开/收起前把新几何暂存好的回执：主进程收到后才改窗口尺寸，避免旧坐标画一帧 */
-  configReady: () => ipcRenderer.send('floating:config-ready'),
 }
 
 contextBridge.exposeInMainWorld('sfFloating', api)

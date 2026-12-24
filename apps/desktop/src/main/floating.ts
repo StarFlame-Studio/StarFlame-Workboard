@@ -48,13 +48,20 @@ const CONFIG_FILE = 'floating.json'
 
 let win: BrowserWindow | null = null
 let expanded = false
-/** 展开/收起前等待渲染进程把新几何“暂存”好的回调，避免窗口先 resize 导致球在旧坐标闪一帧 */
-let configReadyWaiters: Array<() => void> = []
+/**
+ * 固定 380×380 窗口，用 setShape 把收起态的可绘制/可点击区域裁成小球。
+ * 这样展开/收起只改 shape，不再反复 setBounds 改窗口尺寸，避免透明窗口 resize 时闪黑/闪白。
+ * setShape 不可用时回退到旧的小窗/大窗切换。
+ */
+let shapeMode = process.platform === 'win32' || process.platform === 'linux'
 let subjects: FloatingSubject[] = []
 /** 拖动起点：鼠标用主进程光标坐标；触屏用渲染进程送来的触点屏幕坐标（lastX/lastY 为最新触点） */
 let dragStart: {
   winX: number
   winY: number
+  /** 拖动开始时球心（屏幕坐标），下面所有位移都相对它计算，不再依赖窗口左上角 */
+  centerX: number
+  centerY: number
   x: number
   y: number
   touch: boolean
@@ -63,14 +70,16 @@ let dragStart: {
 } | null = null
 /** 拖动中上一次已应用的窗口坐标，光标没动时不重复 setPosition */
 let dragPosition: { x: number; y: number } | null = null
+/** 本次按下是否已经超过拖动阈值并移动过窗口（触屏拖动中才放开整窗可交互区域） */
+let dragMoved = false
 /** 拖动时主进程按约 16ms 的固定节拍移动窗口：鼠标读真实光标，触屏消费最新上报的触点 */
 let dragTimer: ReturnType<typeof setInterval> | null = null
 /** 鼠标轮询间隔：约 60Hz；Windows 上过高的移动频率会把透明窗口的 SetWindowPos 打满，反而卡顿 */
 const DRAG_INTERVAL_MS = 16
 /** 位移不超过该值按「点击」处理，避免按下时手抖把球挪走 */
 const DRAG_THRESHOLD = 3
-/** 触屏手指抖动比鼠标大，阈值放宽，否则轻点会变成挪动 */
-const TOUCH_THRESHOLD = 10
+/** 触屏启动拖动/判点击的统一阈值：小于它绝不动窗，避免轻点先挪再回弹的闪动 */
+const TOUCH_THRESHOLD = 6
 let stored: StoredFloating = { enabled: false, items: [...FLOATING_ITEMS] }
 /** 小球圆心（屏幕坐标）：展开/收起都围绕它换窗口，避免收起时跳到展开窗口的几何中心 */
 let anchor: { x: number; y: number } | null = null
@@ -111,7 +120,6 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
   border:1px solid rgba(255,165,58,.45);
   display:grid;place-items:center;cursor:pointer;touch-action:none;-webkit-touch-callout:none;-webkit-user-drag:none;
   transition:opacity .12s ease,transform .14s ease;opacity:0}
-#orb:active{transform:scale(.94)}
 #orb svg{width:38px;height:38px;pointer-events:none;filter:drop-shadow(0 2px 6px rgba(244,81,30,.35))}
 .arc-btn{position:absolute;box-sizing:border-box;width:68px;height:68px;padding:0;border-radius:50%;border:1px solid rgba(255,165,58,.34);
   background:rgba(26,19,16,.95);color:#F7E9DC;font-size:12px;display:flex;flex-direction:column;align-items:center;
@@ -310,33 +318,15 @@ function closeAll(){
 
 
 function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
-function waitForResized(big){
-  return new Promise(resolve=>{
-    const ok=()=>big?window.innerWidth>=SIZE-1:window.innerWidth<=ORB+EDGE+2
-    if(ok()){resolve();return}
-    let done=false
-    const finish=()=>{
-      if(done)return
-      done=true
-      window.removeEventListener('resize',onResize)
-      clearTimeout(timer)
-      resolve()
-    }
-    const onResize=()=>{if(ok())finish()}
-    const timer=setTimeout(finish,200)
-    window.addEventListener('resize',onResize)
-  })
-}
 async function setExpandedState(next){
   if(next){
     const g=await api.setExpanded(true)
     applyGeometry(g)
     place()
-    await waitForResized(true)
     expanded=true
     place()
     renderArc(true)
-    // 等窗口尺寸到位后再打开类名，扇形走透明度/缩放过渡，而不是随窗口一起硬弹出来
+    // 窗口尺寸不再变化，只等一帧让按钮先按新坐标布局，再放开扇形过渡
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
     if(expanded&&!subjectsOpen) document.body.classList.add('open')
   }else{
@@ -346,7 +336,6 @@ async function setExpandedState(next){
     const g=await api.setExpanded(false)
     applyGeometry(g)
     place()
-    await waitForResized(false)
     expanded=false
     document.body.classList.remove('closing')
     clearArc()
@@ -362,8 +351,6 @@ async function toggle(){
       closeAll()
       const g=await api.setExpanded(false)
       applyGeometry(g)
-      place()
-      await waitForResized(false)
       place()
     }else if(expanded){
       await setExpandedState(false)
@@ -419,7 +406,7 @@ function applyConfig(cfg){
 orb.addEventListener('pointerdown',e=>{
   if(toggling)return
   // 多指同时按下时只跟随第一根手指，避免第二个触点覆盖拖动起点造成球跳动
-  if(pressed)return
+  if(pressed||e.isPrimary===false)return
   if(e.pointerType==='mouse'&&e.button!==0)return
   if(e.pointerType!=='mouse'&&e.cancelable)e.preventDefault()
   pressed=true;pointerId=e.pointerId;settled=false
@@ -446,8 +433,8 @@ function trackTouch(e){
   lastX=p.screenX;lastY=p.screenY
   api.dragTo(lastX,lastY)
 }
-orb.addEventListener('pointerrawupdate',trackTouch)
-orb.addEventListener('pointermove',trackTouch)
+window.addEventListener('pointerrawupdate',trackTouch,true)
+window.addEventListener('pointermove',trackTouch,true)
 // 触屏长按不要弹系统右键菜单/选字
 orb.addEventListener('contextmenu',e=>e.preventDefault())
 
@@ -465,40 +452,11 @@ function finishPointer(e,cancel){
     place();renderArc()
   })
 }
-orb.addEventListener('pointerup',e=>finishPointer(e,false))
-orb.addEventListener('pointercancel',e=>finishPointer(e,true))
-orb.addEventListener('lostpointercapture',e=>{
-  if(pressed&&e.pointerId===pointerId) finishPointer(e,false)
-})
-let stagedCfg=null
-function stagedTarget(cfg){
-  const scale=Math.max(80,Math.min(150,Math.round(Number(cfg.scale)||90)))
-  return cfg.expanded?SIZE:Math.round(56*scale/100)+EDGE
-}
-function stagedWindowReady(cfg){
-  const target=stagedTarget(cfg)
-  return Math.abs(window.innerWidth-target)<=1&&Math.abs(window.innerHeight-target)<=1
-}
-function stageConfig(cfg){
-  if(!cfg) return
-  // 超时兜底：若窗口已按目标尺寸变完（回执来晚了），直接应用，避免等下一次 resize
-  if(stagedWindowReady(cfg)){stagedCfg=null;applyConfig(cfg)}
-  else stagedCfg=cfg
-  if(typeof api.configReady==='function') api.configReady()
-}
-function applyStagedIfResized(){
-  if(!stagedCfg) return
-  const cfg=stagedCfg
-  if(!stagedWindowReady(cfg)) return
-  stagedCfg=null
-  applyConfig(cfg)
-}
-window.addEventListener('resize',applyStagedIfResized,{passive:true})
-api.onConfig((cfg,staged)=>{
-  if(staged){stageConfig(cfg);return}
-  stagedCfg=null
-  applyConfig(cfg)
-})
+// 只在 window 上收尾；不再把 lostpointercapture 当成松手。
+// 窗口移动/触屏驱动切换捕获时可能瞬间丢 capture，旧逻辑会在这里误判成点击并 toggle，表现为闪一下且不跟手。
+window.addEventListener('pointerup',e=>finishPointer(e,false),true)
+window.addEventListener('pointercancel',e=>finishPointer(e,true),true)
+api.onConfig(applyConfig)
 api.init().then(applyConfig)
 </script></body></html>`
 
@@ -516,10 +474,6 @@ function sanitizeSubjects(list: unknown): FloatingSubject[] {
     })
     .slice(0, 40)
     .map((item) => ({ id: item.id, name: item.name.slice(0, 24) }))
-}
-
-function centerOf(winBounds: Electron.Rectangle): { x: number; y: number } {
-  return { x: Math.round(winBounds.x + winBounds.width / 2), y: Math.round(winBounds.y + winBounds.height / 2) }
 }
 
 function computeCorner(x: number, y: number): Corner {
@@ -561,19 +515,21 @@ function defaultAnchor(): { x: number; y: number } {
 
 function currentCenter(): { x: number; y: number } {
   if (anchor) return clampCenter(anchor)
-  if (win && !win.isDestroyed() && !expanded) return clampCenter(centerOf(win.getBounds()))
   if (typeof stored.x === 'number' && typeof stored.y === 'number') return clampCenter({ x: stored.x, y: stored.y })
   return defaultAnchor()
 }
 
+/** 固定窗口模式下窗口总是 380×380；回退模式才按收起/展开切换窗口尺寸 */
+function boundsForCenter(center: { x: number; y: number }, expandedNow: boolean): Electron.Rectangle {
+  if (shapeMode) return expandedGeometry(center)
+  if (expandedNow) return expandedGeometry(center)
+  const size = collapsedSize()
+  const half = halfCollapsed()
+  return { x: Math.round(center.x - half), y: Math.round(center.y - half), width: size, height: size }
+}
+
 function boundsFor(expandedNow: boolean): Electron.Rectangle {
-  const { x, y } = currentCenter()
-  if (!expandedNow) {
-    const size = collapsedSize()
-    const half = halfCollapsed()
-    return { x: Math.round(x - half), y: Math.round(y - half), width: size, height: size }
-  }
-  return expandedGeometry({ x, y })
+  return boundsForCenter(currentCenter(), expandedNow)
 }
 
 /**
@@ -605,16 +561,43 @@ function expandedGeometry(center: { x: number; y: number }): Electron.Rectangle 
 function floatingGeometry(): FloatingGeometry & { corner: Corner } {
   const center = currentCenter()
   const corner = computeCorner(center.x, center.y)
-  if (expanded) {
+  if (shapeMode || expanded) {
     const g = expandedGeometry(center)
     return { corner, side: g.side, orbX: g.orbX, orbY: g.orbY }
   }
-  // 收起态窗口是居中于球心的小方窗：球心就在窗口正中
+  // 回退模式：收起态窗口居中于球心
   const mid = Math.round(halfCollapsed())
   return { corner, side: computeSide(center.x, center.y), orbX: mid, orbY: mid }
 }
 
-function pushConfig(staged = false): void {
+/** 收起态只保留小球周围一小块可交互区域；展开/拖动时放开整窗，避免手指短暂移出小球丢事件 */
+function shapeRects(): Electron.Rectangle[] {
+  // 仅在触屏确实拖起来之后才放开整窗：点击/鼠标拖动不切换 shape，避免每次按下都重绘一次窗口区域
+  if (expanded || (dragStart?.touch && dragMoved)) return [{ x: 0, y: 0, width: EXPANDED, height: EXPANDED }]
+  const g = floatingGeometry()
+  const size = collapsedSize()
+  const half = size / 2
+  const x = Math.max(0, Math.min(EXPANDED - size, Math.round(g.orbX - half)))
+  const y = Math.max(0, Math.min(EXPANDED - size, Math.round(g.orbY - half)))
+  return [{ x, y, width: size, height: size }]
+}
+
+function updateShape(): void {
+  if (!win || win.isDestroyed() || !shapeMode) return
+  try {
+    win.setShape(shapeRects())
+  } catch (error) {
+    // 旧驱动或实验接口异常：回退到 resize 小窗/大窗，至少保证可点击
+    shapeMode = false
+    logFloating(`setShape 失败，回退到窗口缩放模式：${String(error)}`)
+    if (win && !win.isDestroyed()) {
+      win.setBounds(boundsFor(expanded), false)
+      pushConfig()
+    }
+  }
+}
+
+function pushConfig(): void {
   if (!win || win.isDestroyed()) return
   const geometry = floatingGeometry()
   win.webContents.send('floating:config', {
@@ -626,41 +609,22 @@ function pushConfig(staged = false): void {
     subjects,
     expanded,
     scale: orbScale,
-  }, staged)
-}
-
-/** 等渲染进程处理完这次暂存的几何后再改窗口尺寸；超时兜底，避免窗口卡死 */
-function waitForConfigReady(timeoutMs = 80): Promise<void> {
-  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return Promise.resolve()
-  return new Promise((resolve) => {
-    let done = false
-    const finish = (): void => {
-      if (done) return
-      done = true
-      configReadyWaiters = configReadyWaiters.filter((waiter) => waiter !== finish)
-      resolve()
-    }
-    configReadyWaiters.push(finish)
-    setTimeout(finish, timeoutMs)
   })
 }
 
 async function applyExpanded(next: boolean): Promise<boolean> {
-  if (next && !expanded && win && !win.isDestroyed()) {
-    // 从收起态展开时记录小球圆心，之后收起仍回到同一位置
-    anchor = clampCenter(centerOf(win.getBounds()))
+  if (next && !expanded) {
+    // 从收起态展开时锁定小球圆心，之后收起仍回到同一位置
+    anchor = clampCenter(currentCenter())
   }
   expanded = next
   if (win && !win.isDestroyed()) {
     const wasVisible = win.isVisible()
-    // 先把新几何发给渲染进程并等它暂存完，再改窗口尺寸：保证 resize 到来时渲染进程
-    // 已经拿到新坐标，不会把收起来的球按旧 left/top 画在扩大后的窗口左上角。
-    pushConfig(true)
-    await waitForConfigReady()
-    if (!win || win.isDestroyed() || expanded !== next) return expanded
-    win.setBounds(boundsFor(next), false)
-    // 已上屏的窗口只改尺寸：再走 reveal 会做 1px 尺寸抖动和 moveTop，表现为每次展开闪一下。
+    // 固定窗口模式只切换 shape，窗口尺寸/位置完全不动，避免 resize 闪动。
+    if (shapeMode) updateShape()
+    else win.setBounds(boundsFor(next), false)
     if (next && !wasVisible) revealFloating(4)
+    pushConfig()
   }
   return expanded
 }
@@ -693,11 +657,10 @@ function revealFloating(attempt: number): void {
         if (!target.isVisible()) target.show()
       }
     }
-    // 1px 尺寸轻推只用于首帧唤醒；窗口已可见时再推会闪屏
+    // 1px 尺寸抖动会让透明窗整窗重绘，用户看到的就是「闪一下」；
+    // 改为请求重绘 + 置顶，同样能唤醒首帧但不改变窗口几何。
     if (process.platform === 'win32' && !wasVisible) {
-      const b = target.getBounds()
-      target.setBounds({ x: b.x, y: b.y, width: b.width + 1, height: b.height }, false)
-      target.setBounds(b, false)
+      target.webContents.invalidate()
       target.moveTop()
     }
     if (target.isVisible()) releaseFocusable(target)
@@ -726,10 +689,8 @@ function releaseFocusable(target: BrowserWindow): void {
     if (target.isDestroyed()) return
     try {
       target.setFocusable(false)
-      // 改窗口 style 后个别驱动会丢首帧，再轻推一次尺寸触发重绘并重新置顶
-      const b = target.getBounds()
-      target.setBounds({ x: b.x, y: b.y, width: b.width + 1, height: b.height }, false)
-      target.setBounds(b, false)
+      // 收回可聚焦后只请求重绘并置顶；不再做 1px 尺寸抖动（那会在启用 0.5s 后闪一下）
+      target.webContents.invalidate()
       target.moveTop()
       logFloating(`首帧落屏后已收回可聚焦 visible=${target.isVisible()}`)
     } catch (error) {
@@ -740,13 +701,15 @@ function releaseFocusable(target: BrowserWindow): void {
 
 function createWindow(): void {
   if (win && !win.isDestroyed()) return
+  if (!anchor) anchor = currentCenter()
   const bounds = boundsFor(false)
   focusableReleased = false
+  const size = shapeMode ? EXPANDED : collapsedSize()
   win = new BrowserWindow({
     x: bounds.x,
     y: bounds.y,
-    width: collapsedSize(),
-    height: collapsedSize(),
+    width: size,
+    height: size,
     frame: false,
     transparent: true,
     backgroundColor: '#00000000',
@@ -774,8 +737,9 @@ function createWindow(): void {
   })
   win.setAlwaysOnTop(true, 'screen-saver')
   win.setVisibleOnAllWorkspaces(true)
+  updateShape()
   logFloating(
-    `createWindow anchor=${JSON.stringify(anchor)} bounds=${JSON.stringify(win.getBounds())} platform=${process.platform}`,
+    `createWindow anchor=${JSON.stringify(anchor)} bounds=${JSON.stringify(win.getBounds())} platform=${process.platform} shape=${shapeMode}`,
   )
   // ready-to-show 在个别显卡驱动上可能不触发（主窗口踩过同一个坑），
   // 没有兜底时悬浮球窗口会一直保持 show:false，用户只看到「开了开关但没有球」。
@@ -783,6 +747,8 @@ function createWindow(): void {
   // 透明无边框窗口在部分 Windows 显卡/驱动上会出现「show 了但整窗不上屏」，
   // 或者首帧不重绘；这里多次兜底，并在 Windows 上轻推一次尺寸强制重绘。
   self.once('ready-to-show', () => revealFloating(1))
+  // ready-to-show 在个别驱动上不触发，但页面加载完成一定会触发；加载完再显示，避免先露一块空白透明窗
+  self.webContents.once('did-finish-load', () => revealFloating(1))
   const revealTimer2 = setTimeout(() => revealFloating(2), 1200)
   const revealTimer3 = setTimeout(() => revealFloating(3), 4000)
   self.webContents.on('render-process-gone', (_event, details) => {
@@ -801,6 +767,7 @@ function destroyWindow(): void {
   anchor = null
   dragStart = null
   dragPosition = null
+  dragMoved = false
   stopDragLoop()
   if (win && !win.isDestroyed()) win.destroy()
   win = null
@@ -855,9 +822,14 @@ function applyDragTo(px: number, py: number): void {
   if (!win || win.isDestroyed() || !dragStart) return
   const dx = px - dragStart.x
   const dy = py - dragStart.y
-  // 触屏/触控笔不做启动死区：立即跟手，松手时再用总位移判断是否算点击并回弹到原位。
-  // 鼠标仍保留很小的防抖阈值，避免点击时把球蹭走。
-  if (!dragStart.touch && Math.abs(dx) + Math.abs(dy) <= DRAG_THRESHOLD) return
+  // 触屏与鼠标统一：没超过阈值前窗口绝不动，避免轻点先挪一下再弹回造成闪动。
+  // 一旦超过阈值就按完整位移移动，球不会比手指滞后一个阈值。
+  const limit = dragStart.touch ? TOUCH_THRESHOLD : DRAG_THRESHOLD
+  if (Math.abs(dx) + Math.abs(dy) <= limit) return
+  if (!dragMoved) {
+    dragMoved = true
+    if (dragStart.touch) updateShape()
+  }
   const pos = draggedPosition(px, py)
   if (!pos) return
   const nx = pos.x
@@ -872,12 +844,12 @@ function draggedPosition(px: number, py: number): { x: number; y: number } | nul
   if (!dragStart) return null
   const dx = px - dragStart.x
   const dy = py - dragStart.y
-  const half = halfCollapsed()
   const center = clampCenter({
-    x: Math.round(dragStart.winX + dx + half),
-    y: Math.round(dragStart.winY + dy + half),
+    x: Math.round(dragStart.centerX + dx),
+    y: Math.round(dragStart.centerY + dy),
   })
-  return { x: Math.round(center.x - half), y: Math.round(center.y - half) }
+  const b = boundsForCenter(center, false)
+  return { x: b.x, y: b.y }
 }
 
 /** 拖动节拍：鼠标读真实光标，触屏/触控笔消费渲染进程送来的最新触点（都不依赖事件逐条移动窗口） */
@@ -922,11 +894,13 @@ function registerIpc(): void {
     if (!win || win.isDestroyed()) return
     stopDragLoop()
     const b = win.getBounds()
+    const center = currentCenter()
     dragPosition = { x: b.x, y: b.y }
     const tx = Number(payload?.x)
     const ty = Number(payload?.y)
     if (Number.isFinite(tx) && Number.isFinite(ty)) {
-      dragStart = { winX: b.x, winY: b.y, x: tx, y: ty, touch: true, lastX: tx, lastY: ty }
+      dragStart = { winX: b.x, winY: b.y, centerX: center.x, centerY: center.y, x: tx, y: ty, touch: true, lastX: tx, lastY: ty }
+      dragMoved = false
       dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
       logFloating(`drag-begin 输入=触屏 触点=${tx},${ty} 窗口=${b.x},${b.y}`)
       return
@@ -935,7 +909,8 @@ function registerIpc(): void {
     // 不再依赖渲染进程的 pointermove：透明/不可聚焦窗口在某些 Windows 环境下
     // 收不到按住鼠标时的移动事件，早先的「拖动完全没反应」就是卡在这里。
     const cursor = screen.getCursorScreenPoint()
-    dragStart = { winX: b.x, winY: b.y, x: cursor.x, y: cursor.y, touch: false, lastX: cursor.x, lastY: cursor.y }
+    dragStart = { winX: b.x, winY: b.y, centerX: center.x, centerY: center.y, x: cursor.x, y: cursor.y, touch: false, lastX: cursor.x, lastY: cursor.y }
+    dragMoved = false
     dragTimer = setInterval(applyDragStep, DRAG_INTERVAL_MS)
     logFloating(`drag-begin 输入=鼠标 光标=${cursor.x},${cursor.y} 窗口=${b.x},${b.y}`)
   })
@@ -956,22 +931,22 @@ function registerIpc(): void {
       dragPosition = null
       return
     }
+    const pointer = dragStart.touch ? { x: dragStart.lastX, y: dragStart.lastY } : screen.getCursorScreenPoint()
+    const target = clampCenter({
+      x: Math.round(dragStart.centerX + (pointer.x - dragStart.x)),
+      y: Math.round(dragStart.centerY + (pointer.y - dragStart.y)),
+    })
     dragStart = null
     dragPosition = null
+    dragMoved = false
     if (!win || win.isDestroyed()) return
-    anchor = clampCenter(centerOf(win.getBounds()))
+    anchor = target
     const center = snapCenter()
     anchor = center
-    const size = collapsedSize()
-    const half = halfCollapsed()
-    win.setBounds({ x: Math.round(center.x - half), y: Math.round(center.y - half), width: size, height: size }, false)
+    win.setBounds(boundsForCenter(center, false), false)
+    updateShape()
     persist()
     pushConfig()
-  })
-  ipcMain.on('floating:config-ready', () => {
-    const waiters = configReadyWaiters
-    configReadyWaiters = []
-    waiters.forEach((waiter) => waiter())
   })
   ipcMain.handle('floating:drag-end', (_e, payload?: { x?: number; y?: number }) => {
     stopDragLoop()
@@ -982,7 +957,7 @@ function registerIpc(): void {
     }
     // 没有拖动记录 = 渲染进程在展开态/科目面板点到球，按点击处理
     if (!dragStart) {
-      const at = centerOf(win.getBounds())
+      const at = currentCenter()
       return { corner: computeCorner(at.x, at.y), clicked: true }
     }
     if (dragStart.touch && payload) {
@@ -1000,10 +975,12 @@ function registerIpc(): void {
     const dx = pointer.x - dragStart.x
     const dy = pointer.y - dragStart.y
     const limit = dragStart.touch ? TOUCH_THRESHOLD : DRAG_THRESHOLD
+    const startCenter = { x: dragStart.centerX, y: dragStart.centerY }
+    const startWin = { x: dragStart.winX, y: dragStart.winY }
     let clicked = false
     if (Math.abs(dx) + Math.abs(dy) <= limit) {
       clicked = true
-      win.setPosition(dragStart.winX, dragStart.winY, false)
+      win.setPosition(startWin.x, startWin.y, false)
     } else {
       const pos = draggedPosition(pointer.x, pointer.y)
       if (pos && (!dragPosition || dragPosition.x !== pos.x || dragPosition.y !== pos.y)) {
@@ -1012,17 +989,21 @@ function registerIpc(): void {
     }
     dragStart = null
     dragPosition = null
+    const moved = dragMoved
+    dragMoved = false
     if (clicked) {
-      const at = centerOf(win.getBounds())
-      logFloating(`drag-end 视为点击 位移未超阈值 center=${at.x},${at.y}`)
-      return { corner: computeCorner(at.x, at.y), clicked: true }
+      if (moved) updateShape()
+      logFloating(`drag-end 视为点击 位移未超阈值 center=${startCenter.x},${startCenter.y}`)
+      return { corner: computeCorner(startCenter.x, startCenter.y), clicked: true }
     }
-    anchor = clampCenter(centerOf(win.getBounds()))
+    anchor = clampCenter({
+      x: Math.round(startCenter.x + dx),
+      y: Math.round(startCenter.y + dy),
+    })
     const center = snapCenter()
     anchor = center
-    const size = collapsedSize()
-    const half = halfCollapsed()
-    win.setBounds({ x: Math.round(center.x - half), y: Math.round(center.y - half), width: size, height: size }, false)
+    win.setBounds(boundsForCenter(center, false), false)
+    updateShape()
     persist()
     logFloating(`drag-end 吸附完成后 center=${center.x},${center.y}`)
     return { corner: computeCorner(center.x, center.y), clicked: false }
@@ -1042,7 +1023,10 @@ function registerIpc(): void {
   ipcMain.handle('sf:floating:reset-position', () => {
     anchor = defaultAnchor()
     expanded = false
-    if (win && !win.isDestroyed()) win.setBounds(boundsFor(false), false)
+    if (win && !win.isDestroyed()) {
+      win.setBounds(boundsFor(false), false)
+      updateShape()
+    }
     persist()
     pushConfig()
     return { corner: computeCorner(anchor.x, anchor.y), x: anchor.x, y: anchor.y }
@@ -1073,11 +1057,11 @@ function applyConfig(config: { enabled?: boolean; items?: unknown; scale?: unkno
   if (stored.enabled) {
     const existed = Boolean(win && !win.isDestroyed())
     createWindow()
-    if (!existed) revealFloating(0)
     pushConfig()
     // 改大小后窗口按当前状态重排（圆心不变）：收起态保持小窗，展开态同步 380 窗口内的球心位置
     if (scaleChanged && win && !win.isDestroyed()) {
       win.setBounds(boundsFor(expanded), false)
+      updateShape()
       pushConfig()
       logFloating(`scale=${orbScale} 窗口已重排 expanded=${expanded} bounds=${JSON.stringify(win.getBounds())}`)
     }
@@ -1099,6 +1083,7 @@ export function initFloating(): void {
     if (!win || win.isDestroyed()) return
     anchor = clampCenter(currentCenter())
     win.setBounds(boundsFor(expanded), false)
+    updateShape()
     persist()
     pushConfig()
     revealFloating(5)
