@@ -182,7 +182,7 @@ jobs:
           mkdir -p release-assets
           find dist -type f \
             \( -name '*.exe' -o -name '*.zip' -o -name '*.blockmap' \
-               -o -name '*.AppImage' -o -name '*.deb' \) \
+               -o -name '*.AppImage' -o -name '*.deb' -o -name 'latest*.yml' \) \
             -exec cp -n {} release-assets/ \;
           ls -la release-assets
 
