@@ -325,6 +325,10 @@ let contentScroller: HTMLElement | null = null
 let canvasHome: HTMLElement | null = null
 let contentCssW = 0
 let contentCssH = 0
+/** 固定定位的 0 内容探针：用来量「旧版固定画布 / 壁纸」实际占的视口尺寸。
+ *  不能用 .bg-image 的 rect：它有 transform: scale(1.05)，量出来会大 5%，导致折射背景缩放错位；
+ *  也不建议 window.innerWidth：桌面端 html zoom 后与布局坐标不一致（4K 偏移就是这么来的）。 */
+let viewportProbe: HTMLDivElement | null = null
 
 /** 是否启用内容坐标画布。?glassscroll=fixed 或 localStorage 可回退旧实现对比用 */
 function contentScrollEnabled(): boolean {
@@ -341,10 +345,19 @@ function contentScrollEnabled(): boolean {
 /** 画布采样用的「视口尺寸」：固定壁纸/背景图实际占的区域（内容坐标模式下与画布尺寸不同） */
 function viewportSize(): { cssW: number; cssH: number } {
   if (contentMode) {
-    const bg = glassBackdrop.value
-    const rect = bg?.getBoundingClientRect()
-    if (rect && rect.width > 0.5 && rect.height > 0.5) {
-      return { cssW: Math.max(1, Math.round(rect.width)), cssH: Math.max(1, Math.round(rect.height)) }
+    if (typeof document !== 'undefined') {
+      if (!viewportProbe || !viewportProbe.isConnected) {
+        const probe = document.createElement('div')
+        probe.setAttribute('aria-hidden', 'true')
+        probe.style.cssText =
+          'position:fixed;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none;z-index:-1;'
+        document.body.appendChild(probe)
+        viewportProbe = probe
+      }
+      const rect = viewportProbe.getBoundingClientRect()
+      if (rect.width > 0.5 && rect.height > 0.5) {
+        return { cssW: Math.max(1, Math.round(rect.width)), cssH: Math.max(1, Math.round(rect.height)) }
+      }
     }
     return {
       cssW: Math.max(1, Math.round(document.documentElement.clientWidth)),
