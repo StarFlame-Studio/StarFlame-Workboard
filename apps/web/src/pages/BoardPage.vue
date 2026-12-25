@@ -1672,15 +1672,10 @@ function scheduleRevoke(url: string): void {
   window.setTimeout(() => {
     if (!pendingRevoke.delete(url)) return
     URL.revokeObjectURL(url)
-    // 不能立即 revoke：换壁纸/重复准备时旧 blob 可能还在被 <img> 或纹理 Image 解码，
-    // 立刻释放会让解码失败并误报「壁纸无法被 WebGL 采样」（自定义 URL 大图尤其明显）。
-    // 30 秒足够任何解码完成；卸载时 onBeforeUnmount 会立即清掉剩下的。
-  }, 30_000)
+  }, 0)
 }
 /** 请求序号：晚到的旧响应不能覆盖新壁纸 */
 let wallpaperSeq = 0
-/** 已经拿到 blob 的 URL：同一 URL 不要重复 fetch（重复会释放旧 blob → 误判采样失败） */
-let preparedUrl = ''
 
 /** 需要「读壁纸字节做 WebGL 纹理」才满足：液态玻璃主题 + WebGL 渲染 */
 const wantsWebglBackdrop = computed(
@@ -1695,10 +1690,9 @@ async function prepareWallpaperBlob(url: string): Promise<void> {
     backdropReady.value = false
     return
   }
-  if (url === preparedUrl && wallpaperBlobUrl.value && backdropReady.value) return
-  // 上限 20 秒：手机弱网（实测 10~20KB/s）自定义 URL 大图 5 秒会误超时
+  // 上限 5 秒：地址卡住时不能把背景和采样一起拖死
   const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 20_000)
+  const timer = window.setTimeout(() => controller.abort(), 5000)
   try {
     const res = await fetch(url, { signal: controller.signal })
     if (!res.ok) throw new Error('HTTP ' + res.status)
@@ -1706,13 +1700,11 @@ async function prepareWallpaperBlob(url: string): Promise<void> {
     if (seq !== wallpaperSeq) return
     const previous = wallpaperBlobUrl.value
     wallpaperBlobUrl.value = URL.createObjectURL(blob)
-    preparedUrl = url
     backdropReady.value = true
     backdropBroken.value = false
     if (previous) scheduleRevoke(previous)
   } catch {
     if (seq !== wallpaperSeq) return
-    preparedUrl = ''
     wallpaperSamplingBlocked.value = true
     backdropReady.value = false
     backdropBroken.value = true
