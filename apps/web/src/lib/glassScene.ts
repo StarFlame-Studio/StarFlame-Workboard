@@ -325,6 +325,9 @@ let contentScroller: HTMLElement | null = null
 let canvasHome: HTMLElement | null = null
 let contentCssW = 0
 let contentCssH = 0
+/** 内容高度只在布局可能变化时重算（滚动中每帧重算可能因小数舍入让 canvas 高度抖动 1px，
+ *  canvas 高度一变 scrollHeight 就变 → 整页抖/底部多出黑边/滚动条）。 */
+let contentBoxDirty = true
 /** 固定定位的 0 内容探针：用来量「旧版固定画布 / 壁纸」实际占的视口尺寸。
  *  不能用 .bg-image 的 rect：它有 transform: scale(1.05)，量出来会大 5%，导致折射背景缩放错位；
  *  也不建议 window.innerWidth：桌面端 html zoom 后与布局坐标不一致（4K 偏移就是这么来的）。 */
@@ -386,6 +389,7 @@ function attachCanvasToScroller(scroller: HTMLElement): void {
   contentMode = true
   contentCssW = 0
   contentCssH = 0
+  contentBoxDirty = true
 }
 
 /** 退出内容坐标模式：恢复固定画布样式（回退/卸载/切换渲染方式时用） */
@@ -395,6 +399,7 @@ function detachContentCanvas(): void {
   contentMode = false
   contentCssW = 0
   contentCssH = 0
+  contentBoxDirty = true
   if (!canvas) return
   canvas.classList.remove('glass-scene--content')
   for (const prop of ['position', 'inset', 'left', 'top', 'zIndex', 'width', 'height']) {
@@ -677,30 +682,34 @@ function drawInner(): void {
   let renderScale = 1
   if (contentMode && contentScroller) {
     const scroller = contentScroller
-    const srect = scroller.getBoundingClientRect()
-    const scrollTop = scroller.scrollTop
-    let bottom = 0
-    for (const child of Array.from(scroller.children)) {
-      if (child === canvas) continue
-      const r = child.getBoundingClientRect()
-      if (r.bottom > bottom) bottom = r.bottom
+    if (contentBoxDirty || contentCssW === 0 || contentCssH === 0) {
+      // 用布局单位的 offsetTop/offsetHeight 求和，不受 scrollTop 小数影响；
+      // offsetTop 已包含容器 padding-top，最后补上 padding-bottom 与 scroller.scrollHeight 一致
+      let bottom = 0
+      for (const child of Array.from(scroller.children)) {
+        if (child === canvas) continue
+        const el = child as HTMLElement
+        const b = el.offsetTop + el.offsetHeight
+        if (b > bottom) bottom = b
+      }
+      let padBottom = 0
+      try {
+        padBottom = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0
+      } catch {
+        padBottom = 0
+      }
+      const w = Math.max(1, Math.round(scroller.clientWidth))
+      const h = Math.max(scroller.clientHeight, Math.round(bottom + padBottom))
+      if (contentCssW !== w || contentCssH !== h) {
+        contentCssW = w
+        contentCssH = h
+        canvas.style.width = w + 'px'
+        canvas.style.height = h + 'px'
+      }
+      contentBoxDirty = false
     }
-    let padBottom = 0
-    try {
-      padBottom = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0
-    } catch {
-      padBottom = 0
-    }
-    const w = Math.max(1, Math.round(scroller.clientWidth))
-    const h = Math.max(scroller.clientHeight, Math.round(bottom - srect.top + scrollTop + padBottom))
-    cssW = w
-    cssH = h
-    if (contentCssW !== w || contentCssH !== h) {
-      contentCssW = w
-      contentCssH = h
-      canvas.style.width = w + 'px'
-      canvas.style.height = h + 'px'
-    }
+    cssW = contentCssW
+    cssH = contentCssH
     // 单画布覆盖整段内容：限制总像素（8M ≈ 32MB RGBA），避免 4K/长内容爆显存
     const base = Math.min(2, window.devicePixelRatio || 1)
     const budget = Math.sqrt(8_000_000 / Math.max(1, cssW * cssH))
@@ -961,6 +970,7 @@ function schedule(): void {
 
 /** 组件在布局变化（尺寸/内容更新）后请求重绘 */
 export function requestRedraw(): void {
+  contentBoxDirty = true
   markDirty()
 }
 
@@ -1069,7 +1079,10 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     if (debugOn && !perf.scrollAt) perf.scrollAt = performance.now()
     markDirty()
   }
-  const onResize = () => markDirty()
+  const onResize = () => {
+    contentBoxDirty = true
+    markDirty()
+  }
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('resize', onResize)
 
@@ -1080,16 +1093,25 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   let contentResize: ResizeObserver | null = null
   const scrollerEl = document.querySelector('.board-content') as HTMLElement | null
   if (scrollerEl && typeof MutationObserver !== 'undefined') {
-    layoutObserver = new MutationObserver(() => markDirty())
+    layoutObserver = new MutationObserver(() => {
+      contentBoxDirty = true
+      markDirty()
+    })
     layoutObserver.observe(scrollerEl, { childList: true, subtree: true, characterData: true })
   }
   if (scrollerEl && typeof ResizeObserver !== 'undefined') {
-    contentResize = new ResizeObserver(() => markDirty())
+    contentResize = new ResizeObserver(() => {
+      contentBoxDirty = true
+      markDirty()
+    })
     contentResize.observe(scrollerEl)
   }
   try {
     const fonts = (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts
-    fonts?.ready?.then(() => markDirty()).catch(() => undefined)
+    fonts?.ready?.then(() => {
+      contentBoxDirty = true
+      markDirty()
+    }).catch(() => undefined)
   } catch {
     // 旧浏览器没有 document.fonts
   }

@@ -318,6 +318,15 @@ html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card .lg-layer.lg-layer {
    ============================================================ */
 html.sf-glass-scroll-content .board-content {
   position: relative;
+  /* 内容坐标画布模式：滚动条视觉上本来就没有，画布放进滚动容器后不能把它带出来 */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html.sf-glass-scroll-content .board-content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 html.sf-glass-scroll-content .board-content > :not(.glass-scene) {
