@@ -91,9 +91,18 @@ void main() {
   outColor = vec4(rgb, 1.0);
 }`
 
+interface ClipAncestor {
+  el: HTMLElement
+  x: boolean
+  y: boolean
+}
+
 interface Item {
   el: HTMLElement
   radius: number
+  /** 会裁剪的祖先缓存（内部滚动容器等）；父节点变化时重算 */
+  clips?: ClipAncestor[]
+  clipParent?: HTMLElement | null
 }
 
 /** 共享渲染器是否已挂载（GlassLayer 据此决定要不要自己画）。 */
@@ -124,6 +133,36 @@ export const sceneStatus = ref('init')
 export const mapStats = ref({ loaded: 0, total: 0, error: false })
 /** 绘制统计：frames 实际完成的绘制帧数、items 最近一帧画了几张卡、errors 抛错次数。 */
 export const drawStats = ref({ frames: 0, items: 0, errors: 0 })
+
+/**
+ * 绘制性能统计（?debug=1 下才更新，避免平时每帧触发响应式通知）：
+ * 单次 draw 耗时（平均/最大）、实际绘制频率、最近一帧画出的卡片数、
+ * 以及「滚动事件 → 实际开始绘制」的延迟（平均/最大）。
+ * 用来区分「看起来不卡但绘制很慢」和「绘制很快但滚动合成不同步」。
+ */
+export const perfStats = ref({
+  drawAvgMs: 0,
+  drawMaxMs: 0,
+  drawsPerSec: 0,
+  visible: 0,
+  scrollDelayAvgMs: 0,
+  scrollDelayMaxMs: 0,
+})
+
+/** 性能统计累加器：每 500ms 结算一次写入 perfStats */
+const perf = {
+  drawSum: 0,
+  drawCount: 0,
+  drawMax: 0,
+  windowStart: 0,
+  windowDraws: 0,
+  visible: 0,
+  /** 第一次滚动事件的时间（还没绘制前）；绘制开始时清 0 */
+  scrollAt: 0,
+  scrollDelaySum: 0,
+  scrollDelayCount: 0,
+  scrollDelayMax: 0,
+}
 
 let canvas: HTMLCanvasElement | null = null
 let gl: WebGL2RenderingContext | null = null
@@ -354,6 +393,15 @@ function ensureBackdrop(): boolean {
 }
 
 function draw(): void {
+  const started = debugOn ? performance.now() : 0
+  // 滚动事件到实际开始绘制的延迟：只在 debug 下统计
+  if (debugOn && perf.scrollAt) {
+    const delay = Math.max(0, started - perf.scrollAt)
+    perf.scrollAt = 0
+    perf.scrollDelaySum += delay
+    perf.scrollDelayCount += 1
+    perf.scrollDelayMax = Math.max(perf.scrollDelayMax, delay)
+  }
   try {
     drawInner()
   } catch (error) {
@@ -362,6 +410,33 @@ function draw(): void {
     // 把异常原文塞进状态里，方便在 ?debug=1 角标上直接看到
     sceneStatus.value = 'err ' + message.slice(0, 48)
     console.warn('[glass-scene] 绘制异常', error)
+  }
+  if (!debugOn || !started) return
+  const cost = Math.max(0, performance.now() - started)
+  perf.drawSum += cost
+  perf.drawCount += 1
+  perf.drawMax = Math.max(perf.drawMax, cost)
+  perf.windowDraws += 1
+  const now = performance.now()
+  if (!perf.windowStart) perf.windowStart = now
+  if (now - perf.windowStart >= 500) {
+    const elapsed = now - perf.windowStart
+    perfStats.value = {
+      drawAvgMs: perf.drawCount ? perf.drawSum / perf.drawCount : 0,
+      drawMaxMs: perf.drawMax,
+      drawsPerSec: (perf.windowDraws * 1000) / elapsed,
+      visible: perf.visible,
+      scrollDelayAvgMs: perf.scrollDelayCount ? perf.scrollDelaySum / perf.scrollDelayCount : 0,
+      scrollDelayMaxMs: perf.scrollDelayMax,
+    }
+    perf.drawSum = 0
+    perf.drawCount = 0
+    perf.drawMax = 0
+    perf.windowStart = now
+    perf.windowDraws = 0
+    perf.scrollDelaySum = 0
+    perf.scrollDelayCount = 0
+    perf.scrollDelayMax = 0
   }
 }
 
@@ -431,8 +506,38 @@ function noteDrawn(): void {
   stallSince = 0
 }
 
+/**
+ * 收集一张玻璃元素的「裁剪祖先」：overflowX / overflowY 为 hidden|clip|auto|scroll 的元素。
+ *
+ * 共享画布是 position: fixed，不在卡片祖先的 DOM 裁剪层级里：只看 .board-content 的可见区
+ * 不够——作业墙左侧考试列表（.wall-rail-exams-scroll）等内部滚动容器里的玻璃卡片滚出去后，
+ * 玻璃还会画到容器外面。这里在注册时缓存裁剪链（getComputedStyle 不放在每帧热路径里），
+ * 每帧只读这些祖先的 getBoundingClientRect 求交。
+ * 父节点变化（重新挂载/移动卡片）时在 draw 里重算。
+ */
+function collectClipAncestors(el: HTMLElement): ClipAncestor[] {
+  const out: ClipAncestor[] = []
+  let node = el.parentElement
+  while (node && node !== document.body && node !== document.documentElement) {
+    let style: CSSStyleDeclaration | null = null
+    try {
+      style = getComputedStyle(node)
+    } catch {
+      style = null
+    }
+    if (style) {
+      const x = /^(hidden|clip|auto|scroll)$/.test(style.overflowX)
+      const y = /^(hidden|clip|auto|scroll)$/.test(style.overflowY)
+      if (x || y) out.push({ el: node, x, y })
+    }
+    node = node.parentElement
+  }
+  return out
+}
+
 function drawInner(): void {
   if (!gl || !canvas || !program) return
+  if (debugOn) perf.visible = 0
   // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
   // 只要某一帧没清，未初始化的绘制缓冲在真机上会合成成整块黑色，
   // 表现为「背景全没了」——哪怕这一帧根本没打算画任何卡片。
@@ -507,6 +612,16 @@ function drawInner(): void {
   const clipBottom = Math.min(cssH, srect ? srect.bottom : cssH)
 
   let drawn = 0
+  // 同一帧内多个卡片共享祖先（board-content 等）只读一次 rect
+  const clipRects = new Map<HTMLElement, DOMRect>()
+  const clipRectOf = (node: HTMLElement): DOMRect => {
+    let r = clipRects.get(node)
+    if (!r) {
+      r = node.getBoundingClientRect()
+      clipRects.set(node, r)
+    }
+    return r
+  }
   for (const item of items) {
     const raw = item.el.getBoundingClientRect()
     // 胶囊内缩 1px：玻璃画得比按钮略小，边缘不会露出画布本身的一圈「描边」
@@ -520,7 +635,30 @@ function drawInner(): void {
       bottom: raw.bottom - pad,
     }
     if (!rect.width || !rect.height) continue
-    if (rect.bottom <= 0 || rect.top >= cssH || rect.right <= 0 || rect.left >= cssW) continue
+    // 裁剪链：父节点变了（重新挂载/布局编辑移动）就重算
+    const parent = item.el.parentElement
+    if (!item.clips || item.clipParent !== parent) {
+      item.clips = collectClipAncestors(item.el)
+      item.clipParent = parent
+    }
+    // 与所有会裁剪的祖先求交（主滚动容器 .board-content 也在其中；内部滚动容器另算）
+    let clipL = Math.max(rect.left, clipLeft)
+    let clipT = Math.max(rect.top, clipTop)
+    let clipR = Math.min(rect.right, clipRight)
+    let clipB = Math.min(rect.bottom, clipBottom)
+    for (const anc of item.clips) {
+      const ar = clipRectOf(anc.el)
+      if (anc.x) {
+        clipL = Math.max(clipL, ar.left)
+        clipR = Math.min(clipR, ar.right)
+      }
+      if (anc.y) {
+        clipT = Math.max(clipT, ar.top)
+        clipB = Math.min(clipB, ar.bottom)
+      }
+    }
+    // 完全不可见时直接跳过：既不建贴图也不提交 draw
+    if (clipR - clipL < 1 || clipB - clipT < 1) continue
     // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
     gl.activeTexture(gl.TEXTURE1)
     const mapTex = ensureMapTexture(
@@ -539,12 +677,11 @@ function drawInner(): void {
     gl.bindTexture(gl.TEXTURE_2D, backdropTexture)
     gl.uniform1i(uniforms.uBackdrop, 0)
     // 视口必须落在画布内：卡片部分滚出屏幕时 vy 会变负， 负的 viewport 是非法值，整块不会再画（也是「满了帧但没画面」的成因之一）。
-    // 与滚动容器可见区域求交：滚出内容区的部分不再绘制
-    const left = Math.max(rect.left, clipLeft)
-    const top = Math.max(rect.top, clipTop)
-    const right = Math.min(rect.left + rect.width, clipRight)
-    const bottom = Math.min(rect.top + rect.height, clipBottom)
-    if (right - left < 1 || bottom - top < 1) continue
+    // 上面已经与「视口 + 主滚动容器 + 内部裁剪祖先」求过交，直接用交集绘制
+    const left = clipL
+    const top = clipT
+    const right = clipR
+    const bottom = clipB
     const vx = Math.max(0, Math.round(left * dpr))
     const vy = Math.max(0, Math.round((cssH - bottom) * dpr))
     const vw = Math.max(1, Math.round((right - left) * dpr))
@@ -586,7 +723,10 @@ function drawInner(): void {
   gl.disable(gl.SCISSOR_TEST)
   noteDrawn()
   canvasHasContent = drawn > 0
-  if (debugOn) drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
+  if (debugOn) {
+    drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
+    perf.visible = drawn
+  }
 }
 
 function loop(): void {
@@ -594,7 +734,8 @@ function loop(): void {
   if (!dirty) return
   dirty = false
   draw()
-  schedule()
+  // 不在这里再 schedule()：draw 内部如果因为贴图/布局又 markDirty 会自己排下一帧，
+  // 无条件再排一次只会产生一个什么都不画的空 RAF。
 }
 
 function schedule(): void {
@@ -698,31 +839,40 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     markDirty()
   })
 
-  // 滚动时立即绘制：等到下一次 rAF 常常已经错过这一帧的合成，看起来就「跟不上」。
-  // 滚动事件在合成之前派发：在这里同步绘制，画布和卡片才会落在同一帧。
-  // 交给 rAF 会晚一帧，观感就是「卡片滚了、玻璃慢几帧」。
-  // 同一帧内可能有多个 scroll 事件（触屏/高刷），用时间戳钳到每帧最多画一次。
-  let lastDrawAt = 0
+  // 滚动事件只标脏，统一交给 rAF 合并绘制：
+  // · 不要在 scroll 回调里直接 draw()：清画布、遍历卡片、读 DOM、上传贴图都在主线程，
+  //   滚动事件高频触发时会阻塞主线程；而且滚动合成是独立进行的，同步画不等于同帧。
+  // · 6ms 阈值也不对应任何刷新率，统一 rAF 更简单、可预测。
+  // 滚动事件到开始绘制的延迟记录到 perf（?debug=1 角标可见），用来在真机上判断是否跟手。
+  // capture: true 是为了监听内部滚动容器（scroll 不冒泡，但捕获阶段能收到）。
   const onScroll = () => {
-    const now = performance.now()
-    // 一帧最多画一次：同步画完后把已排队的 rAF 取消掉，
-    // 否则 markDirty() 排的那个回调还会再画一遍（白费一次 GPU 提交）
-    if (now - lastDrawAt >= 6) {
-      lastDrawAt = now
-      draw()
-      if (frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
-      dirty = false
-    } else {
-      // 被节流跳过的事件不能丢：滚动停在这里时，最后一次位置也要画出来
-      markDirty()
-    }
+    if (debugOn && !perf.scrollAt) perf.scrollAt = performance.now()
+    markDirty()
   }
   const onResize = () => markDirty()
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('resize', onResize)
+
+  // 位置变化不一定触发玻璃宿主自己的 ResizeObserver（上方内容撑开、展开/收起等）。
+  // 监听看板内容的 DOM 变化（MutationObserver 合并后只标脏一次）与滚动容器尺寸，
+  // 不做全量轮询；字体加载完成也补一次重绘。
+  let layoutObserver: MutationObserver | null = null
+  let contentResize: ResizeObserver | null = null
+  const scrollerEl = document.querySelector('.board-content') as HTMLElement | null
+  if (scrollerEl && typeof MutationObserver !== 'undefined') {
+    layoutObserver = new MutationObserver(() => markDirty())
+    layoutObserver.observe(scrollerEl, { childList: true, subtree: true, characterData: true })
+  }
+  if (scrollerEl && typeof ResizeObserver !== 'undefined') {
+    contentResize = new ResizeObserver(() => markDirty())
+    contentResize.observe(scrollerEl)
+  }
+  try {
+    const fonts = (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts
+    fonts?.ready?.then(() => markDirty()).catch(() => undefined)
+  } catch {
+    // 旧浏览器没有 document.fonts
+  }
 
   // 切后台回来：上下文可能已被系统丢掉。若丢了，走「丢失→重建」这条路；
   // 否则至少重绘一帧，避免画布内容停留在后台前的状态（缓存键失效时会重新上传纹理）。
@@ -744,6 +894,10 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     window.removeEventListener('scroll', onScroll, { capture: true })
     window.removeEventListener('resize', onResize)
     document.removeEventListener('visibilitychange', onVisible)
+    layoutObserver?.disconnect()
+    layoutObserver = null
+    contentResize?.disconnect()
+    contentResize = null
     cancelAnimationFrame(frame)
     frame = 0
     // 注意：不要在这里清空 items。

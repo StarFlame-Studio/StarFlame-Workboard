@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { debugFlag } from '@/lib/nav'
-import { drawStats, mapStats, mountScene, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
+import { drawStats, mapStats, mountScene, perfStats, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
 import { showBoardNotice } from '@/lib/boardNotice'
 import { liquidGlassRenderer } from '@/lib/liquidGlassSettings'
 import { cardThemeMode } from '@/lib/cardTheme'
@@ -174,6 +174,12 @@ const tick = (now: number): void => {
     const maps = mapStats.value
     const mapText = maps.error ? '贴图失败' : '贴图 ' + maps.loaded + '/' + maps.total
     const d = drawStats.value
+    const p = perfStats.value
+    // 绘制耗时 / 实际绘制频率 / 最近一帧画出的卡片数 / 滚动事件到绘制开始的延迟
+    const perfText =
+      ' · 绘制 ' + p.drawAvgMs.toFixed(1) + '/' + p.drawMaxMs.toFixed(1) + 'ms' +
+      ' · ' + p.drawsPerSec.toFixed(0) + '次/s · 可见 ' + p.visible +
+      ' · 滚→画 ' + p.scrollDelayAvgMs.toFixed(0) + '/' + p.scrollDelayMaxMs.toFixed(0) + 'ms'
     const cls = document.documentElement.classList
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'
     const blurState = (window as unknown as { __glassBlur?: { mix: number; hasTexture: boolean } }).__glassBlur
@@ -187,6 +193,7 @@ const tick = (now: number): void => {
     label.value =
       mode + ' · ' + fps + 'fps · ' + layers + ' 层 · ' + mapText +
       ' · draw ' + d.frames + '/' + d.items + (d.errors ? ' · err ' + d.errors : '') +
+      perfText +
       ' · blur ' + blurText +
       ' · 类:' + theme + (stored && stored !== theme ? ' (存:' + stored + ')' : '') +
       ' · 坏图 ' + broken + (firstBroken ? ':' + String(firstBroken.className).split(' ')[0] : '')
