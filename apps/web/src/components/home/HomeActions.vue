@@ -35,9 +35,10 @@
             {{ actionLabel(action) }}
           </v-btn>
         </LiquidGlassPill>
-        <v-icon v-if="editing" class="action-edit-mark" size="18">
-          {{ isActionVisible(action.id) ? 'mdi-minus' : 'mdi-plus-circle-outline' }}
-        </v-icon>
+        <span v-if="editing" class="action-edit-mark" aria-hidden="true">
+          <span v-if="isActionVisible(action.id)" class="action-edit-minus"></span>
+          <v-icon v-else size="18">mdi-plus-circle-outline</v-icon>
+        </span>
       </div>
 
       <LiquidGlassPill v-if="showTestCardButton">
@@ -370,9 +371,20 @@ watch(
   z-index: 3;
   width: 18px;
   height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
   background: var(--bg-card, rgb(var(--v-theme-surface)));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+.action-edit-minus {
+  display: block;
+  width: 9px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--text-1);
 }
 
 .actions-edit-hint {
