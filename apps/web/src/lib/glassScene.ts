@@ -192,6 +192,8 @@ let dirty = true
 let dpr = 1
 /** 滚动活跃到期时间：期间每帧都绘制（滚动事件可能被浏览器合并/降频，只靠 scroll 事件会少画） */
 let scrollUntil = 0
+/** 内容坐标模式下滚动停止后补画的定时器（滚动中不重绘，避免采样错拍抖动） */
+let scrollSettleTimer = 0
 
 const maps = new Map<string, WebGLTexture | null>()
 function compile(g: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
@@ -949,6 +951,11 @@ function drawInner(): void {
 function loop(): void {
   frame = 0
   if (!dirty) return
+  // 内容坐标模式：滚动中几何已经由浏览器合成器带着画布一起滚（不会滞后），
+  // 此时如果每帧重绘，壁纸采样（按主线程 scrollTop 算）会比合成器实际滚动晚一帧，
+  // 玻璃内部的壁纸画面就会来回抖。滚动期间先不重绘，停滚后由 scrollSettleTimer
+  // 补一帧正确采样（卡片/玻璃边缘始终跟随，不受影响）。
+  if (contentMode && performance.now() < scrollUntil) return
   dirty = false
   draw()
   // 不在这里再 schedule()：draw 内部如果因为贴图/布局又 markDirty 会自己排下一帧，
@@ -957,7 +964,7 @@ function loop(): void {
   // 14~28 次/s，而页面合成 50fps 的情况），只靠 scroll 事件标脏会让玻璃少更新几帧、
   // 看起来明显滞后。用 scroll 事件续期一个短暂的「滚动活跃窗口」，窗口内每帧都画，
   // 停止滚动约 320ms 后自动停（不常驻空转）。
-  if (scrollUntil > performance.now()) {
+  if (!contentMode && scrollUntil > performance.now()) {
     dirty = true
     schedule()
   }
@@ -1009,6 +1016,10 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   sceneFailReason.value = 'none'
   sceneFailed.value = false
   scrollUntil = 0
+  if (scrollSettleTimer) {
+    window.clearTimeout(scrollSettleTimer)
+    scrollSettleTimer = 0
+  }
   detachContentCanvas()
   canvas = el
   canvasHome = el.parentElement
@@ -1075,6 +1086,16 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 滚动事件到开始绘制的延迟记录到 perf（?debug=1 角标可见），用来在真机上判断是否跟手。
   // capture: true 是为了监听内部滚动容器（scroll 不冒泡，但捕获阶段能收到）。
   const onScroll = () => {
+    if (contentMode) {
+      // 内容坐标模式：滚动中不重绘（见 loop() 注释），停滚约 140ms 后补一帧采样
+      scrollUntil = performance.now() + 100
+      if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer)
+      scrollSettleTimer = window.setTimeout(() => {
+        scrollSettleTimer = 0
+        markDirty()
+      }, 140)
+      return
+    }
     scrollUntil = performance.now() + 320
     if (debugOn && !perf.scrollAt) perf.scrollAt = performance.now()
     markDirty()
@@ -1141,6 +1162,10 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     contentResize?.disconnect()
     contentResize = null
     scrollUntil = 0
+    if (scrollSettleTimer) {
+      window.clearTimeout(scrollSettleTimer)
+      scrollSettleTimer = 0
+    }
     detachContentCanvas()
     cancelAnimationFrame(frame)
     frame = 0
