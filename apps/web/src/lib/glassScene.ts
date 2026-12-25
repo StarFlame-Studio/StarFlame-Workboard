@@ -150,6 +150,8 @@ export const perfStats = ref({
   backdropMaxMs: 0,
   mapMaxMs: 0,
   glMaxMs: 0,
+  domMaxMs: 0,
+  clearMaxMs: 0,
 })
 
 /** 性能统计累加器：每 500ms 结算一次写入 perfStats */
@@ -169,6 +171,8 @@ const perf = {
   backdropMax: 0,
   mapMax: 0,
   glMax: 0,
+  domMax: 0,
+  clearMax: 0,
 }
 
 let canvas: HTMLCanvasElement | null = null
@@ -440,6 +444,8 @@ function draw(): void {
       backdropMaxMs: perf.backdropMax,
       mapMaxMs: perf.mapMax,
       glMaxMs: perf.glMax,
+      domMaxMs: perf.domMax,
+      clearMaxMs: perf.clearMax,
     }
     perf.drawSum = 0
     perf.drawCount = 0
@@ -452,6 +458,8 @@ function draw(): void {
     perf.backdropMax = 0
     perf.mapMax = 0
     perf.glMax = 0
+    perf.domMax = 0
+    perf.clearMax = 0
   }
 }
 
@@ -556,6 +564,7 @@ function drawInner(): void {
   // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
   // 只要某一帧没清，未初始化的绘制缓冲在真机上会合成成整块黑色，
   // 表现为「背景全没了」——哪怕这一帧根本没打算画任何卡片。
+  const dbgClear = debugOn ? performance.now() : 0
   const { cssW, cssH } = sceneSize()
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
   if (dpr !== nextDpr || canvas.width !== Math.round(cssW * nextDpr) || canvas.height !== Math.round(cssH * nextDpr)) {
@@ -568,6 +577,10 @@ function drawInner(): void {
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
   canvasHasContent = false
+  if (debugOn && dbgClear) {
+    // 包含 sceneSize() 测量、画布尺寸分配（canvas.width 变化会重新分配显存缓冲）与清屏
+    perf.clearMax = Math.max(perf.clearMax, performance.now() - dbgClear)
+  }
 
   // 没有任何玻璃卡片（普通/磨砂主题）时直接返回：不要为它拍平纹理、传 GPU
   if (!items.length) {
@@ -635,6 +648,7 @@ function drawInner(): void {
   const clipBottom = Math.min(cssH, srect ? srect.bottom : cssH)
 
   let drawn = 0
+  let domSpent = 0
   // 同一帧内多个卡片共享祖先（board-content 等）只读一次 rect
   const clipRects = new Map<HTMLElement, DOMRect>()
   const clipRectOf = (node: HTMLElement): DOMRect => {
@@ -646,6 +660,7 @@ function drawInner(): void {
     return r
   }
   for (const item of items) {
+    const dbgDom = debugOn ? performance.now() : 0
     const raw = item.el.getBoundingClientRect()
     // 胶囊内缩 1px：玻璃画得比按钮略小，边缘不会露出画布本身的一圈「描边」
     const pad = item.radius >= 100 ? 1 : 0
@@ -681,6 +696,7 @@ function drawInner(): void {
       }
     }
     // 完全不可见时直接跳过：既不建贴图也不提交 draw
+    if (debugOn && dbgDom) domSpent += performance.now() - dbgDom
     if (clipR - clipL < 1 || clipB - clipT < 1) continue
     // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
     gl.activeTexture(gl.TEXTURE1)
@@ -751,6 +767,7 @@ function drawInner(): void {
     }
     drawn += 1
   }
+  if (debugOn) perf.domMax = Math.max(perf.domMax, domSpent)
   gl.disable(gl.SCISSOR_TEST)
   noteDrawn()
   canvasHasContent = drawn > 0
