@@ -306,3 +306,30 @@ html.ct-liquid.ct-liquid.sf-glass-shared .grid-item > .wb-card.wb-card {
 html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card .lg-layer.lg-layer {
   --lg-blur: var(--lg-wb-blur, 6px);
 }
+
+/* ============================================================
+   A3：内容坐标玻璃画布（画布放进 .board-content，跟随内容一起被合成器滚动）
+   ------------------------------------------------------------
+   JS 把 canvas 挂到 .board-content 下并设为绝对定位、宽高 = 整段内容尺寸；
+   这里只补三件事：
+   1. 滚动容器作为绝对定位包含块；
+   2. board-content 的直接子元素抬到画布之上（画布 z-index 0）；
+   3. 画布本身改 absolute / 去掉 inset 0，避免被组件 scoped 的 fixed 样式拉住。
+   ============================================================ */
+html.sf-glass-scroll-content .board-content {
+  position: relative;
+}
+
+html.sf-glass-scroll-content .board-content > :not(.glass-scene) {
+  position: relative;
+  z-index: 1;
+}
+
+html.sf-glass-scroll-content .glass-scene.glass-scene--content {
+  position: absolute !important;
+  inset: auto !important;
+  top: 0 !important;
+  left: 0 !important;
+  z-index: 0 !important;
+  pointer-events: none;
+}

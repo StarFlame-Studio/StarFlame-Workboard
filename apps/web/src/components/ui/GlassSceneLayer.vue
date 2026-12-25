@@ -183,6 +183,7 @@ const tick = (now: number): void => {
       ' · 分项 背' + p.backdropMaxMs.toFixed(0) + '/贴' + p.mapMaxMs.toFixed(0) + '/GL' + p.glMaxMs.toFixed(0) + 'ms'
       + ' · DOM ' + p.domMaxMs.toFixed(0) + ' / 清 ' + p.clearMaxMs.toFixed(0) + 'ms'
     const cls = document.documentElement.classList
+    const canvasMode = cls.contains('sf-glass-scroll-content') ? '内容随滚' : '固定'
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'
     const blurState = (window as unknown as { __glassBlur?: { mix: number; hasTexture: boolean } }).__glassBlur
     const blurText = blurState ? (blurState.hasTexture ? '' : '无纹理 ') + blurState.mix.toFixed(2) : 'n/a'
@@ -197,6 +198,7 @@ const tick = (now: number): void => {
       ' · draw ' + d.frames + '/' + d.items + (d.errors ? ' · err ' + d.errors : '') +
       perfText +
       ' · blur ' + blurText +
+      ' · 画布:' + canvasMode +
       ' · 类:' + theme + (stored && stored !== theme ? ' (存:' + stored + ')' : '') +
       ' · 坏图 ' + broken + (firstBroken ? ':' + String(firstBroken.className).split(' ')[0] : '')
   }

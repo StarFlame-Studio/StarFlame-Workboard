@@ -306,12 +306,98 @@ function sceneSize(): { cssW: number; cssH: number } {
   }
 }
 
+/* ----------------------------------------------------------------------------
+ * A3：内容坐标玻璃画布（把画布放进滚动内容里，让浏览器合成器带着它一起滚）
+ * --------------------------------------------------------------------------
+ * 固定画布必须靠 JS 在 rAF 里按卡片新位置重画，而合成器滚动不等待 JS：
+ * 即使滚动期间我们 58 次/s 都在画（接近 fps），WebGL 画布提交仍会晚一帧，
+ * 快速滚动时玻璃边缘会比卡片滞后 20~30px。
+ * 把同一个画布作为 .board-content 的绝对定位子元素、尺寸设为整段滚动内容高度，
+ * 画布就会随内容一起被合成器滚动：
+ *  · 卡片与玻璃在任何滚动速度下都严格同层同帧移动（不再依赖 JS 重画位置）；
+ *  · JS 仍按滚动位置重画，但只影响「玻璃里折射的壁纸内容」是否最新，不再影响边界对齐；
+ *  · 壁纸仍是 fixed 视口，所以采样 uOrigin 仍传卡片当前视口坐标（见 drawInner）。
+ * 高度按内容总高算（排除画布自身），并限制总像素预算避免 4K 显存过大；
+ * 找不到 .board-content 或内容尺寸异常时保持旧的固定画布实现。
+ */
+let contentMode = false
+let contentScroller: HTMLElement | null = null
+let canvasHome: HTMLElement | null = null
+let contentCssW = 0
+let contentCssH = 0
+
+/** 是否启用内容坐标画布。?glassscroll=fixed 或 localStorage 可回退旧实现对比用 */
+function contentScrollEnabled(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    if (window.location.search.includes('glassscroll=fixed')) return false
+    if (localStorage.getItem('sf.experiment.glassScroll') === 'fixed') return false
+  } catch {
+    // 隐私模式 / 无 localStorage：用默认值
+  }
+  return true
+}
+
+/** 画布采样用的「视口尺寸」：固定壁纸/背景图实际占的区域（内容坐标模式下与画布尺寸不同） */
+function viewportSize(): { cssW: number; cssH: number } {
+  if (contentMode) {
+    const bg = glassBackdrop.value
+    const rect = bg?.getBoundingClientRect()
+    if (rect && rect.width > 0.5 && rect.height > 0.5) {
+      return { cssW: Math.max(1, Math.round(rect.width)), cssH: Math.max(1, Math.round(rect.height)) }
+    }
+    return {
+      cssW: Math.max(1, Math.round(document.documentElement.clientWidth)),
+      cssH: Math.max(1, Math.round(window.innerHeight)),
+    }
+  }
+  return sceneSize()
+}
+
+/** 把共享画布挂到滚动容器里，改成内容坐标（绝对定位、随内容滚动） */
+function attachCanvasToScroller(scroller: HTMLElement): void {
+  if (!canvas) return
+  if (!canvasHome || !canvasHome.isConnected) canvasHome = canvas.parentElement
+  if (canvas.parentElement !== scroller) scroller.prepend(canvas)
+  canvas.classList.add('glass-scene--content')
+  // 内联样式优先于组件 scoped 的 fixed/inset/100% 样式
+  canvas.style.position = 'absolute'
+  canvas.style.inset = 'auto'
+  canvas.style.left = '0'
+  canvas.style.top = '0'
+  canvas.style.zIndex = '0'
+  canvas.style.width = '0px'
+  canvas.style.height = '0px'
+  document.documentElement.classList.add('sf-glass-scroll-content')
+  contentScroller = scroller
+  contentMode = true
+  contentCssW = 0
+  contentCssH = 0
+}
+
+/** 退出内容坐标模式：恢复固定画布样式（回退/卸载/切换渲染方式时用） */
+function detachContentCanvas(): void {
+  document.documentElement.classList.remove('sf-glass-scroll-content')
+  contentScroller = null
+  contentMode = false
+  contentCssW = 0
+  contentCssH = 0
+  if (!canvas) return
+  canvas.classList.remove('glass-scene--content')
+  for (const prop of ['position', 'inset', 'left', 'top', 'zIndex', 'width', 'height']) {
+    canvas.style.removeProperty(prop)
+  }
+  if (canvasHome && canvas.parentElement !== canvasHome && canvasHome.isConnected) {
+    canvasHome.appendChild(canvas)
+  }
+}
+
 /** 背景/视口/模糊/倍率对应的缓存键。 */
 function backdropKeyFor(ratio: number): string {
   const node = glassBackdrop.value
   if (!node) return ''
   const url = node.currentSrc || node.src
-  const { cssW, cssH } = sceneSize()
+  const { cssW, cssH } = viewportSize()
   const blurPx = Math.min(40, Math.max(0, glassBackdropBlur.value))
   return url + '|' + cssW + 'x' + cssH + '@' + ratio + 'b' + blurPx
 }
@@ -341,7 +427,7 @@ function buildBackdrop(ratio: number): boolean {
   const img = ensureTextureImage(url)
   if (!img) return false
 
-  const { cssW, cssH } = sceneSize()
+  const { cssW, cssH } = viewportSize()
   const blurPx = Math.min(40, Math.max(0, glassBackdropBlur.value))
   const pw = Math.max(1, Math.round(cssW * ratio))
   const ph = Math.max(1, Math.round(cssH * ratio))
@@ -565,12 +651,60 @@ function drawInner(): void {
   // 只要某一帧没清，未初始化的绘制缓冲在真机上会合成成整块黑色，
   // 表现为「背景全没了」——哪怕这一帧根本没打算画任何卡片。
   const dbgClear = debugOn ? performance.now() : 0
-  const { cssW, cssH } = sceneSize()
+  // A3：内容坐标画布。画布被 DOM 移除/滚动容器换了就退回固定模式再重新挂
+  if (contentMode && (!contentScroller || !contentScroller.isConnected || canvas.parentElement !== contentScroller)) {
+    detachContentCanvas()
+  }
+  if (!contentMode && contentScrollEnabled()) {
+    const sc = document.querySelector('.board-content') as HTMLElement | null
+    if (sc) attachCanvasToScroller(sc)
+  }
+  let cssW = 1
+  let cssH = 1
+  let renderScale = 1
+  if (contentMode && contentScroller) {
+    const scroller = contentScroller
+    const srect = scroller.getBoundingClientRect()
+    const scrollTop = scroller.scrollTop
+    let bottom = 0
+    for (const child of Array.from(scroller.children)) {
+      if (child === canvas) continue
+      const r = child.getBoundingClientRect()
+      if (r.bottom > bottom) bottom = r.bottom
+    }
+    let padBottom = 0
+    try {
+      padBottom = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0
+    } catch {
+      padBottom = 0
+    }
+    const w = Math.max(1, Math.round(scroller.clientWidth))
+    const h = Math.max(scroller.clientHeight, Math.round(bottom - srect.top + scrollTop + padBottom))
+    cssW = w
+    cssH = h
+    if (contentCssW !== w || contentCssH !== h) {
+      contentCssW = w
+      contentCssH = h
+      canvas.style.width = w + 'px'
+      canvas.style.height = h + 'px'
+    }
+    // 单画布覆盖整段内容：限制总像素（8M ≈ 32MB RGBA），避免 4K/长内容爆显存
+    const base = Math.min(2, window.devicePixelRatio || 1)
+    const budget = Math.sqrt(8_000_000 / Math.max(1, cssW * cssH))
+    renderScale = Math.max(0.5, Math.min(base, budget))
+  } else {
+    const sz = sceneSize()
+    cssW = sz.cssW
+    cssH = sz.cssH
+    renderScale = Math.min(2, window.devicePixelRatio || 1)
+  }
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
-  if (dpr !== nextDpr || canvas.width !== Math.round(cssW * nextDpr) || canvas.height !== Math.round(cssH * nextDpr)) {
+  const wantW = Math.max(1, Math.round(cssW * renderScale))
+  const wantH = Math.max(1, Math.round(cssH * renderScale))
+  if (dpr !== nextDpr || canvas.width !== wantW || canvas.height !== wantH) {
     dpr = nextDpr
-    canvas.width = Math.max(1, Math.round(cssW * dpr))
-    canvas.height = Math.max(1, Math.round(cssH * dpr))
+    canvas.width = wantW
+    canvas.height = wantH
   }
   gl.viewport(0, 0, canvas.width, canvas.height)
   gl.disable(gl.SCISSOR_TEST)
@@ -633,19 +767,25 @@ function drawInner(): void {
   }
   gl.uniform1f(uniforms.uBlurMix, blurMix)
   gl.activeTexture(gl.TEXTURE0)
-  gl.uniform1f(uniforms.uDpr, dpr)
+  gl.uniform1f(uniforms.uDpr, renderScale)
   gl.uniform2f(uniforms.uCanvas, cssW, cssH)
   const tint = Number.isFinite(glassBackdropTint.value) ? glassBackdropTint.value : 0
   gl.uniform1f(uniforms.uTint, Math.min(1, Math.max(0, tint)))
 
   // 只画在滚动容器的可见区域里（朋友那版由 backdrop-filter 自动按卡片/容器裁剪）：
   // 不裁的话卡片滚出内容区后，玻璃还会画在顶栏和底部空白上
-  const scroller = document.querySelector('.board-content') as HTMLElement | null
+  const vp = viewportSize()
+  const vpW = vp.cssW
+  const vpH = vp.cssH
+  const scroller = (contentMode ? contentScroller : null) ?? (document.querySelector('.board-content') as HTMLElement | null)
   const srect = scroller ? scroller.getBoundingClientRect() : null
   const clipLeft = Math.max(0, srect ? srect.left : 0)
   const clipTop = Math.max(0, srect ? srect.top : 0)
-  const clipRight = Math.min(cssW, srect ? srect.right : cssW)
-  const clipBottom = Math.min(cssH, srect ? srect.bottom : cssH)
+  const clipRight = Math.min(vpW, srect ? srect.right : vpW)
+  const clipBottom = Math.min(vpH, srect ? srect.bottom : vpH)
+  // 内容坐标模式下画布随内容滚动：画布左上角的视口位置（随 scrollTop 变化）
+  const cvLeft = contentMode && scroller ? (srect ? srect.left : 0) + scroller.clientLeft : 0
+  const cvTop = contentMode && scroller ? (srect ? srect.top : 0) + scroller.clientTop - scroller.scrollTop : 0
 
   let drawn = 0
   let domSpent = 0
@@ -664,13 +804,16 @@ function drawInner(): void {
     const raw = item.el.getBoundingClientRect()
     // 胶囊内缩 1px：玻璃画得比按钮略小，边缘不会露出画布本身的一圈「描边」
     const pad = item.radius >= 100 ? 1 : 0
+    // 内容坐标模式：卡片绘制坐标相对画布（内容坐标）；采样仍用视口坐标 raw（壁纸固定视口）
+    const bx = contentMode ? raw.left - cvLeft : raw.left
+    const by = contentMode ? raw.top - cvTop : raw.top
     const rect = {
-      left: raw.left + pad,
-      top: raw.top + pad,
+      left: bx + pad,
+      top: by + pad,
       width: Math.max(1, raw.width - pad * 2),
       height: Math.max(1, raw.height - pad * 2),
-      right: raw.right - pad,
-      bottom: raw.bottom - pad,
+      right: bx + raw.width - pad,
+      bottom: by + raw.height - pad,
     }
     if (!rect.width || !rect.height) continue
     // 裁剪链：父节点变了（重新挂载/布局编辑移动）就重算
@@ -680,19 +823,23 @@ function drawInner(): void {
       item.clipParent = parent
     }
     // 与所有会裁剪的祖先求交（主滚动容器 .board-content 也在其中；内部滚动容器另算）
-    let clipL = Math.max(rect.left, clipLeft)
-    let clipT = Math.max(rect.top, clipTop)
-    let clipR = Math.min(rect.right, clipRight)
-    let clipB = Math.min(rect.bottom, clipBottom)
+    let clipL = Math.max(rect.left, contentMode ? clipLeft - cvLeft : clipLeft)
+    let clipT = Math.max(rect.top, contentMode ? clipTop - cvTop : clipTop)
+    let clipR = Math.min(rect.right, contentMode ? clipRight - cvLeft : clipRight)
+    let clipB = Math.min(rect.bottom, contentMode ? clipBottom - cvTop : clipBottom)
     for (const anc of item.clips) {
       const ar = clipRectOf(anc.el)
+      const al = contentMode ? ar.left - cvLeft : ar.left
+      const at = contentMode ? ar.top - cvTop : ar.top
+      const aright = contentMode ? ar.right - cvLeft : ar.right
+      const ab = contentMode ? ar.bottom - cvTop : ar.bottom
       if (anc.x) {
-        clipL = Math.max(clipL, ar.left)
-        clipR = Math.min(clipR, ar.right)
+        clipL = Math.max(clipL, al)
+        clipR = Math.min(clipR, aright)
       }
       if (anc.y) {
-        clipT = Math.max(clipT, ar.top)
-        clipB = Math.min(clipB, ar.bottom)
+        clipT = Math.max(clipT, at)
+        clipB = Math.min(clipB, ab)
       }
     }
     // 完全不可见时直接跳过：既不建贴图也不提交 draw
@@ -725,10 +872,10 @@ function drawInner(): void {
     const top = clipT
     const right = clipR
     const bottom = clipB
-    const vx = Math.max(0, Math.round(left * dpr))
-    const vy = Math.max(0, Math.round((cssH - bottom) * dpr))
-    const vw = Math.max(1, Math.round((right - left) * dpr))
-    const vh = Math.max(1, Math.round((bottom - top) * dpr))
+    const vx = Math.max(0, Math.round(left * renderScale))
+    const vy = Math.max(0, Math.round((cssH - bottom) * renderScale))
+    const vw = Math.max(1, Math.round((right - left) * renderScale))
+    const vh = Math.max(1, Math.round((bottom - top) * renderScale))
     // 只用 scissor 限定范围：viewport 每张卡切一次会做无谓的状态切换， 而 gl_FragCoord 与 viewport 无关，裁剪交给 scissor 就够。
     gl.scissor(vx, vy, vw, vh)
     gl.activeTexture(gl.TEXTURE1)
@@ -736,9 +883,9 @@ function drawInner(): void {
     gl.uniform1i(uniforms.uMap, 1)
     gl.uniform2f(uniforms.uRect, rect.left, rect.top)
     gl.uniform2f(uniforms.uSize, rect.width, rect.height)
-    // 纹理是「视口大小的拍平背景」，所以屏幕坐标直接除以视口尺寸即可
-    gl.uniform2f(uniforms.uOrigin, rect.left / cssW, rect.top / cssH)
-    gl.uniform2f(uniforms.uStep, 1 / cssW, 1 / cssH)
+    // 纹理是「视口大小的拍平背景」，采样用卡片当前视口坐标（内容坐标模式下壁纸仍固定视口）
+    gl.uniform2f(uniforms.uOrigin, raw.left / vpW, raw.top / vpH)
+    gl.uniform2f(uniforms.uStep, 1 / vpW, 1 / vpH)
     gl.uniform3f(
       uniforms.uScale,
       cfg.distortionScale + cfg.redOffset,
@@ -839,7 +986,9 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   sceneFailReason.value = 'none'
   sceneFailed.value = false
   scrollUntil = 0
+  detachContentCanvas()
   canvas = el
+  canvasHome = el.parentElement
   gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) {
     failScene('no-webgl')
@@ -957,6 +1106,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     contentResize?.disconnect()
     contentResize = null
     scrollUntil = 0
+    detachContentCanvas()
     cancelAnimationFrame(frame)
     frame = 0
     // 注意：不要在这里清空 items。
