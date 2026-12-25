@@ -147,6 +147,9 @@ export const perfStats = ref({
   visible: 0,
   scrollDelayAvgMs: 0,
   scrollDelayMaxMs: 0,
+  backdropMaxMs: 0,
+  mapMaxMs: 0,
+  glMaxMs: 0,
 })
 
 /** 性能统计累加器：每 500ms 结算一次写入 perfStats */
@@ -162,6 +165,10 @@ const perf = {
   scrollDelaySum: 0,
   scrollDelayCount: 0,
   scrollDelayMax: 0,
+  /** 分项耗时最大值（debug）：背景纹理、位移贴图、gl 调用 */
+  backdropMax: 0,
+  mapMax: 0,
+  glMax: 0,
 }
 
 let canvas: HTMLCanvasElement | null = null
@@ -179,6 +186,8 @@ let items: Item[] = []
 let frame = 0
 let dirty = true
 let dpr = 1
+/** 滚动活跃到期时间：期间每帧都绘制（滚动事件可能被浏览器合并/降频，只靠 scroll 事件会少画） */
+let scrollUntil = 0
 
 const maps = new Map<string, WebGLTexture | null>()
 function compile(g: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
@@ -428,6 +437,9 @@ function draw(): void {
       visible: perf.visible,
       scrollDelayAvgMs: perf.scrollDelayCount ? perf.scrollDelaySum / perf.scrollDelayCount : 0,
       scrollDelayMaxMs: perf.scrollDelayMax,
+      backdropMaxMs: perf.backdropMax,
+      mapMaxMs: perf.mapMax,
+      glMaxMs: perf.glMax,
     }
     perf.drawSum = 0
     perf.drawCount = 0
@@ -437,6 +449,9 @@ function draw(): void {
     perf.scrollDelaySum = 0
     perf.scrollDelayCount = 0
     perf.scrollDelayMax = 0
+    perf.backdropMax = 0
+    perf.mapMax = 0
+    perf.glMax = 0
   }
 }
 
@@ -565,10 +580,14 @@ function drawInner(): void {
     return
   }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
+  const dbgBackdrop = debugOn ? performance.now() : 0
   if (!ensureBackdrop()) {
     // 图已解码却建不出纹理，才是真的异常
     if (img.complete && img.naturalWidth) noteStall()
     return
+  }
+  if (debugOn && dbgBackdrop) {
+    perf.backdropMax = Math.max(perf.backdropMax, performance.now() - dbgBackdrop)
   }
   const cfg = liquidGlassConfig.value
   gl.enable(gl.SCISSOR_TEST)
@@ -586,7 +605,11 @@ function drawInner(): void {
   // 之前只是把图缩到 1/8，等于「重采样」而不是「按设置半径模糊」，
   // 所以拖动设置几乎看不出差别。
   const blurRadius = Number.isFinite(cfg.backdropBlur) ? Math.max(0, Math.min(12, cfg.backdropBlur)) : 0
+  const dbgBlur = debugOn ? performance.now() : 0
   ensureBlurBackdrop(blurRadius)
+  if (debugOn && dbgBlur) {
+    perf.backdropMax = Math.max(perf.backdropMax, performance.now() - dbgBlur)
+  }
   const blurMix = backdropBlurTexture && blurRadius > 0.05 ? 1 : 0
   if (debugOn) {
     ;(window as unknown as Record<string, unknown>).__glassBlur = {
@@ -661,6 +684,7 @@ function drawInner(): void {
     if (clipR - clipL < 1 || clipB - clipT < 1) continue
     // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
     gl.activeTexture(gl.TEXTURE1)
+    const dbgMap = debugOn ? performance.now() : 0
     const mapTex = ensureMapTexture(
       rect.width,
       rect.height,
@@ -671,6 +695,9 @@ function drawInner(): void {
       cfg.neutralOpacity,
       item.radius,
     )
+    if (debugOn && dbgMap) {
+      perf.mapMax = Math.max(perf.mapMax, performance.now() - dbgMap)
+    }
     if (!mapTex) continue
     // 背景纹理固定在 0 号，每张卡重绑一次，避免被其它绑定影响
     gl.activeTexture(gl.TEXTURE0)
@@ -717,7 +744,11 @@ function drawInner(): void {
     gl.uniform1f(uniforms.uSpread, spread)
     gl.uniform1f(uniforms.uSaturation, saturation)
     gl.uniform1f(uniforms.uRadius, Math.max(0, item.radius))
+    const dbgGl = debugOn ? performance.now() : 0
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (debugOn && dbgGl) {
+      perf.glMax = Math.max(perf.glMax, performance.now() - dbgGl)
+    }
     drawn += 1
   }
   gl.disable(gl.SCISSOR_TEST)
@@ -736,6 +767,14 @@ function loop(): void {
   draw()
   // 不在这里再 schedule()：draw 内部如果因为贴图/布局又 markDirty 会自己排下一帧，
   // 无条件再排一次只会产生一个什么都不画的空 RAF。
+  // 滚动期间保持逐帧绘制：浏览器对 scroll 事件可能合并/降频（真机录屏里出现过
+  // 14~28 次/s，而页面合成 50fps 的情况），只靠 scroll 事件标脏会让玻璃少更新几帧、
+  // 看起来明显滞后。用 scroll 事件续期一个短暂的「滚动活跃窗口」，窗口内每帧都画，
+  // 停止滚动约 320ms 后自动停（不常驻空转）。
+  if (scrollUntil > performance.now()) {
+    dirty = true
+    schedule()
+  }
 }
 
 function schedule(): void {
@@ -782,6 +821,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 全新一次挂载：允许重新尝试
   sceneFailReason.value = 'none'
   sceneFailed.value = false
+  scrollUntil = 0
   canvas = el
   gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) {
@@ -846,6 +886,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 滚动事件到开始绘制的延迟记录到 perf（?debug=1 角标可见），用来在真机上判断是否跟手。
   // capture: true 是为了监听内部滚动容器（scroll 不冒泡，但捕获阶段能收到）。
   const onScroll = () => {
+    scrollUntil = performance.now() + 320
     if (debugOn && !perf.scrollAt) perf.scrollAt = performance.now()
     markDirty()
   }
@@ -898,6 +939,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     layoutObserver = null
     contentResize?.disconnect()
     contentResize = null
+    scrollUntil = 0
     cancelAnimationFrame(frame)
     frame = 0
     // 注意：不要在这里清空 items。

@@ -179,7 +179,8 @@ const tick = (now: number): void => {
     const perfText =
       ' · 绘制 ' + p.drawAvgMs.toFixed(1) + '/' + p.drawMaxMs.toFixed(1) + 'ms' +
       ' · ' + p.drawsPerSec.toFixed(0) + '次/s · 可见 ' + p.visible +
-      ' · 滚→画 ' + p.scrollDelayAvgMs.toFixed(0) + '/' + p.scrollDelayMaxMs.toFixed(0) + 'ms'
+      ' · 滚→画 ' + p.scrollDelayAvgMs.toFixed(0) + '/' + p.scrollDelayMaxMs.toFixed(0) + 'ms' +
+      ' · 分项 背' + p.backdropMaxMs.toFixed(0) + '/贴' + p.mapMaxMs.toFixed(0) + '/GL' + p.glMaxMs.toFixed(0) + 'ms'
     const cls = document.documentElement.classList
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'
     const blurState = (window as unknown as { __glassBlur?: { mix: number; hasTexture: boolean } }).__glassBlur
