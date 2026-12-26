@@ -707,10 +707,13 @@ function beginOverscrollCopy(): void {
   } catch {
     return
   }
-  // 用精确 scrollTop（不取整）：取整后可能比实际视口位置大 0.5px，叠加 clientHeight
-  // 在某些 DPR 下让内容高度多出 1px → 回弹时出现黑边/滚动条
-  copy.style.left = Math.max(0, scroller.scrollLeft) + 'px'
-  copy.style.top = Math.max(0, scroller.scrollTop) + 'px'
+  // 精确 scrollTop 且夹在最大滚动范围内：回弹过程中部分浏览器/WebView 的 scrollTop
+  // 可能短暂超过 maxScroll（或带小数），直接作为 top 会让快照底边超出 scrollHeight，
+  // 多出可滚动区域 → 拉动时底部黑条 + 右侧滚动条。
+  const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+  const maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
+  copy.style.left = Math.max(0, Math.min(maxLeft, scroller.scrollLeft)) + 'px'
+  copy.style.top = Math.max(0, Math.min(maxTop, scroller.scrollTop)) + 'px'
   copy.style.width = cssW + 'px'
   copy.style.height = cssH + 'px'
   scroller.insertBefore(copy, scroller.firstChild)

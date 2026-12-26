@@ -330,3 +330,17 @@ html.sf-glass-overscroll .glass-overscroll-copy {
   display: block;
   pointer-events: none;
 }
+
+
+/* 看板滚动容器原本视觉上不显示滚动条（拉动/回弹时也不要露出右侧滚动条）；
+   保留滚动能力，只是隐藏滚动条绘制 */
+.board-content {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.board-content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
