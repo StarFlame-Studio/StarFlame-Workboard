@@ -306,3 +306,28 @@ html.ct-liquid.ct-liquid.sf-glass-shared .grid-item > .wb-card.wb-card {
 html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card .lg-layer.lg-layer {
   --lg-blur: var(--lg-wb-blur, 6px);
 }
+
+/* ============================================================
+   到顶/到底的阻尼拉伸：玻璃快照放进滚动内容层
+   ------------------------------------------------------------
+   glassScene.ts 在检测到边界回弹时，会把当前玻璃画面复制成
+   .glass-overscroll-copy（2D canvas）插到 .board-content 里，
+   临时隐藏固定画布；这样快照与卡片同处滚动内容层，会被浏览器
+   的 overscroll stretch/rubber-band 一起拉伸，不再错位/拉长。
+   这里只负责：滚动容器成为绝对定位包含块、内容抬到快照之上。
+   ============================================================ */
+html.sf-glass-overscroll .board-content {
+  position: relative;
+}
+
+html.sf-glass-overscroll .board-content > :not(.glass-overscroll-copy) {
+  position: relative;
+  z-index: 1;
+}
+
+html.sf-glass-overscroll .glass-overscroll-copy {
+  position: absolute;
+  z-index: 0;
+  display: block;
+  pointer-events: none;
+}

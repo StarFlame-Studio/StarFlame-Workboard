@@ -612,6 +612,114 @@ function markDirty(): void {
   schedule()
 }
 
+/* ----------------------------------------------------------------------------
+ * 到顶/到底的阻尼拉伸（overscroll stretch / rubber-band）
+ * --------------------------------------------------------------------------
+ * 浏览器的回弹/拉伸效果作用在「滚动容器的内容层」上：卡片 DOM 会被拉伸，
+ * 但共享画布是 position: fixed、不在内容层里，不会被拉伸 → 玻璃边缘与卡片对不上
+ * （看起来玻璃被拉长/错位）。同时又不想禁用阻尼。
+ * 做法：一旦检测到边界回弹，立刻把当前玻璃画面快照成一个 2D canvas，放进
+ * .board-content 的内容坐标里（top = scrollTop），并隐藏固定画布。快照和卡片在
+ * 同一个滚动内容层里，会一起被浏览器拉伸/回弹；回弹结束或开始正常滚动后移除快照、
+ * 恢复固定画布。只有进入/退出回弹时复制一次，不增加滚动中的每帧成本。
+ * -------------------------------------------------------------------------- */
+let overscrollActive = false
+let overscrollCopy: HTMLCanvasElement | null = null
+let overscrollScroller: HTMLElement | null = null
+let overscrollTimer = 0
+/** 快照创建时的 scrollTop：滚动位置变了就说明已离开边界/回弹 */
+let overscrollTop = 0
+
+function getBoardScroller(): HTMLElement | null {
+  return document.querySelector('.board-content') as HTMLElement | null
+}
+
+/** 当前是否停在滚动顶部/底部（0.5px 容差） */
+function boardEdge(scroller: HTMLElement): 'top' | 'bottom' | null {
+  const max = scroller.scrollHeight - scroller.clientHeight
+  if (max <= 0.5) return null
+  if (scroller.scrollTop <= 0.5) return 'top'
+  if (scroller.scrollTop >= max - 0.5) return 'bottom'
+  return null
+}
+
+function scheduleOverscrollEnd(ms: number): void {
+  if (overscrollTimer) window.clearTimeout(overscrollTimer)
+  overscrollTimer = window.setTimeout(() => {
+    overscrollTimer = 0
+    endOverscrollCopy()
+  }, ms)
+}
+
+function endOverscrollCopy(): void {
+  if (overscrollTimer) {
+    window.clearTimeout(overscrollTimer)
+    overscrollTimer = 0
+  }
+  if (!overscrollActive) return
+  overscrollActive = false
+  if (overscrollCopy && overscrollCopy.parentNode) {
+    overscrollCopy.parentNode.removeChild(overscrollCopy)
+  }
+  overscrollCopy = null
+  overscrollScroller = null
+  document.documentElement.classList.remove('sf-glass-overscroll')
+  if (canvas && canvas.style.visibility === 'hidden') canvas.style.visibility = ''
+  markDirty()
+}
+
+/** 进入边界回弹：用当前玻璃画面生成一张内容坐标快照（同步，不等到下一帧） */
+function beginOverscrollCopy(): void {
+  if (overscrollActive) return
+  if (!gl || !canvas || sceneFailed.value) return
+  const scroller = getBoardScroller()
+  if (!scroller) return
+  // 先同步画一次，保证 WebGL 缓冲里有最新内容，再立即 drawImage（不设 preserveDrawingBuffer）
+  draw()
+  if (!canvasHasContent) return
+  const srect = scroller.getBoundingClientRect()
+  const crect = canvas.getBoundingClientRect()
+  if (srect.width < 1 || srect.height < 1 || crect.width < 1 || crect.height < 1) return
+  const cssW = Math.max(1, Math.round(scroller.clientWidth))
+  const cssH = Math.max(1, Math.round(scroller.clientHeight))
+  const ratio = Math.min(2, window.devicePixelRatio || 1)
+  const copy = document.createElement('canvas')
+  copy.className = 'glass-overscroll-copy'
+  copy.setAttribute('aria-hidden', 'true')
+  copy.width = Math.max(1, Math.round(cssW * ratio))
+  copy.height = Math.max(1, Math.round(cssH * ratio))
+  const ctx = copy.getContext('2d')
+  if (!ctx) return
+  const scaleX = canvas.width / crect.width
+  const scaleY = canvas.height / crect.height
+  try {
+    ctx.drawImage(
+      canvas,
+      Math.max(0, (srect.left - crect.left) * scaleX),
+      Math.max(0, (srect.top - crect.top) * scaleY),
+      Math.max(1, cssW * scaleX),
+      Math.max(1, cssH * scaleY),
+      0,
+      0,
+      copy.width,
+      copy.height,
+    )
+  } catch {
+    return
+  }
+  copy.style.left = Math.max(0, Math.round(scroller.scrollLeft)) + 'px'
+  copy.style.top = Math.max(0, Math.round(scroller.scrollTop)) + 'px'
+  copy.style.width = cssW + 'px'
+  copy.style.height = cssH + 'px'
+  scroller.insertBefore(copy, scroller.firstChild)
+  document.documentElement.classList.add('sf-glass-overscroll')
+  canvas.style.visibility = 'hidden'
+  overscrollCopy = copy
+  overscrollScroller = scroller
+  overscrollTop = scroller.scrollTop
+  overscrollActive = true
+}
+
 function buildProgram(): boolean {
   if (!gl) return false
   const vs = compile(gl, gl.VERTEX_SHADER, VERTEX)
@@ -667,6 +775,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 上下文丢失（驱动重置、GPU 进程崩溃、上下文数量超限）时不要整块看板变空： 标记失效，卡片退回原来的 SVG 折射，至少画面是对的。
   el.addEventListener('webglcontextlost', (event) => {
     event.preventDefault()
+    endOverscrollCopy()
     failScene('context-lost')
     console.warn('[glass-scene] WebGL 上下文丢失，液态玻璃已回退到 SVG 折射')
   })
@@ -705,6 +814,21 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   let lastDrawAt = 0
   const onScroll = () => {
     const now = performance.now()
+    // 到顶/到底的阻尼拉伸：进入边界时把玻璃切到内容坐标快照；离开边界/位置变化就恢复
+    const sc = getBoardScroller()
+    if (sc) {
+      const edge = boardEdge(sc)
+      if (overscrollActive) {
+        if (!edge || Math.abs(sc.scrollTop - overscrollTop) > 1) {
+          endOverscrollCopy()
+        } else {
+          scheduleOverscrollEnd(500)
+        }
+      } else if (edge) {
+        beginOverscrollCopy()
+        if (overscrollActive) scheduleOverscrollEnd(500)
+      }
+    }
     // 一帧最多画一次：同步画完后把已排队的 rAF 取消掉，
     // 否则 markDirty() 排的那个回调还会再画一遍（白费一次 GPU 提交）
     if (now - lastDrawAt >= 6) {
@@ -723,6 +847,50 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   const onResize = () => markDirty()
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('resize', onResize)
+
+  // 阻尼拉伸（手指在边界继续拉）：touchmove 在边界外拉时提前切入快照，
+  // 不等 scroll（scrollTop 在边界已被夹住，不会再触发 scroll 事件）。
+  let lastTouchY = 0
+  const onTouchStart = (event: TouchEvent) => {
+    if (!event.touches.length) return
+    lastTouchY = event.touches[0].clientY
+    if (overscrollTimer) {
+      window.clearTimeout(overscrollTimer)
+      overscrollTimer = 0
+    }
+  }
+  const onTouchMove = (event: TouchEvent) => {
+    if (!event.touches.length) return
+    const y = event.touches[0].clientY
+    const dy = y - lastTouchY
+    lastTouchY = y
+    const sc = getBoardScroller()
+    if (!sc) return
+    const edge = boardEdge(sc)
+    if ((edge === 'top' && dy > 0) || (edge === 'bottom' && dy < 0)) {
+      beginOverscrollCopy()
+      if (overscrollActive) scheduleOverscrollEnd(700)
+    }
+  }
+  const onTouchEnd = () => {
+    if (overscrollActive) scheduleOverscrollEnd(700)
+  }
+  window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
+  window.addEventListener('touchmove', onTouchMove, { capture: true, passive: true })
+  window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true })
+  window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true })
+
+  // 桌面端滚轮在边界继续滚（部分平台也有弹性回弹）
+  const onWheel = (event: WheelEvent) => {
+    const sc = getBoardScroller()
+    if (!sc) return
+    const edge = boardEdge(sc)
+    if ((edge === 'top' && event.deltaY < 0) || (edge === 'bottom' && event.deltaY > 0)) {
+      beginOverscrollCopy()
+      if (overscrollActive) scheduleOverscrollEnd(500)
+    }
+  }
+  window.addEventListener('wheel', onWheel, { capture: true, passive: true })
 
   // 切后台回来：上下文可能已被系统丢掉。若丢了，走「丢失→重建」这条路；
   // 否则至少重绘一帧，避免画布内容停留在后台前的状态（缓存键失效时会重新上传纹理）。
@@ -743,7 +911,13 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   return () => {
     window.removeEventListener('scroll', onScroll, { capture: true })
     window.removeEventListener('resize', onResize)
+    window.removeEventListener('touchstart', onTouchStart, { capture: true })
+    window.removeEventListener('touchmove', onTouchMove, { capture: true })
+    window.removeEventListener('touchend', onTouchEnd, { capture: true })
+    window.removeEventListener('touchcancel', onTouchEnd, { capture: true })
+    window.removeEventListener('wheel', onWheel, { capture: true })
     document.removeEventListener('visibilitychange', onVisible)
+    endOverscrollCopy()
     cancelAnimationFrame(frame)
     frame = 0
     // 注意：不要在这里清空 items。
