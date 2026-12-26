@@ -91,9 +91,18 @@ void main() {
   outColor = vec4(rgb, 1.0);
 }`
 
+interface ClipAncestor {
+  el: HTMLElement
+  x: boolean
+  y: boolean
+}
+
 interface Item {
   el: HTMLElement
   radius: number
+  /** 会裁剪的祖先缓存（内部滚动容器等）；父节点变化时重算 */
+  clips?: ClipAncestor[]
+  clipParent?: HTMLElement | null
 }
 
 /** 共享渲染器是否已挂载（GlassLayer 据此决定要不要自己画）。 */
@@ -125,6 +134,53 @@ export const mapStats = ref({ loaded: 0, total: 0, error: false })
 /** 绘制统计：frames 实际完成的绘制帧数、items 最近一帧画了几张卡、errors 抛错次数。 */
 export const drawStats = ref({ frames: 0, items: 0, errors: 0 })
 
+/**
+ * 绘制性能统计（?debug=1 下才更新，避免平时每帧触发响应式通知）：
+ * 单次 draw 耗时（平均/最大）、实际绘制频率、最近一帧画出的卡片数、
+ * 以及「滚动事件 → 实际开始绘制」的延迟（平均/最大）。
+ * 用来区分「看起来不卡但绘制很慢」和「绘制很快但滚动合成不同步」。
+ */
+export const perfStats = ref({
+  drawAvgMs: 0,
+  drawMaxMs: 0,
+  drawsPerSec: 0,
+  visible: 0,
+  scrollDelayAvgMs: 0,
+  scrollDelayMaxMs: 0,
+  backdropMaxMs: 0,
+  mapMaxMs: 0,
+  glMaxMs: 0,
+  domMaxMs: 0,
+  clearMaxMs: 0,
+  predictLeadMs: 0,
+  predictPx: 0,
+  scrollVelocity: 0,
+})
+
+/** 性能统计累加器：每 500ms 结算一次写入 perfStats */
+const perf = {
+  drawSum: 0,
+  drawCount: 0,
+  drawMax: 0,
+  windowStart: 0,
+  windowDraws: 0,
+  visible: 0,
+  /** 第一次滚动事件的时间（还没绘制前）；绘制开始时清 0 */
+  scrollAt: 0,
+  scrollDelaySum: 0,
+  scrollDelayCount: 0,
+  scrollDelayMax: 0,
+  /** 分项耗时最大值（debug）：背景纹理、位移贴图、gl 调用 */
+  backdropMax: 0,
+  mapMax: 0,
+  glMax: 0,
+  domMax: 0,
+  clearMax: 0,
+  predictLeadMs: 0,
+  predictPx: 0,
+  scrollVelocity: 0,
+}
+
 let canvas: HTMLCanvasElement | null = null
 let gl: WebGL2RenderingContext | null = null
 let program: WebGLProgram | null = null
@@ -140,6 +196,52 @@ let items: Item[] = []
 let frame = 0
 let dirty = true
 let dpr = 1
+/** 滚动活跃到期时间：期间每帧都绘制（滚动事件可能被浏览器合并/降频，只靠 scroll 事件会少画） */
+let scrollUntil = 0
+
+/* ----------------------------------------------------------------------------
+ * A3 方案 A：滚动预测（只用于背景采样，不用于几何）
+ * --------------------------------------------------------------------------
+ * 内容坐标模式下画布随合成器滚动，几何已经同步；壁纸固定视口，玻璃内采样
+ * uOrigin 仍依赖当前 scrollTop。WebGL 画布提交会比合成器滚动晚一帧，
+ * 所以按「当前 scrollTop」采样会晚一帧 → 滚动中玻璃内壁纸画面抖动。
+ * 这里根据最近 scrollTop 变化估算速度，用 lead 毫秒预测下一帧显示时卡片
+ * 的视口位置（只改采样 uOrigin，不改 uRect），试图抵消一帧延迟。
+ * lead 可在真机用 ?glasslead=0/8/16/24/32 对比标定（默认 16ms）。
+ */
+let contentScrollVelocity = 0
+let lastScrollTopSample = 0
+let lastScrollSampleAt = 0
+let lastScrollEventAt = 0
+const predictLeadMs = (() => {
+  if (typeof window === 'undefined') return 16
+  try {
+    const matched = String(window.location.search).match(/[?&]glasslead=(-?\d+(?:\.\d+)?)/)
+    if (matched) {
+      const value = Number(matched[1])
+      if (Number.isFinite(value)) return Math.max(0, Math.min(64, value))
+    }
+  } catch {
+    // 忽略解析失败
+  }
+  return 16
+})()
+
+/** 根据 scrollTop 变化估算滚动速度（px/ms），平滑并做停滚归零，避免预测噪声 */
+function sampleContentScrollVelocity(now: number): void {
+  const scroller = contentScroller
+  if (!scroller) return
+  const top = scroller.scrollTop
+  const dt = now - lastScrollSampleAt
+  if (lastScrollSampleAt > 0 && dt > 0.5) {
+    const instant = (top - lastScrollTopSample) / dt
+    contentScrollVelocity = contentScrollVelocity * 0.25 + instant * 0.75
+  }
+  lastScrollTopSample = top
+  lastScrollSampleAt = now
+  // 停滚超过 80ms 速度直接归零：否则预测残留会在停止时产生反向/跳动
+  if (now - lastScrollEventAt > 80) contentScrollVelocity = 0
+}
 
 const maps = new Map<string, WebGLTexture | null>()
 function compile(g: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
@@ -254,12 +356,116 @@ function sceneSize(): { cssW: number; cssH: number } {
   }
 }
 
+/* ----------------------------------------------------------------------------
+ * A3：内容坐标玻璃画布（把画布放进滚动内容里，让浏览器合成器带着它一起滚）
+ * --------------------------------------------------------------------------
+ * 固定画布必须靠 JS 在 rAF 里按卡片新位置重画，而合成器滚动不等待 JS：
+ * 即使滚动期间我们 58 次/s 都在画（接近 fps），WebGL 画布提交仍会晚一帧，
+ * 快速滚动时玻璃边缘会比卡片滞后 20~30px。
+ * 把同一个画布作为 .board-content 的绝对定位子元素、尺寸设为整段滚动内容高度，
+ * 画布就会随内容一起被合成器滚动：
+ *  · 卡片与玻璃在任何滚动速度下都严格同层同帧移动（不再依赖 JS 重画位置）；
+ *  · JS 仍按滚动位置重画，但只影响「玻璃里折射的壁纸内容」是否最新，不再影响边界对齐；
+ *  · 壁纸仍是 fixed 视口，所以采样 uOrigin 仍传卡片当前视口坐标（见 drawInner）。
+ * 高度按内容总高算（排除画布自身），并限制总像素预算避免 4K 显存过大；
+ * 找不到 .board-content 或内容尺寸异常时保持旧的固定画布实现。
+ */
+let contentMode = false
+let contentScroller: HTMLElement | null = null
+let canvasHome: HTMLElement | null = null
+let contentCssW = 0
+let contentCssH = 0
+/** 内容高度只在布局可能变化时重算（滚动中每帧重算可能因小数舍入让 canvas 高度抖动 1px，
+ *  canvas 高度一变 scrollHeight 就变 → 整页抖/底部多出黑边/滚动条）。 */
+let contentBoxDirty = true
+/** 固定定位的 0 内容探针：用来量「旧版固定画布 / 壁纸」实际占的视口尺寸。
+ *  不能用 .bg-image 的 rect：它有 transform: scale(1.05)，量出来会大 5%，导致折射背景缩放错位；
+ *  也不建议 window.innerWidth：桌面端 html zoom 后与布局坐标不一致（4K 偏移就是这么来的）。 */
+let viewportProbe: HTMLDivElement | null = null
+
+/** 是否启用内容坐标画布。?glassscroll=fixed 或 localStorage 可回退旧实现对比用 */
+function contentScrollEnabled(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    if (window.location.search.includes('glassscroll=fixed')) return false
+    if (localStorage.getItem('sf.experiment.glassScroll') === 'fixed') return false
+  } catch {
+    // 隐私模式 / 无 localStorage：用默认值
+  }
+  return true
+}
+
+/** 画布采样用的「视口尺寸」：固定壁纸/背景图实际占的区域（内容坐标模式下与画布尺寸不同） */
+function viewportSize(): { cssW: number; cssH: number } {
+  if (contentMode) {
+    if (typeof document !== 'undefined') {
+      if (!viewportProbe || !viewportProbe.isConnected) {
+        const probe = document.createElement('div')
+        probe.setAttribute('aria-hidden', 'true')
+        probe.style.cssText =
+          'position:fixed;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none;z-index:-1;'
+        document.body.appendChild(probe)
+        viewportProbe = probe
+      }
+      const rect = viewportProbe.getBoundingClientRect()
+      if (rect.width > 0.5 && rect.height > 0.5) {
+        return { cssW: Math.max(1, Math.round(rect.width)), cssH: Math.max(1, Math.round(rect.height)) }
+      }
+    }
+    return {
+      cssW: Math.max(1, Math.round(document.documentElement.clientWidth)),
+      cssH: Math.max(1, Math.round(window.innerHeight)),
+    }
+  }
+  return sceneSize()
+}
+
+/** 把共享画布挂到滚动容器里，改成内容坐标（绝对定位、随内容滚动） */
+function attachCanvasToScroller(scroller: HTMLElement): void {
+  if (!canvas) return
+  if (!canvasHome || !canvasHome.isConnected) canvasHome = canvas.parentElement
+  if (canvas.parentElement !== scroller) scroller.prepend(canvas)
+  canvas.classList.add('glass-scene--content')
+  // 内联样式优先于组件 scoped 的 fixed/inset/100% 样式
+  canvas.style.position = 'absolute'
+  canvas.style.inset = 'auto'
+  canvas.style.left = '0'
+  canvas.style.top = '0'
+  canvas.style.zIndex = '0'
+  canvas.style.width = '0px'
+  canvas.style.height = '0px'
+  document.documentElement.classList.add('sf-glass-scroll-content')
+  contentScroller = scroller
+  contentMode = true
+  contentCssW = 0
+  contentCssH = 0
+  contentBoxDirty = true
+}
+
+/** 退出内容坐标模式：恢复固定画布样式（回退/卸载/切换渲染方式时用） */
+function detachContentCanvas(): void {
+  document.documentElement.classList.remove('sf-glass-scroll-content')
+  contentScroller = null
+  contentMode = false
+  contentCssW = 0
+  contentCssH = 0
+  contentBoxDirty = true
+  if (!canvas) return
+  canvas.classList.remove('glass-scene--content')
+  for (const prop of ['position', 'inset', 'left', 'top', 'zIndex', 'width', 'height']) {
+    canvas.style.removeProperty(prop)
+  }
+  if (canvasHome && canvas.parentElement !== canvasHome && canvasHome.isConnected) {
+    canvasHome.appendChild(canvas)
+  }
+}
+
 /** 背景/视口/模糊/倍率对应的缓存键。 */
 function backdropKeyFor(ratio: number): string {
   const node = glassBackdrop.value
   if (!node) return ''
   const url = node.currentSrc || node.src
-  const { cssW, cssH } = sceneSize()
+  const { cssW, cssH } = viewportSize()
   const blurPx = Math.min(40, Math.max(0, glassBackdropBlur.value))
   return url + '|' + cssW + 'x' + cssH + '@' + ratio + 'b' + blurPx
 }
@@ -289,7 +495,7 @@ function buildBackdrop(ratio: number): boolean {
   const img = ensureTextureImage(url)
   if (!img) return false
 
-  const { cssW, cssH } = sceneSize()
+  const { cssW, cssH } = viewportSize()
   const blurPx = Math.min(40, Math.max(0, glassBackdropBlur.value))
   const pw = Math.max(1, Math.round(cssW * ratio))
   const ph = Math.max(1, Math.round(cssH * ratio))
@@ -354,6 +560,15 @@ function ensureBackdrop(): boolean {
 }
 
 function draw(): void {
+  const started = debugOn ? performance.now() : 0
+  // 滚动事件到实际开始绘制的延迟：只在 debug 下统计
+  if (debugOn && perf.scrollAt) {
+    const delay = Math.max(0, started - perf.scrollAt)
+    perf.scrollAt = 0
+    perf.scrollDelaySum += delay
+    perf.scrollDelayCount += 1
+    perf.scrollDelayMax = Math.max(perf.scrollDelayMax, delay)
+  }
   try {
     drawInner()
   } catch (error) {
@@ -362,6 +577,46 @@ function draw(): void {
     // 把异常原文塞进状态里，方便在 ?debug=1 角标上直接看到
     sceneStatus.value = 'err ' + message.slice(0, 48)
     console.warn('[glass-scene] 绘制异常', error)
+  }
+  if (!debugOn || !started) return
+  const cost = Math.max(0, performance.now() - started)
+  perf.drawSum += cost
+  perf.drawCount += 1
+  perf.drawMax = Math.max(perf.drawMax, cost)
+  perf.windowDraws += 1
+  const now = performance.now()
+  if (!perf.windowStart) perf.windowStart = now
+  if (now - perf.windowStart >= 500) {
+    const elapsed = now - perf.windowStart
+    perfStats.value = {
+      drawAvgMs: perf.drawCount ? perf.drawSum / perf.drawCount : 0,
+      drawMaxMs: perf.drawMax,
+      drawsPerSec: (perf.windowDraws * 1000) / elapsed,
+      visible: perf.visible,
+      scrollDelayAvgMs: perf.scrollDelayCount ? perf.scrollDelaySum / perf.scrollDelayCount : 0,
+      scrollDelayMaxMs: perf.scrollDelayMax,
+      backdropMaxMs: perf.backdropMax,
+      mapMaxMs: perf.mapMax,
+      glMaxMs: perf.glMax,
+      domMaxMs: perf.domMax,
+      clearMaxMs: perf.clearMax,
+      predictLeadMs: perf.predictLeadMs,
+      predictPx: perf.predictPx,
+      scrollVelocity: perf.scrollVelocity,
+    }
+    perf.drawSum = 0
+    perf.drawCount = 0
+    perf.drawMax = 0
+    perf.windowStart = now
+    perf.windowDraws = 0
+    perf.scrollDelaySum = 0
+    perf.scrollDelayCount = 0
+    perf.scrollDelayMax = 0
+    perf.backdropMax = 0
+    perf.mapMax = 0
+    perf.glMax = 0
+    perf.domMax = 0
+    perf.clearMax = 0
   }
 }
 
@@ -431,23 +686,110 @@ function noteDrawn(): void {
   stallSince = 0
 }
 
+/**
+ * 收集一张玻璃元素的「裁剪祖先」：overflowX / overflowY 为 hidden|clip|auto|scroll 的元素。
+ *
+ * 共享画布是 position: fixed，不在卡片祖先的 DOM 裁剪层级里：只看 .board-content 的可见区
+ * 不够——作业墙左侧考试列表（.wall-rail-exams-scroll）等内部滚动容器里的玻璃卡片滚出去后，
+ * 玻璃还会画到容器外面。这里在注册时缓存裁剪链（getComputedStyle 不放在每帧热路径里），
+ * 每帧只读这些祖先的 getBoundingClientRect 求交。
+ * 父节点变化（重新挂载/移动卡片）时在 draw 里重算。
+ */
+function collectClipAncestors(el: HTMLElement): ClipAncestor[] {
+  const out: ClipAncestor[] = []
+  let node = el.parentElement
+  while (node && node !== document.body && node !== document.documentElement) {
+    let style: CSSStyleDeclaration | null = null
+    try {
+      style = getComputedStyle(node)
+    } catch {
+      style = null
+    }
+    if (style) {
+      const x = /^(hidden|clip|auto|scroll)$/.test(style.overflowX)
+      const y = /^(hidden|clip|auto|scroll)$/.test(style.overflowY)
+      if (x || y) out.push({ el: node, x, y })
+    }
+    node = node.parentElement
+  }
+  return out
+}
+
 function drawInner(): void {
   if (!gl || !canvas || !program) return
+  if (debugOn) perf.visible = 0
   // 先清屏再做其它判断：画布在 DOM 里排在壁纸之后（z-index 相同），
   // 只要某一帧没清，未初始化的绘制缓冲在真机上会合成成整块黑色，
   // 表现为「背景全没了」——哪怕这一帧根本没打算画任何卡片。
-  const { cssW, cssH } = sceneSize()
+  const dbgClear = debugOn ? performance.now() : 0
+  // A3：内容坐标画布。画布被 DOM 移除/滚动容器换了就退回固定模式再重新挂
+  if (contentMode && (!contentScroller || !contentScroller.isConnected || canvas.parentElement !== contentScroller)) {
+    detachContentCanvas()
+  }
+  if (!contentMode && contentScrollEnabled()) {
+    const sc = document.querySelector('.board-content') as HTMLElement | null
+    if (sc) attachCanvasToScroller(sc)
+  }
+  let cssW = 1
+  let cssH = 1
+  let renderScale = 1
+  if (contentMode && contentScroller) {
+    const scroller = contentScroller
+    if (contentBoxDirty || contentCssW === 0 || contentCssH === 0) {
+      // 用布局单位的 offsetTop/offsetHeight 求和，不受 scrollTop 小数影响；
+      // offsetTop 已包含容器 padding-top，最后补上 padding-bottom 与 scroller.scrollHeight 一致
+      let bottom = 0
+      for (const child of Array.from(scroller.children)) {
+        if (child === canvas) continue
+        const el = child as HTMLElement
+        const b = el.offsetTop + el.offsetHeight
+        if (b > bottom) bottom = b
+      }
+      let padBottom = 0
+      try {
+        padBottom = Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0
+      } catch {
+        padBottom = 0
+      }
+      const w = Math.max(1, Math.round(scroller.clientWidth))
+      const h = Math.max(scroller.clientHeight, Math.round(bottom + padBottom))
+      if (contentCssW !== w || contentCssH !== h) {
+        contentCssW = w
+        contentCssH = h
+        canvas.style.width = w + 'px'
+        canvas.style.height = h + 'px'
+      }
+      contentBoxDirty = false
+    }
+    cssW = contentCssW
+    cssH = contentCssH
+    // 单画布覆盖整段内容：限制总像素（8M ≈ 32MB RGBA），避免 4K/长内容爆显存
+    const base = Math.min(2, window.devicePixelRatio || 1)
+    const budget = Math.sqrt(8_000_000 / Math.max(1, cssW * cssH))
+    renderScale = Math.max(0.5, Math.min(base, budget))
+  } else {
+    const sz = sceneSize()
+    cssW = sz.cssW
+    cssH = sz.cssH
+    renderScale = Math.min(2, window.devicePixelRatio || 1)
+  }
   const nextDpr = Math.min(2, window.devicePixelRatio || 1)
-  if (dpr !== nextDpr || canvas.width !== Math.round(cssW * nextDpr) || canvas.height !== Math.round(cssH * nextDpr)) {
+  const wantW = Math.max(1, Math.round(cssW * renderScale))
+  const wantH = Math.max(1, Math.round(cssH * renderScale))
+  if (dpr !== nextDpr || canvas.width !== wantW || canvas.height !== wantH) {
     dpr = nextDpr
-    canvas.width = Math.max(1, Math.round(cssW * dpr))
-    canvas.height = Math.max(1, Math.round(cssH * dpr))
+    canvas.width = wantW
+    canvas.height = wantH
   }
   gl.viewport(0, 0, canvas.width, canvas.height)
   gl.disable(gl.SCISSOR_TEST)
   gl.clearColor(0, 0, 0, 0)
   gl.clear(gl.COLOR_BUFFER_BIT)
   canvasHasContent = false
+  if (debugOn && dbgClear) {
+    // 包含 sceneSize() 测量、画布尺寸分配（canvas.width 变化会重新分配显存缓冲）与清屏
+    perf.clearMax = Math.max(perf.clearMax, performance.now() - dbgClear)
+  }
 
   // 没有任何玻璃卡片（普通/磨砂主题）时直接返回：不要为它拍平纹理、传 GPU
   if (!items.length) {
@@ -460,10 +802,14 @@ function drawInner(): void {
     return
   }
   // WebGL 上下文只有一个，背景纹理也只需要上传一次；换壁纸/换设备尺寸时自动重传
+  const dbgBackdrop = debugOn ? performance.now() : 0
   if (!ensureBackdrop()) {
     // 图已解码却建不出纹理，才是真的异常
     if (img.complete && img.naturalWidth) noteStall()
     return
+  }
+  if (debugOn && dbgBackdrop) {
+    perf.backdropMax = Math.max(perf.backdropMax, performance.now() - dbgBackdrop)
   }
   const cfg = liquidGlassConfig.value
   gl.enable(gl.SCISSOR_TEST)
@@ -481,7 +827,11 @@ function drawInner(): void {
   // 之前只是把图缩到 1/8，等于「重采样」而不是「按设置半径模糊」，
   // 所以拖动设置几乎看不出差别。
   const blurRadius = Number.isFinite(cfg.backdropBlur) ? Math.max(0, Math.min(12, cfg.backdropBlur)) : 0
+  const dbgBlur = debugOn ? performance.now() : 0
   ensureBlurBackdrop(blurRadius)
+  if (debugOn && dbgBlur) {
+    perf.backdropMax = Math.max(perf.backdropMax, performance.now() - dbgBlur)
+  }
   const blurMix = backdropBlurTexture && blurRadius > 0.05 ? 1 : 0
   if (debugOn) {
     ;(window as unknown as Record<string, unknown>).__glassBlur = {
@@ -492,37 +842,102 @@ function drawInner(): void {
   }
   gl.uniform1f(uniforms.uBlurMix, blurMix)
   gl.activeTexture(gl.TEXTURE0)
-  gl.uniform1f(uniforms.uDpr, dpr)
+  gl.uniform1f(uniforms.uDpr, renderScale)
   gl.uniform2f(uniforms.uCanvas, cssW, cssH)
   const tint = Number.isFinite(glassBackdropTint.value) ? glassBackdropTint.value : 0
   gl.uniform1f(uniforms.uTint, Math.min(1, Math.max(0, tint)))
 
   // 只画在滚动容器的可见区域里（朋友那版由 backdrop-filter 自动按卡片/容器裁剪）：
   // 不裁的话卡片滚出内容区后，玻璃还会画在顶栏和底部空白上
-  const scroller = document.querySelector('.board-content') as HTMLElement | null
+  const vp = viewportSize()
+  const vpW = vp.cssW
+  const vpH = vp.cssH
+  const scroller = (contentMode ? contentScroller : null) ?? (document.querySelector('.board-content') as HTMLElement | null)
   const srect = scroller ? scroller.getBoundingClientRect() : null
   const clipLeft = Math.max(0, srect ? srect.left : 0)
   const clipTop = Math.max(0, srect ? srect.top : 0)
-  const clipRight = Math.min(cssW, srect ? srect.right : cssW)
-  const clipBottom = Math.min(cssH, srect ? srect.bottom : cssH)
+  const clipRight = Math.min(vpW, srect ? srect.right : vpW)
+  const clipBottom = Math.min(vpH, srect ? srect.bottom : vpH)
+  // 内容坐标模式下画布随内容滚动：画布左上角的视口位置（随 scrollTop 变化）
+  const cvLeft = contentMode && scroller ? (srect ? srect.left : 0) + scroller.clientLeft : 0
+  const cvTop = contentMode && scroller ? (srect ? srect.top : 0) + scroller.clientTop - scroller.scrollTop : 0
+  // A3 方案 A：只预测「背景采样」用的视口偏移；几何 rect 仍用内容坐标，不受影响
+  let sampleLeadPx = 0
+  if (contentMode && contentScroller && predictLeadMs > 0) {
+    const now = performance.now()
+    sampleContentScrollVelocity(now)
+    const actual = contentScroller.scrollTop
+    const maxScroll = Math.max(0, contentCssH - contentScroller.clientHeight)
+    const predicted = Math.max(0, Math.min(maxScroll, actual + contentScrollVelocity * predictLeadMs))
+    sampleLeadPx = predicted - actual
+  }
+  if (debugOn) {
+    perf.predictLeadMs = predictLeadMs
+    perf.predictPx = sampleLeadPx
+    perf.scrollVelocity = contentMode ? contentScrollVelocity : 0
+  }
 
   let drawn = 0
+  let domSpent = 0
+  // 同一帧内多个卡片共享祖先（board-content 等）只读一次 rect
+  const clipRects = new Map<HTMLElement, DOMRect>()
+  const clipRectOf = (node: HTMLElement): DOMRect => {
+    let r = clipRects.get(node)
+    if (!r) {
+      r = node.getBoundingClientRect()
+      clipRects.set(node, r)
+    }
+    return r
+  }
   for (const item of items) {
+    const dbgDom = debugOn ? performance.now() : 0
     const raw = item.el.getBoundingClientRect()
     // 胶囊内缩 1px：玻璃画得比按钮略小，边缘不会露出画布本身的一圈「描边」
     const pad = item.radius >= 100 ? 1 : 0
+    // 内容坐标模式：卡片绘制坐标相对画布（内容坐标）；采样仍用视口坐标 raw（壁纸固定视口）
+    const bx = contentMode ? raw.left - cvLeft : raw.left
+    const by = contentMode ? raw.top - cvTop : raw.top
     const rect = {
-      left: raw.left + pad,
-      top: raw.top + pad,
+      left: bx + pad,
+      top: by + pad,
       width: Math.max(1, raw.width - pad * 2),
       height: Math.max(1, raw.height - pad * 2),
-      right: raw.right - pad,
-      bottom: raw.bottom - pad,
+      right: bx + raw.width - pad,
+      bottom: by + raw.height - pad,
     }
     if (!rect.width || !rect.height) continue
-    if (rect.bottom <= 0 || rect.top >= cssH || rect.right <= 0 || rect.left >= cssW) continue
+    // 裁剪链：父节点变了（重新挂载/布局编辑移动）就重算
+    const parent = item.el.parentElement
+    if (!item.clips || item.clipParent !== parent) {
+      item.clips = collectClipAncestors(item.el)
+      item.clipParent = parent
+    }
+    // 与所有会裁剪的祖先求交（主滚动容器 .board-content 也在其中；内部滚动容器另算）
+    let clipL = Math.max(rect.left, contentMode ? clipLeft - cvLeft : clipLeft)
+    let clipT = Math.max(rect.top, contentMode ? clipTop - cvTop : clipTop)
+    let clipR = Math.min(rect.right, contentMode ? clipRight - cvLeft : clipRight)
+    let clipB = Math.min(rect.bottom, contentMode ? clipBottom - cvTop : clipBottom)
+    for (const anc of item.clips) {
+      const ar = clipRectOf(anc.el)
+      const al = contentMode ? ar.left - cvLeft : ar.left
+      const at = contentMode ? ar.top - cvTop : ar.top
+      const aright = contentMode ? ar.right - cvLeft : ar.right
+      const ab = contentMode ? ar.bottom - cvTop : ar.bottom
+      if (anc.x) {
+        clipL = Math.max(clipL, al)
+        clipR = Math.min(clipR, aright)
+      }
+      if (anc.y) {
+        clipT = Math.max(clipT, at)
+        clipB = Math.min(clipB, ab)
+      }
+    }
+    // 完全不可见时直接跳过：既不建贴图也不提交 draw
+    if (debugOn && dbgDom) domSpent += performance.now() - dbgDom
+    if (clipR - clipL < 1 || clipB - clipT < 1) continue
     // 先切到 1 号单元再建贴图：ensureMapTexture 内部会把新纹理绑到「当前激活单元」， 若此刻还停在 0 号，就会把背景纹理顶掉，第一帧采到灰度贴图（表现为灰卡片， 滚动一次重绘才恢复）。
     gl.activeTexture(gl.TEXTURE1)
+    const dbgMap = debugOn ? performance.now() : 0
     const mapTex = ensureMapTexture(
       rect.width,
       rect.height,
@@ -533,22 +948,24 @@ function drawInner(): void {
       cfg.neutralOpacity,
       item.radius,
     )
+    if (debugOn && dbgMap) {
+      perf.mapMax = Math.max(perf.mapMax, performance.now() - dbgMap)
+    }
     if (!mapTex) continue
     // 背景纹理固定在 0 号，每张卡重绑一次，避免被其它绑定影响
     gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, backdropTexture)
     gl.uniform1i(uniforms.uBackdrop, 0)
     // 视口必须落在画布内：卡片部分滚出屏幕时 vy 会变负， 负的 viewport 是非法值，整块不会再画（也是「满了帧但没画面」的成因之一）。
-    // 与滚动容器可见区域求交：滚出内容区的部分不再绘制
-    const left = Math.max(rect.left, clipLeft)
-    const top = Math.max(rect.top, clipTop)
-    const right = Math.min(rect.left + rect.width, clipRight)
-    const bottom = Math.min(rect.top + rect.height, clipBottom)
-    if (right - left < 1 || bottom - top < 1) continue
-    const vx = Math.max(0, Math.round(left * dpr))
-    const vy = Math.max(0, Math.round((cssH - bottom) * dpr))
-    const vw = Math.max(1, Math.round((right - left) * dpr))
-    const vh = Math.max(1, Math.round((bottom - top) * dpr))
+    // 上面已经与「视口 + 主滚动容器 + 内部裁剪祖先」求过交，直接用交集绘制
+    const left = clipL
+    const top = clipT
+    const right = clipR
+    const bottom = clipB
+    const vx = Math.max(0, Math.round(left * renderScale))
+    const vy = Math.max(0, Math.round((cssH - bottom) * renderScale))
+    const vw = Math.max(1, Math.round((right - left) * renderScale))
+    const vh = Math.max(1, Math.round((bottom - top) * renderScale))
     // 只用 scissor 限定范围：viewport 每张卡切一次会做无谓的状态切换， 而 gl_FragCoord 与 viewport 无关，裁剪交给 scissor 就够。
     gl.scissor(vx, vy, vw, vh)
     gl.activeTexture(gl.TEXTURE1)
@@ -556,9 +973,10 @@ function drawInner(): void {
     gl.uniform1i(uniforms.uMap, 1)
     gl.uniform2f(uniforms.uRect, rect.left, rect.top)
     gl.uniform2f(uniforms.uSize, rect.width, rect.height)
-    // 纹理是「视口大小的拍平背景」，所以屏幕坐标直接除以视口尺寸即可
-    gl.uniform2f(uniforms.uOrigin, rect.left / cssW, rect.top / cssH)
-    gl.uniform2f(uniforms.uStep, 1 / cssW, 1 / cssH)
+    // 纹理是「视口大小的拍平背景」，采样用卡片当前视口坐标（内容坐标模式下壁纸仍固定视口）
+    // 内容模式再减去预测的下一帧滚动增量（sampleLeadPx），补偿 WebGL 提交比合成器晚一帧
+    gl.uniform2f(uniforms.uOrigin, raw.left / vpW, (raw.top - sampleLeadPx) / vpH)
+    gl.uniform2f(uniforms.uStep, 1 / vpW, 1 / vpH)
     gl.uniform3f(
       uniforms.uScale,
       cfg.distortionScale + cfg.redOffset,
@@ -580,13 +998,21 @@ function drawInner(): void {
     gl.uniform1f(uniforms.uSpread, spread)
     gl.uniform1f(uniforms.uSaturation, saturation)
     gl.uniform1f(uniforms.uRadius, Math.max(0, item.radius))
+    const dbgGl = debugOn ? performance.now() : 0
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (debugOn && dbgGl) {
+      perf.glMax = Math.max(perf.glMax, performance.now() - dbgGl)
+    }
     drawn += 1
   }
+  if (debugOn) perf.domMax = Math.max(perf.domMax, domSpent)
   gl.disable(gl.SCISSOR_TEST)
   noteDrawn()
   canvasHasContent = drawn > 0
-  if (debugOn) drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
+  if (debugOn) {
+    drawStats.value = { frames: drawStats.value.frames + 1, items: drawn, errors: drawStats.value.errors }
+    perf.visible = drawn
+  }
 }
 
 function loop(): void {
@@ -594,7 +1020,16 @@ function loop(): void {
   if (!dirty) return
   dirty = false
   draw()
-  schedule()
+  // 不在这里再 schedule()：draw 内部如果因为贴图/布局又 markDirty 会自己排下一帧，
+  // 无条件再排一次只会产生一个什么都不画的空 RAF。
+  // 滚动期间保持逐帧绘制：浏览器对 scroll 事件可能合并/降频（真机录屏里出现过
+  // 14~28 次/s，而页面合成 50fps 的情况），只靠 scroll 事件标脏会让玻璃少更新几帧、
+  // 看起来明显滞后。用 scroll 事件续期一个短暂的「滚动活跃窗口」，窗口内每帧都画，
+  // 停止滚动约 320ms 后自动停（不常驻空转）。
+  if (scrollUntil > performance.now()) {
+    dirty = true
+    schedule()
+  }
 }
 
 function schedule(): void {
@@ -604,6 +1039,7 @@ function schedule(): void {
 
 /** 组件在布局变化（尺寸/内容更新）后请求重绘 */
 export function requestRedraw(): void {
+  contentBoxDirty = true
   markDirty()
 }
 
@@ -641,7 +1077,14 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 全新一次挂载：允许重新尝试
   sceneFailReason.value = 'none'
   sceneFailed.value = false
+  scrollUntil = 0
+  contentScrollVelocity = 0
+  lastScrollTopSample = 0
+  lastScrollSampleAt = 0
+  lastScrollEventAt = 0
+  detachContentCanvas()
   canvas = el
+  canvasHome = el.parentElement
   gl = el.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) {
     failScene('no-webgl')
@@ -698,31 +1141,60 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     markDirty()
   })
 
-  // 滚动时立即绘制：等到下一次 rAF 常常已经错过这一帧的合成，看起来就「跟不上」。
-  // 滚动事件在合成之前派发：在这里同步绘制，画布和卡片才会落在同一帧。
-  // 交给 rAF 会晚一帧，观感就是「卡片滚了、玻璃慢几帧」。
-  // 同一帧内可能有多个 scroll 事件（触屏/高刷），用时间戳钳到每帧最多画一次。
-  let lastDrawAt = 0
+  // 滚动事件只标脏，统一交给 rAF 合并绘制：
+  // · 不要在 scroll 回调里直接 draw()：清画布、遍历卡片、读 DOM、上传贴图都在主线程，
+  //   滚动事件高频触发时会阻塞主线程；而且滚动合成是独立进行的，同步画不等于同帧。
+  // · 6ms 阈值也不对应任何刷新率，统一 rAF 更简单、可预测。
+  // 滚动事件到开始绘制的延迟记录到 perf（?debug=1 角标可见），用来在真机上判断是否跟手。
+  // capture: true 是为了监听内部滚动容器（scroll 不冒泡，但捕获阶段能收到）。
   const onScroll = () => {
     const now = performance.now()
-    // 一帧最多画一次：同步画完后把已排队的 rAF 取消掉，
-    // 否则 markDirty() 排的那个回调还会再画一遍（白费一次 GPU 提交）
-    if (now - lastDrawAt >= 6) {
-      lastDrawAt = now
-      draw()
-      if (frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
-      dirty = false
-    } else {
-      // 被节流跳过的事件不能丢：滚动停在这里时，最后一次位置也要画出来
-      markDirty()
+    // 新一轮滚动开始：重置速度采样，避免把上次停滚前的旧速度带进来
+    if (now - lastScrollEventAt > 120) {
+      contentScrollVelocity = 0
+      lastScrollSampleAt = 0
     }
+    lastScrollEventAt = now
+    scrollUntil = now + 320
+    if (debugOn && !perf.scrollAt) perf.scrollAt = now
+    markDirty()
   }
-  const onResize = () => markDirty()
+  const onResize = () => {
+    contentBoxDirty = true
+    markDirty()
+  }
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('resize', onResize)
+
+  // 位置变化不一定触发玻璃宿主自己的 ResizeObserver（上方内容撑开、展开/收起等）。
+  // 监听看板内容的 DOM 变化（MutationObserver 合并后只标脏一次）与滚动容器尺寸，
+  // 不做全量轮询；字体加载完成也补一次重绘。
+  let layoutObserver: MutationObserver | null = null
+  let contentResize: ResizeObserver | null = null
+  const scrollerEl = document.querySelector('.board-content') as HTMLElement | null
+  if (scrollerEl && typeof MutationObserver !== 'undefined') {
+    layoutObserver = new MutationObserver(() => {
+      contentBoxDirty = true
+      markDirty()
+    })
+    layoutObserver.observe(scrollerEl, { childList: true, subtree: true, characterData: true })
+  }
+  if (scrollerEl && typeof ResizeObserver !== 'undefined') {
+    contentResize = new ResizeObserver(() => {
+      contentBoxDirty = true
+      markDirty()
+    })
+    contentResize.observe(scrollerEl)
+  }
+  try {
+    const fonts = (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts
+    fonts?.ready?.then(() => {
+      contentBoxDirty = true
+      markDirty()
+    }).catch(() => undefined)
+  } catch {
+    // 旧浏览器没有 document.fonts
+  }
 
   // 切后台回来：上下文可能已被系统丢掉。若丢了，走「丢失→重建」这条路；
   // 否则至少重绘一帧，避免画布内容停留在后台前的状态（缓存键失效时会重新上传纹理）。
@@ -744,6 +1216,15 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     window.removeEventListener('scroll', onScroll, { capture: true })
     window.removeEventListener('resize', onResize)
     document.removeEventListener('visibilitychange', onVisible)
+    layoutObserver?.disconnect()
+    layoutObserver = null
+    contentResize?.disconnect()
+    contentResize = null
+    scrollUntil = 0
+    contentScrollVelocity = 0
+    lastScrollSampleAt = 0
+    lastScrollEventAt = 0
+    detachContentCanvas()
     cancelAnimationFrame(frame)
     frame = 0
     // 注意：不要在这里清空 items。

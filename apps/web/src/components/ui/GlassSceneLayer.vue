@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { debugFlag } from '@/lib/nav'
-import { drawStats, mapStats, mountScene, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
+import { drawStats, mapStats, mountScene, perfStats, sceneActive, sceneFailReason, sceneFailed, sceneStatus } from '@/lib/glassScene'
 import { showBoardNotice } from '@/lib/boardNotice'
 import { liquidGlassRenderer } from '@/lib/liquidGlassSettings'
 import { cardThemeMode } from '@/lib/cardTheme'
@@ -174,7 +174,17 @@ const tick = (now: number): void => {
     const maps = mapStats.value
     const mapText = maps.error ? '贴图失败' : '贴图 ' + maps.loaded + '/' + maps.total
     const d = drawStats.value
+    const p = perfStats.value
+    // 绘制耗时 / 实际绘制频率 / 最近一帧画出的卡片数 / 滚动事件到绘制开始的延迟
+    const perfText =
+      ' · 绘制 ' + p.drawAvgMs.toFixed(1) + '/' + p.drawMaxMs.toFixed(1) + 'ms' +
+      ' · ' + p.drawsPerSec.toFixed(0) + '次/s · 可见 ' + p.visible +
+      ' · 滚→画 ' + p.scrollDelayAvgMs.toFixed(0) + '/' + p.scrollDelayMaxMs.toFixed(0) + 'ms' +
+      ' · 分项 背' + p.backdropMaxMs.toFixed(0) + '/贴' + p.mapMaxMs.toFixed(0) + '/GL' + p.glMaxMs.toFixed(0) + 'ms'
+      + ' · DOM ' + p.domMaxMs.toFixed(0) + ' / 清 ' + p.clearMaxMs.toFixed(0) + 'ms'
+      + ' · 预测 lead' + p.predictLeadMs.toFixed(0) + 'ms Δ' + p.predictPx.toFixed(1) + 'px v' + p.scrollVelocity.toFixed(0)
     const cls = document.documentElement.classList
+    const canvasMode = cls.contains('sf-glass-scroll-content') ? '内容随滚' : '固定'
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'
     const blurState = (window as unknown as { __glassBlur?: { mix: number; hasTexture: boolean } }).__glassBlur
     const blurText = blurState ? (blurState.hasTexture ? '' : '无纹理 ') + blurState.mix.toFixed(2) : 'n/a'
@@ -187,7 +197,9 @@ const tick = (now: number): void => {
     label.value =
       mode + ' · ' + fps + 'fps · ' + layers + ' 层 · ' + mapText +
       ' · draw ' + d.frames + '/' + d.items + (d.errors ? ' · err ' + d.errors : '') +
+      perfText +
       ' · blur ' + blurText +
+      ' · 画布:' + canvasMode +
       ' · 类:' + theme + (stored && stored !== theme ? ' (存:' + stored + ')' : '') +
       ' · 坏图 ' + broken + (firstBroken ? ':' + String(firstBroken.className).split(' ')[0] : '')
   }
