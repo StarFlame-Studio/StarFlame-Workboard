@@ -707,8 +707,10 @@ function beginOverscrollCopy(): void {
   } catch {
     return
   }
-  copy.style.left = Math.max(0, Math.round(scroller.scrollLeft)) + 'px'
-  copy.style.top = Math.max(0, Math.round(scroller.scrollTop)) + 'px'
+  // 用精确 scrollTop（不取整）：取整后可能比实际视口位置大 0.5px，叠加 clientHeight
+  // 在某些 DPR 下让内容高度多出 1px → 回弹时出现黑边/滚动条
+  copy.style.left = Math.max(0, scroller.scrollLeft) + 'px'
+  copy.style.top = Math.max(0, scroller.scrollTop) + 'px'
   copy.style.width = cssW + 'px'
   copy.style.height = cssH + 'px'
   scroller.insertBefore(copy, scroller.firstChild)

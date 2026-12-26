@@ -317,17 +317,16 @@ html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card .lg-layer.lg-layer {
    这里只负责：滚动容器成为绝对定位包含块、内容抬到快照之上。
    ============================================================ */
 html.sf-glass-overscroll .board-content {
+  /* 自身成为独立层叠上下文：快照用负 z-index 压在内容下面、但仍在页面背景之上。
+     不能改直属子元素的 position/z-index —— .board-classic 等会成为绝对定位后代的
+     新包含块，可能把原本固定/绝对定位的浮层重新定位，导致多出滚动条/黑边。 */
   position: relative;
-}
-
-html.sf-glass-overscroll .board-content > :not(.glass-overscroll-copy) {
-  position: relative;
-  z-index: 1;
+  z-index: 0;
 }
 
 html.sf-glass-overscroll .glass-overscroll-copy {
   position: absolute;
-  z-index: 0;
+  z-index: -1;
   display: block;
   pointer-events: none;
 }
