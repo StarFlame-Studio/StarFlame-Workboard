@@ -1542,6 +1542,9 @@ async function catchUpNotices(): Promise<void> {
   if (document.hidden) return
   try {
     await board.refreshNotices()
+    // 全局公告和通知共用 scope=notice 广播；实时刷新可能撞上服务端缓存失效时序，
+    // 这里一起补拉，避免关闭旧公告后新公告一直收不到
+    await board.refreshGlobalAnnouncements()
     syncNoticeSnapshots()
     handleFreshNotices()
   } catch {

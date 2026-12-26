@@ -3,7 +3,7 @@ import type { BoardBootstrap } from '@starflame/shared'
 import { getData, putData } from '@/lib/api'
 import { ds, loadBoard, syncModeFromSettings } from '@/lib/dataSource'
 import { setTimeSyncClass } from '@/lib/serverTime'
-import type { NoticeItem } from '@starflame/shared'
+import type { GlobalAnnouncementItem, NoticeItem } from '@starflame/shared'
 
 function todayString(): string {
   const now = new Date()
@@ -75,6 +75,15 @@ export const useBoardStore = defineStore('board', {
       if (!this.data || ds.mode === 'local' || ds.usingCache || ds.offline) return
       const result = await getData<{ items: NoticeItem[] }>('/board/notices')
       if (this.data) this.data.notices = result.items
+    },
+    /**
+     * 仅补拉全局公告列表：全局公告不随 refreshNotices 更新；
+     * 实时广播与缓存失效存在时序竞争，需要独立补拉，避免关闭/刷新后新公告收不到。
+     */
+    async refreshGlobalAnnouncements(): Promise<void> {
+      if (!this.data || ds.mode === 'local' || ds.usingCache || ds.offline) return
+      const result = await getData<{ items: GlobalAnnouncementItem[] }>('/board/global-announcements')
+      if (this.data) this.data.globalAnnouncements = result.items
     },
     async saveHomework(subjectId: string, content: string, version?: number) {
       const result = await putData<{ id: string; version: number; content: string }>('/board/homework', {
