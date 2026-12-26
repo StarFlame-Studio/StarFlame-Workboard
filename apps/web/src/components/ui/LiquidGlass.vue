@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { cardThemeMode } from '@/lib/cardTheme'
-import { registerGlass, requestRedraw, sceneFailed } from '@/lib/glassScene'
+import { hasNestedScrollAncestor, registerGlass, requestRedraw, sceneFailed } from '@/lib/glassScene'
 import { liquidGlassConfig } from '@/lib/liquidGlassSettings'
 import GlassSurface from './GlassSurface.vue'
 
@@ -55,7 +55,9 @@ const active = computed(() => cardThemeMode.value === 'liquid')
  * 排布玻璃面再在着色器里裁圆角的，胶囊这种窄长圆角、左右两端正好是半圆的地方，
  * 边缘折射会在右端收出一道月牙形暗斑；逐卡 SVG 用实际圆角算位移贴图，不会出这个问题。
  */
-const useFallback = computed(() => props.forceFallback || sceneFailed.value)
+/** 内部滚动容器（如考试列表）里的卡片：单画布无法跟随其滚动合成变换，改走逐卡 SVG */
+const nestedFallback = ref(false)
+const useFallback = computed(() => props.forceFallback || sceneFailed.value || nestedFallback.value)
 const config = liquidGlassConfig
 
 const hostRef = ref<HTMLElement | null>(null)
@@ -94,7 +96,7 @@ let unregister: (() => void) | null = null
 function sync(): void {
   unregister?.()
   unregister = null
-  if (!active.value || useFallback.value) return
+  if (!active.value) return
   // 胶囊模式下 span 是 inline-flex 包装层，尺寸把按钮的 margin 也算进去了，
   // 玻璃会比按钮大一圈；这里优先登记里面真正的按钮 / chip
   const wrapper = hostRef.value?.parentElement
@@ -103,6 +105,9 @@ function sync(): void {
     ? ([...wrapper.children].find((el) => !el.classList.contains('glass-layer')) as HTMLElement | undefined)
     : undefined
   const host = (radius.value >= 100 ? inner : wrapper) ?? null
+  // 只在共享占位层还在时判断内部滚动：回退后就只剩 GlassSurface，没有 host 可测
+  if (wrapper && host) nestedFallback.value = hasNestedScrollAncestor(host)
+  if (useFallback.value) return
   if (host) unregister = registerGlass(host, radius.value)
 }
 

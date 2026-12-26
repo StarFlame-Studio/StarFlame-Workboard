@@ -183,6 +183,8 @@ const tick = (now: number): void => {
       ' · 分项 背' + p.backdropMaxMs.toFixed(0) + '/贴' + p.mapMaxMs.toFixed(0) + '/GL' + p.glMaxMs.toFixed(0) + 'ms'
       + ' · DOM ' + p.domMaxMs.toFixed(0) + ' / 清 ' + p.clearMaxMs.toFixed(0) + 'ms'
       + ' · 预测 lead' + p.predictLeadMs.toFixed(0) + 'ms Δ' + p.predictPx.toFixed(1) + 'px v' + p.scrollVelocity.toFixed(0)
+      + ' · canvas ' + p.canvasW + 'x' + p.canvasH + '/' + p.bufferW + 'x' + p.bufferH +
+      ' ' + (p.canvasPx / 1e6).toFixed(1) + 'M'
     const cls = document.documentElement.classList
     const canvasMode = cls.contains('sf-glass-scroll-content') ? '内容随滚' : '固定'
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'

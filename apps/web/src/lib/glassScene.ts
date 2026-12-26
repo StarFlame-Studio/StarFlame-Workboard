@@ -155,6 +155,11 @@ export const perfStats = ref({
   predictLeadMs: 0,
   predictPx: 0,
   scrollVelocity: 0,
+  canvasW: 0,
+  canvasH: 0,
+  canvasPx: 0,
+  bufferW: 0,
+  bufferH: 0,
 })
 
 /** 性能统计累加器：每 500ms 结算一次写入 perfStats */
@@ -179,6 +184,11 @@ const perf = {
   predictLeadMs: 0,
   predictPx: 0,
   scrollVelocity: 0,
+  canvasW: 0,
+  canvasH: 0,
+  canvasPx: 0,
+  bufferW: 0,
+  bufferH: 0,
 }
 
 let canvas: HTMLCanvasElement | null = null
@@ -196,6 +206,10 @@ let items: Item[] = []
 let frame = 0
 let dirty = true
 let dpr = 1
+/** WebGL 设备限制：内容坐标画布可能很长，renderScale 必须同时受面积预算与设备最大尺寸约束 */
+let glMaxRenderSize = 4096
+let glMaxViewportW = 4096
+let glMaxViewportH = 4096
 /** 滚动活跃到期时间：期间每帧都绘制（滚动事件可能被浏览器合并/降频，只靠 scroll 事件会少画） */
 let scrollUntil = 0
 
@@ -205,16 +219,16 @@ let scrollUntil = 0
  * 内容坐标模式下画布随合成器滚动，几何已经同步；壁纸固定视口，玻璃内采样
  * uOrigin 仍依赖当前 scrollTop。WebGL 画布提交会比合成器滚动晚一帧，
  * 所以按「当前 scrollTop」采样会晚一帧 → 滚动中玻璃内壁纸画面抖动。
- * 这里根据最近 scrollTop 变化估算速度，用 lead 毫秒预测下一帧显示时卡片
- * 的视口位置（只改采样 uOrigin，不改 uRect），试图抵消一帧延迟。
- * lead 可在真机用 ?glasslead=0/8/16/24/32 对比标定（默认 16ms）。
+ * 这里根据连续 RAF 采样到的 scrollTop 变化估算速度，用 lead 毫秒预测下一帧
+ * 显示时卡片的视口位置（只改采样 uOrigin，不改 uRect），试图抵消一帧延迟。
+ * lead 默认关闭（0）；真机可用 ?glasslead=8/16/24/32 对比标定。
  */
 let contentScrollVelocity = 0
 let lastScrollTopSample = 0
 let lastScrollSampleAt = 0
-let lastScrollEventAt = 0
+let lastMovingAt = 0
 const predictLeadMs = (() => {
-  if (typeof window === 'undefined') return 16
+  if (typeof window === 'undefined') return 0
   try {
     const matched = String(window.location.search).match(/[?&]glasslead=(-?\d+(?:\.\d+)?)/)
     if (matched) {
@@ -224,23 +238,30 @@ const predictLeadMs = (() => {
   } catch {
     // 忽略解析失败
   }
-  return 16
+  return 0
 })()
 
-/** 根据 scrollTop 变化估算滚动速度（px/ms），平滑并做停滚归零，避免预测噪声 */
+/**
+ * 根据连续 RAF 采样到的 scrollTop 变化估算滚动速度（px/ms）。
+ * 不能用「距上次 scroll 事件超过 80ms」来归零：浏览器会合并/延迟 scroll 事件，
+ * 主线程 rAF 持续在跑时 scrollTop 仍可能在变化，按事件时间归零会让预测突然失效。
+ * 只有连续采样发现 scrollTop 确实没变（<0.05px）超过 80ms 才归零。
+ */
 function sampleContentScrollVelocity(now: number): void {
   const scroller = contentScroller
   if (!scroller) return
   const top = scroller.scrollTop
   const dt = now - lastScrollSampleAt
-  if (lastScrollSampleAt > 0 && dt > 0.5) {
-    const instant = (top - lastScrollTopSample) / dt
-    contentScrollVelocity = contentScrollVelocity * 0.25 + instant * 0.75
+  const delta = top - lastScrollTopSample
+  if (lastScrollSampleAt > 0 && dt > 0.5 && Math.abs(delta) > 0.05) {
+    const instant = delta / dt
+    contentScrollVelocity = contentScrollVelocity * 0.3 + instant * 0.7
+    lastMovingAt = now
+  } else if (now - lastMovingAt > 80) {
+    contentScrollVelocity = 0
   }
   lastScrollTopSample = top
   lastScrollSampleAt = now
-  // 停滚超过 80ms 速度直接归零：否则预测残留会在停止时产生反向/跳动
-  if (now - lastScrollEventAt > 80) contentScrollVelocity = 0
 }
 
 const maps = new Map<string, WebGLTexture | null>()
@@ -603,6 +624,11 @@ function draw(): void {
       predictLeadMs: perf.predictLeadMs,
       predictPx: perf.predictPx,
       scrollVelocity: perf.scrollVelocity,
+      canvasW: perf.canvasW,
+      canvasH: perf.canvasH,
+      canvasPx: perf.canvasPx,
+      bufferW: perf.bufferW,
+      bufferH: perf.bufferH,
     }
     perf.drawSum = 0
     perf.drawCount = 0
@@ -715,6 +741,29 @@ function collectClipAncestors(el: HTMLElement): ClipAncestor[] {
   return out
 }
 
+/**
+ * 是否处在「主滚动容器之外」的内部滚动容器里（例如作业墙左侧考试列表 .wall-rail-exams-scroll）。
+ *
+ * 单共享画布只能挂在 .board-content 的合成变换里跟随主滚动；内部滚动容器滚动时，
+ * 画布不会跟着它的内容滚动，几何仍然要靠 JS 重画（会像旧固定画布一样滞后）。
+ * 这些少量卡片交给 LiquidGlass 走逐卡 SVG（浏览器原生 backdrop-filter 自己同步滚动）。
+ */
+export function hasNestedScrollAncestor(el: HTMLElement): boolean {
+  let node = el.parentElement
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (node.classList.contains('board-content')) return false
+    let style: CSSStyleDeclaration | null = null
+    try {
+      style = getComputedStyle(node)
+    } catch {
+      style = null
+    }
+    if (style && (/^(auto|scroll)$/.test(style.overflowY) || /^(auto|scroll)$/.test(style.overflowX))) return true
+    node = node.parentElement
+  }
+  return false
+}
+
 function drawInner(): void {
   if (!gl || !canvas || !program) return
   if (debugOn) perf.visible = 0
@@ -763,10 +812,17 @@ function drawInner(): void {
     }
     cssW = contentCssW
     cssH = contentCssH
-    // 单画布覆盖整段内容：限制总像素（8M ≈ 32MB RGBA），避免 4K/长内容爆显存
+    // 单画布覆盖整段内容：限制总像素（8M ≈ 32MB RGBA）并受设备最大绘制缓冲/视口尺寸约束，
+    // 避免长内容/4K 下超限被浏览器悄悄截断（drawingBuffer 与请求尺寸不一致会导致采样错位）
     const base = Math.min(2, window.devicePixelRatio || 1)
     const budget = Math.sqrt(8_000_000 / Math.max(1, cssW * cssH))
-    renderScale = Math.max(0.5, Math.min(base, budget))
+    const dimLimit = Math.min(
+      glMaxRenderSize / Math.max(1, cssW),
+      glMaxRenderSize / Math.max(1, cssH),
+      glMaxViewportW / Math.max(1, cssW),
+      glMaxViewportH / Math.max(1, cssH),
+    )
+    renderScale = Math.max(0.05, Math.min(base, budget, dimLimit))
   } else {
     const sz = sceneSize()
     cssW = sz.cssW
@@ -782,9 +838,37 @@ function drawInner(): void {
     canvas.height = wantH
   }
   gl.viewport(0, 0, canvas.width, canvas.height)
-  gl.disable(gl.SCISSOR_TEST)
   gl.clearColor(0, 0, 0, 0)
-  gl.clear(gl.COLOR_BUFFER_BIT)
+  if (debugOn) {
+    perf.canvasW = canvas.width
+    perf.canvasH = canvas.height
+    perf.canvasPx = canvas.width * canvas.height
+    perf.bufferW = gl.drawingBufferWidth
+    perf.bufferH = gl.drawingBufferHeight
+  }
+  if (contentMode && contentScroller) {
+    // 内容坐标模式：画布是整段内容高度，不能每帧全画布清屏；
+    // 只清「当前视口对应的内容坐标区域」，其余区域的旧玻璃像素本来也随内容滚动，
+    // 下一帧可见时会先清再画（避免长内容每帧 clear 整张显存缓冲）。
+    const st = contentScroller.scrollTop
+    const ch = contentScroller.clientHeight
+    const y0 = Math.max(0, Math.min(cssH, st))
+    const y1 = Math.max(0, Math.min(cssH, st + ch))
+    if (y1 > y0) {
+      gl.enable(gl.SCISSOR_TEST)
+      gl.scissor(
+        0,
+        Math.max(0, Math.round((cssH - y1) * renderScale)),
+        canvas.width,
+        Math.max(1, Math.round((y1 - y0) * renderScale)),
+      )
+      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.disable(gl.SCISSOR_TEST)
+    }
+  } else {
+    gl.disable(gl.SCISSOR_TEST)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+  }
   canvasHasContent = false
   if (debugOn && dbgClear) {
     // 包含 sceneSize() 测量、画布尺寸分配（canvas.width 变化会重新分配显存缓冲）与清屏
@@ -1081,7 +1165,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   contentScrollVelocity = 0
   lastScrollTopSample = 0
   lastScrollSampleAt = 0
-  lastScrollEventAt = 0
+  lastMovingAt = 0
   detachContentCanvas()
   canvas = el
   canvasHome = el.parentElement
@@ -1089,6 +1173,17 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   if (!gl) {
     failScene('no-webgl')
     return () => {}
+  }
+  try {
+    const maxRb = Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+    const maxVp = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as ArrayLike<number> | null
+    glMaxRenderSize = maxRb > 0 ? maxRb : 4096
+    glMaxViewportW = maxVp && maxVp.length >= 2 && Number(maxVp[0]) > 0 ? Number(maxVp[0]) : glMaxRenderSize
+    glMaxViewportH = maxVp && maxVp.length >= 2 && Number(maxVp[1]) > 0 ? Number(maxVp[1]) : glMaxRenderSize
+  } catch {
+    glMaxRenderSize = 4096
+    glMaxViewportW = 4096
+    glMaxViewportH = 4096
   }
   // 新上下文里没有任何纹理：必须清掉上一轮上下文的缓存键， 否则 ensureBackdrop/ensureMapTexture 会以为「已经传过」而跳过上传， 采样空纹理的结果就是整块卡片变黑。
   backdropTexture = null
@@ -1149,12 +1244,6 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // capture: true 是为了监听内部滚动容器（scroll 不冒泡，但捕获阶段能收到）。
   const onScroll = () => {
     const now = performance.now()
-    // 新一轮滚动开始：重置速度采样，避免把上次停滚前的旧速度带进来
-    if (now - lastScrollEventAt > 120) {
-      contentScrollVelocity = 0
-      lastScrollSampleAt = 0
-    }
-    lastScrollEventAt = now
     scrollUntil = now + 320
     if (debugOn && !perf.scrollAt) perf.scrollAt = now
     markDirty()
@@ -1163,8 +1252,17 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     contentBoxDirty = true
     markDirty()
   }
+  // CSS transition / animation 运行时（例如 .wall-card:hover 的 translateY）不会改 DOM 属性，
+  // MutationObserver 收不到；用 transitionrun / animationstart 临时续期逐帧重绘，
+  // 动画结束后约 450ms 自动停止，不做常驻轮询。
+  const onMotion = () => {
+    scrollUntil = Math.max(scrollUntil, performance.now() + 450)
+    markDirty()
+  }
   window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('resize', onResize)
+  window.addEventListener('transitionrun', onMotion, { capture: true, passive: true })
+  window.addEventListener('animationstart', onMotion, { capture: true, passive: true })
 
   // 位置变化不一定触发玻璃宿主自己的 ResizeObserver（上方内容撑开、展开/收起等）。
   // 监听看板内容的 DOM 变化（MutationObserver 合并后只标脏一次）与滚动容器尺寸，
@@ -1215,6 +1313,8 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   return () => {
     window.removeEventListener('scroll', onScroll, { capture: true })
     window.removeEventListener('resize', onResize)
+    window.removeEventListener('transitionrun', onMotion, { capture: true })
+    window.removeEventListener('animationstart', onMotion, { capture: true })
     document.removeEventListener('visibilitychange', onVisible)
     layoutObserver?.disconnect()
     layoutObserver = null
@@ -1223,7 +1323,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     scrollUntil = 0
     contentScrollVelocity = 0
     lastScrollSampleAt = 0
-    lastScrollEventAt = 0
+    lastMovingAt = 0
     detachContentCanvas()
     cancelAnimationFrame(frame)
     frame = 0
