@@ -182,6 +182,7 @@ const tick = (now: number): void => {
       ' · 滚→画 ' + p.scrollDelayAvgMs.toFixed(0) + '/' + p.scrollDelayMaxMs.toFixed(0) + 'ms' +
       ' · 分项 背' + p.backdropMaxMs.toFixed(0) + '/贴' + p.mapMaxMs.toFixed(0) + '/GL' + p.glMaxMs.toFixed(0) + 'ms'
       + ' · DOM ' + p.domMaxMs.toFixed(0) + ' / 清 ' + p.clearMaxMs.toFixed(0) + 'ms'
+      + ' · 预测 lead' + p.predictLeadMs.toFixed(0) + 'ms Δ' + p.predictPx.toFixed(1) + 'px v' + p.scrollVelocity.toFixed(0)
     const cls = document.documentElement.classList
     const canvasMode = cls.contains('sf-glass-scroll-content') ? '内容随滚' : '固定'
     const theme = cls.contains('ct-liquid') ? 'liquid' : cls.contains('ct-glass') ? 'glass' : '默认'

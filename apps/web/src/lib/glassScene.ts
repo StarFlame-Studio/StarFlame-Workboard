@@ -152,6 +152,9 @@ export const perfStats = ref({
   glMaxMs: 0,
   domMaxMs: 0,
   clearMaxMs: 0,
+  predictLeadMs: 0,
+  predictPx: 0,
+  scrollVelocity: 0,
 })
 
 /** 性能统计累加器：每 500ms 结算一次写入 perfStats */
@@ -173,6 +176,9 @@ const perf = {
   glMax: 0,
   domMax: 0,
   clearMax: 0,
+  predictLeadMs: 0,
+  predictPx: 0,
+  scrollVelocity: 0,
 }
 
 let canvas: HTMLCanvasElement | null = null
@@ -192,8 +198,50 @@ let dirty = true
 let dpr = 1
 /** 滚动活跃到期时间：期间每帧都绘制（滚动事件可能被浏览器合并/降频，只靠 scroll 事件会少画） */
 let scrollUntil = 0
-/** 内容坐标模式下滚动停止后补画的定时器（滚动中不重绘，避免采样错拍抖动） */
-let scrollSettleTimer = 0
+
+/* ----------------------------------------------------------------------------
+ * A3 方案 A：滚动预测（只用于背景采样，不用于几何）
+ * --------------------------------------------------------------------------
+ * 内容坐标模式下画布随合成器滚动，几何已经同步；壁纸固定视口，玻璃内采样
+ * uOrigin 仍依赖当前 scrollTop。WebGL 画布提交会比合成器滚动晚一帧，
+ * 所以按「当前 scrollTop」采样会晚一帧 → 滚动中玻璃内壁纸画面抖动。
+ * 这里根据最近 scrollTop 变化估算速度，用 lead 毫秒预测下一帧显示时卡片
+ * 的视口位置（只改采样 uOrigin，不改 uRect），试图抵消一帧延迟。
+ * lead 可在真机用 ?glasslead=0/8/16/24/32 对比标定（默认 16ms）。
+ */
+let contentScrollVelocity = 0
+let lastScrollTopSample = 0
+let lastScrollSampleAt = 0
+let lastScrollEventAt = 0
+const predictLeadMs = (() => {
+  if (typeof window === 'undefined') return 16
+  try {
+    const matched = String(window.location.search).match(/[?&]glasslead=(-?\d+(?:\.\d+)?)/)
+    if (matched) {
+      const value = Number(matched[1])
+      if (Number.isFinite(value)) return Math.max(0, Math.min(64, value))
+    }
+  } catch {
+    // 忽略解析失败
+  }
+  return 16
+})()
+
+/** 根据 scrollTop 变化估算滚动速度（px/ms），平滑并做停滚归零，避免预测噪声 */
+function sampleContentScrollVelocity(now: number): void {
+  const scroller = contentScroller
+  if (!scroller) return
+  const top = scroller.scrollTop
+  const dt = now - lastScrollSampleAt
+  if (lastScrollSampleAt > 0 && dt > 0.5) {
+    const instant = (top - lastScrollTopSample) / dt
+    contentScrollVelocity = contentScrollVelocity * 0.25 + instant * 0.75
+  }
+  lastScrollTopSample = top
+  lastScrollSampleAt = now
+  // 停滚超过 80ms 速度直接归零：否则预测残留会在停止时产生反向/跳动
+  if (now - lastScrollEventAt > 80) contentScrollVelocity = 0
+}
 
 const maps = new Map<string, WebGLTexture | null>()
 function compile(g: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
@@ -552,6 +600,9 @@ function draw(): void {
       glMaxMs: perf.glMax,
       domMaxMs: perf.domMax,
       clearMaxMs: perf.clearMax,
+      predictLeadMs: perf.predictLeadMs,
+      predictPx: perf.predictPx,
+      scrollVelocity: perf.scrollVelocity,
     }
     perf.drawSum = 0
     perf.drawCount = 0
@@ -810,6 +861,21 @@ function drawInner(): void {
   // 内容坐标模式下画布随内容滚动：画布左上角的视口位置（随 scrollTop 变化）
   const cvLeft = contentMode && scroller ? (srect ? srect.left : 0) + scroller.clientLeft : 0
   const cvTop = contentMode && scroller ? (srect ? srect.top : 0) + scroller.clientTop - scroller.scrollTop : 0
+  // A3 方案 A：只预测「背景采样」用的视口偏移；几何 rect 仍用内容坐标，不受影响
+  let sampleLeadPx = 0
+  if (contentMode && contentScroller && predictLeadMs > 0) {
+    const now = performance.now()
+    sampleContentScrollVelocity(now)
+    const actual = contentScroller.scrollTop
+    const maxScroll = Math.max(0, contentCssH - contentScroller.clientHeight)
+    const predicted = Math.max(0, Math.min(maxScroll, actual + contentScrollVelocity * predictLeadMs))
+    sampleLeadPx = predicted - actual
+  }
+  if (debugOn) {
+    perf.predictLeadMs = predictLeadMs
+    perf.predictPx = sampleLeadPx
+    perf.scrollVelocity = contentMode ? contentScrollVelocity : 0
+  }
 
   let drawn = 0
   let domSpent = 0
@@ -908,7 +974,8 @@ function drawInner(): void {
     gl.uniform2f(uniforms.uRect, rect.left, rect.top)
     gl.uniform2f(uniforms.uSize, rect.width, rect.height)
     // 纹理是「视口大小的拍平背景」，采样用卡片当前视口坐标（内容坐标模式下壁纸仍固定视口）
-    gl.uniform2f(uniforms.uOrigin, raw.left / vpW, raw.top / vpH)
+    // 内容模式再减去预测的下一帧滚动增量（sampleLeadPx），补偿 WebGL 提交比合成器晚一帧
+    gl.uniform2f(uniforms.uOrigin, raw.left / vpW, (raw.top - sampleLeadPx) / vpH)
     gl.uniform2f(uniforms.uStep, 1 / vpW, 1 / vpH)
     gl.uniform3f(
       uniforms.uScale,
@@ -951,11 +1018,6 @@ function drawInner(): void {
 function loop(): void {
   frame = 0
   if (!dirty) return
-  // 内容坐标模式：滚动中几何已经由浏览器合成器带着画布一起滚（不会滞后），
-  // 此时如果每帧重绘，壁纸采样（按主线程 scrollTop 算）会比合成器实际滚动晚一帧，
-  // 玻璃内部的壁纸画面就会来回抖。滚动期间先不重绘，停滚后由 scrollSettleTimer
-  // 补一帧正确采样（卡片/玻璃边缘始终跟随，不受影响）。
-  if (contentMode && performance.now() < scrollUntil) return
   dirty = false
   draw()
   // 不在这里再 schedule()：draw 内部如果因为贴图/布局又 markDirty 会自己排下一帧，
@@ -964,7 +1026,7 @@ function loop(): void {
   // 14~28 次/s，而页面合成 50fps 的情况），只靠 scroll 事件标脏会让玻璃少更新几帧、
   // 看起来明显滞后。用 scroll 事件续期一个短暂的「滚动活跃窗口」，窗口内每帧都画，
   // 停止滚动约 320ms 后自动停（不常驻空转）。
-  if (!contentMode && scrollUntil > performance.now()) {
+  if (scrollUntil > performance.now()) {
     dirty = true
     schedule()
   }
@@ -1016,10 +1078,10 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   sceneFailReason.value = 'none'
   sceneFailed.value = false
   scrollUntil = 0
-  if (scrollSettleTimer) {
-    window.clearTimeout(scrollSettleTimer)
-    scrollSettleTimer = 0
-  }
+  contentScrollVelocity = 0
+  lastScrollTopSample = 0
+  lastScrollSampleAt = 0
+  lastScrollEventAt = 0
   detachContentCanvas()
   canvas = el
   canvasHome = el.parentElement
@@ -1086,18 +1148,15 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 滚动事件到开始绘制的延迟记录到 perf（?debug=1 角标可见），用来在真机上判断是否跟手。
   // capture: true 是为了监听内部滚动容器（scroll 不冒泡，但捕获阶段能收到）。
   const onScroll = () => {
-    if (contentMode) {
-      // 内容坐标模式：滚动中不重绘（见 loop() 注释），停滚约 140ms 后补一帧采样
-      scrollUntil = performance.now() + 100
-      if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer)
-      scrollSettleTimer = window.setTimeout(() => {
-        scrollSettleTimer = 0
-        markDirty()
-      }, 140)
-      return
+    const now = performance.now()
+    // 新一轮滚动开始：重置速度采样，避免把上次停滚前的旧速度带进来
+    if (now - lastScrollEventAt > 120) {
+      contentScrollVelocity = 0
+      lastScrollSampleAt = 0
     }
-    scrollUntil = performance.now() + 320
-    if (debugOn && !perf.scrollAt) perf.scrollAt = performance.now()
+    lastScrollEventAt = now
+    scrollUntil = now + 320
+    if (debugOn && !perf.scrollAt) perf.scrollAt = now
     markDirty()
   }
   const onResize = () => {
@@ -1162,10 +1221,9 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     contentResize?.disconnect()
     contentResize = null
     scrollUntil = 0
-    if (scrollSettleTimer) {
-      window.clearTimeout(scrollSettleTimer)
-      scrollSettleTimer = 0
-    }
+    contentScrollVelocity = 0
+    lastScrollSampleAt = 0
+    lastScrollEventAt = 0
     detachContentCanvas()
     cancelAnimationFrame(frame)
     frame = 0
