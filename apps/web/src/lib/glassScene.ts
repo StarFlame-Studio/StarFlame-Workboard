@@ -634,12 +634,44 @@ function getBoardScroller(): HTMLElement | null {
   return document.querySelector('.board-content') as HTMLElement | null
 }
 
-/** 当前是否停在滚动顶部/底部（0.5px 容差） */
+/** 钳制后的 scrollTop：Safari 回弹时 scrollTop 可短暂为负或超过 maxScroll */
+function clampedScrollTop(scroller: HTMLElement): number {
+  const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+  return Math.max(0, Math.min(max, scroller.scrollTop))
+}
+
+/** 事件目标是否位于主看板内部的「内部滚动容器」里（如考试列表 .wall-rail-exams-scroll） */
+function inNestedScrollContainer(target: EventTarget | null): boolean {
+  const board = getBoardScroller()
+  let node = target instanceof Element ? target : null
+  while (node && node !== board) {
+    if (node instanceof HTMLElement) {
+      let style: CSSStyleDeclaration | null = null
+      try {
+        style = getComputedStyle(node)
+      } catch {
+        style = null
+      }
+      if (
+        style &&
+        (/^(auto|scroll)$/.test(style.overflowY) || /^(auto|scroll)$/.test(style.overflowX)) &&
+        (node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1)
+      ) {
+        return true
+      }
+    }
+    node = node.parentElement
+  }
+  return false
+}
+
+/** 当前是否停在滚动顶部/底部（0.5px 容差，使用钳制后的 scrollTop） */
 function boardEdge(scroller: HTMLElement): 'top' | 'bottom' | null {
   const max = scroller.scrollHeight - scroller.clientHeight
   if (max <= 0.5) return null
-  if (scroller.scrollTop <= 0.5) return 'top'
-  if (scroller.scrollTop >= max - 0.5) return 'bottom'
+  const top = clampedScrollTop(scroller)
+  if (top <= 0.5) return 'top'
+  if (top >= max - 0.5) return 'bottom'
   return null
 }
 
@@ -710,10 +742,11 @@ function beginOverscrollCopy(): void {
   // 精确 scrollTop 且夹在最大滚动范围内：回弹过程中部分浏览器/WebView 的 scrollTop
   // 可能短暂超过 maxScroll（或带小数），直接作为 top 会让快照底边超出 scrollHeight，
   // 多出可滚动区域 → 拉动时底部黑条 + 右侧滚动条。
-  const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
   const maxLeft = Math.max(0, scroller.scrollWidth - scroller.clientWidth)
-  copy.style.left = Math.max(0, Math.min(maxLeft, scroller.scrollLeft)) + 'px'
-  copy.style.top = Math.max(0, Math.min(maxTop, scroller.scrollTop)) + 'px'
+  const clampedLeft = Math.max(0, Math.min(maxLeft, scroller.scrollLeft))
+  const clampedTop = clampedScrollTop(scroller)
+  copy.style.left = clampedLeft + 'px'
+  copy.style.top = clampedTop + 'px'
   copy.style.width = cssW + 'px'
   copy.style.height = cssH + 'px'
   scroller.insertBefore(copy, scroller.firstChild)
@@ -721,7 +754,9 @@ function beginOverscrollCopy(): void {
   canvas.style.visibility = 'hidden'
   overscrollCopy = copy
   overscrollScroller = scroller
-  overscrollTop = scroller.scrollTop
+  // 保存钳制后的基准：Safari 回弹期间 scrollTop 可能为负/超 max，原值会让
+  // onScroll 误判「已离开边界」而提前撤掉快照
+  overscrollTop = clampedTop
   overscrollActive = true
 }
 
@@ -817,21 +852,26 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 交给 rAF 会晚一帧，观感就是「卡片滚了、玻璃慢几帧」。
   // 同一帧内可能有多个 scroll 事件（触屏/高刷），用时间戳钳到每帧最多画一次。
   let lastDrawAt = 0
-  const onScroll = () => {
+  const onScroll = (event: Event) => {
     const now = performance.now()
     // 到顶/到底的阻尼拉伸：进入边界时把玻璃切到内容坐标快照；离开边界/位置变化就恢复
     const sc = getBoardScroller()
-    if (sc) {
+    // 只处理主看板自己的滚动；内部滚动容器（考试列表等）的事件不能触发主看板回弹快照
+    const target = event.target
+    const boardScrolled =
+      sc !== null &&
+      (target === sc || target === document || target === document.scrollingElement || target === window)
+    if (sc && boardScrolled) {
       const edge = boardEdge(sc)
       if (overscrollActive) {
-        if (!edge || Math.abs(sc.scrollTop - overscrollTop) > 1) {
+        if (!edge || Math.abs(clampedScrollTop(sc) - overscrollTop) > 1) {
           endOverscrollCopy()
-        } else {
+        } else if (!touchActive) {
           scheduleOverscrollEnd(500)
         }
       } else if (edge) {
         beginOverscrollCopy()
-        if (overscrollActive) scheduleOverscrollEnd(500)
+        if (overscrollActive && !touchActive) scheduleOverscrollEnd(500)
       }
     }
     // 一帧最多画一次：同步画完后把已排队的 rAF 取消掉，
@@ -856,8 +896,12 @@ export function mountScene(el: HTMLCanvasElement): () => void {
   // 阻尼拉伸（手指在边界继续拉）：touchmove 在边界外拉时提前切入快照，
   // 不等 scroll（scrollTop 在边界已被夹住，不会再触发 scroll 事件）。
   let lastTouchY = 0
+  let touchActive = false
+  let touchInNested = false
   const onTouchStart = (event: TouchEvent) => {
     if (!event.touches.length) return
+    touchActive = true
+    touchInNested = inNestedScrollContainer(event.target)
     lastTouchY = event.touches[0].clientY
     if (overscrollTimer) {
       window.clearTimeout(overscrollTimer)
@@ -865,7 +909,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     }
   }
   const onTouchMove = (event: TouchEvent) => {
-    if (!event.touches.length) return
+    if (!event.touches.length || touchInNested) return
     const y = event.touches[0].clientY
     const dy = y - lastTouchY
     lastTouchY = y
@@ -874,10 +918,17 @@ export function mountScene(el: HTMLCanvasElement): () => void {
     const edge = boardEdge(sc)
     if ((edge === 'top' && dy > 0) || (edge === 'bottom' && dy < 0)) {
       beginOverscrollCopy()
-      if (overscrollActive) scheduleOverscrollEnd(700)
+      // 手指按着不动时不能因为 700ms 没 touchmove 就撤销快照；
+      // 等 touchend/touchcancel 后再启动回弹结束计时
+      if (overscrollActive && overscrollTimer) {
+        window.clearTimeout(overscrollTimer)
+        overscrollTimer = 0
+      }
     }
   }
   const onTouchEnd = () => {
+    touchActive = false
+    touchInNested = false
     if (overscrollActive) scheduleOverscrollEnd(700)
   }
   window.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
@@ -887,6 +938,7 @@ export function mountScene(el: HTMLCanvasElement): () => void {
 
   // 桌面端滚轮在边界继续滚（部分平台也有弹性回弹）
   const onWheel = (event: WheelEvent) => {
+    if (inNestedScrollContainer(event.target)) return
     const sc = getBoardScroller()
     if (!sc) return
     const edge = boardEdge(sc)

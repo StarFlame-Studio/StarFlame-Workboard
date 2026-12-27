@@ -4,6 +4,7 @@ import {
   DEFAULT_SUBJECTS,
   type BoardBootstrap,
   type ExamItem,
+  type GlobalAnnouncementItem,
   type HomeworkItem,
   type NoticeItem,
   type StudentItem,
@@ -119,6 +120,15 @@ export function modeToProvider(mode: DataSourceMode): string {
 
 export function getMode(): DataSourceMode {
   return ds.mode
+}
+
+/** 单独补拉全局公告成功后，同步写入当前班级的离线快照（否则断网重进会回到旧公告） */
+export function cacheGlobalAnnouncements(items: GlobalAnnouncementItem[]): void {
+  const classId = activeClassId()
+  if (!classId) return
+  mutateSnapshot(classId, (snapshot) => {
+    snapshot.globalAnnouncements = items
+  })
 }
 
 /** 手动本地模式或断网自动离线，都走本地读写钩子 */

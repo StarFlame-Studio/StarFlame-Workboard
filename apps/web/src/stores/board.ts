@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { BoardBootstrap } from '@starflame/shared'
 import { getData, putData } from '@/lib/api'
-import { ds, loadBoard, syncModeFromSettings } from '@/lib/dataSource'
+import { cacheGlobalAnnouncements, ds, loadBoard, syncModeFromSettings } from '@/lib/dataSource'
 import { setTimeSyncClass } from '@/lib/serverTime'
 import type { GlobalAnnouncementItem, NoticeItem } from '@starflame/shared'
 
@@ -83,7 +83,10 @@ export const useBoardStore = defineStore('board', {
     async refreshGlobalAnnouncements(): Promise<void> {
       if (!this.data || ds.mode === 'local' || ds.usingCache || ds.offline) return
       const result = await getData<{ items: GlobalAnnouncementItem[] }>('/board/global-announcements')
-      if (this.data) this.data.globalAnnouncements = result.items
+      if (this.data) {
+        this.data.globalAnnouncements = result.items
+        cacheGlobalAnnouncements(result.items)
+      }
     },
     async saveHomework(subjectId: string, content: string, version?: number) {
       const result = await putData<{ id: string; version: number; content: string }>('/board/homework', {
