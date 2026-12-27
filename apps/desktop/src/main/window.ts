@@ -1,4 +1,4 @@
-import { BrowserWindow, screen, session } from 'electron'
+import { BrowserWindow, screen } from 'electron'
 import { join } from 'node:path'
 import { APP_ENTRY_URL } from './protocol'
 import { ICON_PATH } from './paths'
@@ -8,8 +8,6 @@ import { bindWindowStateEvents } from './windowState'
 
 const STATE_FILE = 'window-state.json'
 const FIRST_RUN_FILE = 'first-run.json'
-/** app:// 下的 localStorage 分区名，首次启动要清掉，避免沿用上一台设备的登录态 */
-const APP_ORIGIN = 'app://local'
 const MIN_WIDTH = 800
 const MIN_HEIGHT = 600
 
@@ -57,21 +55,17 @@ function saveState(win: BrowserWindow): void {
 }
 
 /**
- * 首次启动：清掉内置页面分区里的本地数据。
- * 安装包在别的机器上做的测试登录态、或用户重装后期望重新登录，都靠这一步保证
- * 「装完第一次打开进的是欢迎页」，而不是直接进某个班级的看板。
+ * 记录首次启动标记。
+ *
+ * 旧版本会在首次启动时清空 app://local 下的 localStorage / IndexedDB。
+ * 但「首次启动」标记本身放在 userData 中，升级（尤其是从还没有该标记的
+ * 旧版本升级）或重装时可能丢失标记，于是已经登录的设备会被误清登录态，
+ * 更新后直接退出登录。这里只写标记，不再删除用户数据；全新安装时本地
+ * 数据本来就是空的，仍会正常进入欢迎页。
  */
-async function prepareFirstRun(): Promise<void> {
+function prepareFirstRun(): void {
   const marker = readJson<{ initialized?: boolean }>(FIRST_RUN_FILE, {})
   if (marker.initialized === true) return
-  try {
-    await session.defaultSession.clearStorageData({
-      origin: APP_ORIGIN,
-      storages: ['localstorage', 'indexdb', 'cachestorage', 'websql', 'serviceworkers'],
-    })
-  } catch (err) {
-    console.warn('[window] 首次启动清理本地数据失败（可继续）：', err instanceof Error ? err.message : err)
-  }
   writeJson(FIRST_RUN_FILE, { initialized: true, at: new Date().toISOString() })
 }
 
@@ -174,7 +168,7 @@ export async function createMainWindow(): Promise<BrowserWindow> {
 
   mainWindow = win
   bindWindowStateEvents(win)
-  await prepareFirstRun()
+  prepareFirstRun()
   if (state.maximized) win.maximize()
   // ready-to-show 在个别显卡驱动上可能不触发（窗口一直不显示＝用户看到「打不开」），
   // 再挂一个兜底定时器，超时无条件显示。
