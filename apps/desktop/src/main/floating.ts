@@ -1005,6 +1005,9 @@ function registerIpc(): void {
     win.setBounds(boundsForCenter(center, false), false)
     updateShape()
     persist()
+    // 固定窗口模式下球心在窗口内的坐标会随贴边/吸附改变；必须把新几何推回渲染进程，
+    // 否则小球仍按拖动前的位置绘制，而 setShape 已按新位置裁切，表现为松手后消失。
+    pushConfig()
     logFloating(`drag-end 吸附完成后 center=${center.x},${center.y}`)
     return { corner: computeCorner(center.x, center.y), clicked: false }
   })
