@@ -20,10 +20,8 @@ function sweep(now: number): void {
 }
 
 export function clientIp(req: Request): string {
-  const cf = req.headers['cf-connecting-ip']
-  if (typeof cf === 'string' && cf.trim()) return cf.trim()
-  const forwarded = req.headers['x-forwarded-for']
-  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0]!.trim()
+  // 统一使用 Express 按 trust proxy 计算后的地址，不能直接采信客户端可伪造的
+  // cf-connecting-ip / x-forwarded-for 首项，否则可绕过限流并污染审计 IP。
   return req.ip ?? req.socket.remoteAddress ?? 'unknown'
 }
 

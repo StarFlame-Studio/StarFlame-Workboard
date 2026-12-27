@@ -130,8 +130,23 @@ router.post('/refresh', validateBody(refreshSchema), async (req, res, next) => {
       throw unauthorized('账号不可用')
     }
 
+    // 先原子地吊销本次刷新令牌，再签发新令牌：并发刷新只有一个请求能成功，
+    // 避免同一个刷新令牌被重放后拿到多份新会话。
+    const claimed = (await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(refreshTokens.id, record.id),
+          isNull(refreshTokens.revokedAt),
+          gt(refreshTokens.expiresAt, new Date()),
+        ),
+      )) as unknown as [{ affectedRows?: number }]
+    if ((claimed[0]?.affectedRows ?? 0) !== 1) {
+      throw unauthorized('刷新令牌无效或已过期')
+    }
+
     const tokens = await issueTokens(req, user)
-    await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.id, record.id))
     ok(res, { ...tokens, user: userPayload(user) })
   } catch (error) {
     next(error)

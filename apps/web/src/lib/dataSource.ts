@@ -1005,15 +1005,20 @@ export async function flushPending(options?: { onlyReady?: boolean }): Promise<F
           // 强制覆盖也失败，落到下面的失败处理
         }
       }
-      if (status >= 400 && status < 500) {
+      // 401/408/425/429 是临时性失败：保留离线改动等待重新登录/退避重试，
+      // 不能像 400/403/404/409/422 那样直接丢弃。
+      const transientStatus = status === 401 || status === 408 || status === 425 || status === 429
+      if (status >= 400 && status < 500 && !transientStatus) {
         removePending(classId, item.id)
         result.dropped += 1
         continue
       }
       const tries = bumpPendingTries(classId, item.id)
       if (tries >= 5) {
-        removePending(classId, item.id)
+        // 多次失败仍保留记录，避免静默丢失离线修改；留待用户手动重试或丢弃
+        updatePending(classId, item.id, { nextRetryAt: new Date(Date.now() + retryDelay(tries)).toISOString() })
         result.failed += 1
+        break
       } else {
         updatePending(classId, item.id, { nextRetryAt: new Date(Date.now() + retryDelay(tries)).toISOString() })
         break

@@ -115,8 +115,11 @@ export const useSessionStore = defineStore('session', {
       return result
     },
     async loadMe() {
-      if (!this.token) return null
+      const token = this.token
+      if (!token) return null
       const result = await getData<DeviceMe>('/device/me')
+      // 请求期间可能已退出/重新绑定：旧令牌的响应不能覆盖新会话状态
+      if (this.token !== token) return null
       this.device = result.device
       this.classInfo = result.class
       this.settings = result.settings ?? {}

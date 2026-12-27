@@ -10,6 +10,7 @@ import { createTray, destroyTray, showMainWindow } from './tray'
 import { destroyFloating, initFloating } from './floating'
 import { closeToolWindows } from './toolWindow'
 import { setQuitting } from './appState'
+import { installIpcSenderGuard } from './ipcGuard'
 
 const APP_USER_MODEL_ID = 'cn.yanhuoyiyou.starflame.workboard'
 
@@ -25,6 +26,7 @@ const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
 } else {
+  installIpcSenderGuard()
   app.setAppUserModelId(APP_USER_MODEL_ID)
 
   app.on('second-instance', () => {

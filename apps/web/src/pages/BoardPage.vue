@@ -1433,6 +1433,10 @@ const realtimeOnline = ref(false)
 const latency = ref<number | null>(null)
 let stopLatency: (() => void) | undefined
 
+function onNoticePermissionPointer(): void {
+  void ensureNoticePermission()
+}
+
 /** 通道延迟文案：未连接显示离线，探测失败显示破折号 */
 const latencyText = computed(() => {
   if (!realtimeOnline.value) return '离线'
@@ -3250,7 +3254,7 @@ onMounted(async () => {
   maybeAskTutorial()
   // 心跳由全局 presence 模块统一维持（页面可见期间每 45 秒一次），这里不再单独发送
   void ensureNoticePermission()
-  window.addEventListener('pointerdown', () => { void ensureNoticePermission() }, { once: true })
+  window.addEventListener('pointerdown', onNoticePermissionPointer, { once: true })
 
   // ---------- 实时同步 ---------- 实时连接由 bootstrap 统一建立（后台远程指令也要靠它下发），这里只挂监听。
   stopLatency = onLatency((ms) => {
@@ -3266,6 +3270,7 @@ onMounted(async () => {
   stopRealtime = onBoardChange(async (event) => {
     if (event.actor && event.actor === session.device?.id) {
       // 自己刚写的，本地已更新，无需重复拉取
+      return
     }
     if (event.scope === 'homework' || event.scope === 'notice' || event.scope === 'exam' || event.scope === 'students' || event.scope === 'settings') {
       await board.refresh()
@@ -3316,6 +3321,7 @@ onBeforeUnmount(() => {
   setFloatingActionHandler(null)
   // 不断开实时连接：连接由全局持有，供其它页面与后台指令使用
   window.removeEventListener('resize', syncIsMobile)
+  window.removeEventListener('pointerdown', onNoticePermissionPointer)
   window.removeEventListener('beforeinstallprompt', onBeforeInstall)
   window.removeEventListener('focus', refreshWallpaperSources)
   document.removeEventListener('visibilitychange', onWallpaperSourcesVisible)

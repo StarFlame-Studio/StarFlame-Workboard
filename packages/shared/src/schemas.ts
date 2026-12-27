@@ -110,7 +110,7 @@ export const noticeCreateSchema = z.object({
   pinned: z.boolean().default(false),
   /** 发布时是否在大屏弹窗提醒；与 pinned 至少开启一项 */
   popup: z.boolean().default(true),
-  /** 是否在桌面端（一体机）全屏展示，需同时开启弹窗提醒 */
+  /** 是否在桌面端（一体机）全屏展示；与弹窗提醒互斥，二者只能开启一个 */
   fullscreen: z.boolean().default(false),
   /** 是否让一体机自动朗读该通知内容 */
   speak: z.boolean().default(false),
@@ -371,7 +371,7 @@ export const accessCodeUpdateSchema = z.object({
 export const userCreateSchema = z.object({
   username: z.string().trim().min(3).max(32),
   email: z.string().trim().toLowerCase().email('邮箱格式不正确').max(128).optional(),
-  password: z.string().min(6, '密码至少 6 位').max(64),
+  password: passwordSchema,
   name: z.string().trim().min(1).max(32),
   role: z.enum(['owner', 'admin', 'teacher']).default('teacher'),
 })
@@ -382,7 +382,7 @@ export const userUpdateSchema = z.object({
   passportUserId: z.string().trim().max(64).nullable().optional(),
   role: z.enum(['owner', 'admin', 'teacher']).optional(),
   status: z.enum(['active', 'disabled']).optional(),
-  password: z.string().min(6).max(64).optional(),
+  password: passwordSchema.optional(),
 })
 
 /** 欢迎页「快速开始」：免登录创建云端班级 */

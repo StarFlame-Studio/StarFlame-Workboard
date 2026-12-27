@@ -1,6 +1,7 @@
 import { app, net } from 'electron'
 import { spawn } from 'node:child_process'
-import { createWriteStream, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { CHANNEL } from './env'
 import { getMainWindow } from './window'
@@ -25,9 +26,15 @@ const CHANNEL_ARCH: Record<string, string> = {
 interface GithubAsset {
   name?: unknown
   browser_download_url?: unknown
+  digest?: unknown
 }
 
-function assetUrlFromRelease(payload: unknown, version: string, suffix: string): string | null {
+interface ResolvedAsset {
+  url: string
+  sha256?: string
+}
+
+function assetFromRelease(payload: unknown, version: string, suffix: string): ResolvedAsset | null {
   const assets = (payload as { assets?: unknown } | null)?.assets
   if (!Array.isArray(assets)) return null
   const escapedVersion = version.replace(/\./g, '\\.')
@@ -36,14 +43,15 @@ function assetUrlFromRelease(payload: unknown, version: string, suffix: string):
   const pattern = new RegExp('^StarflameWorkboard-' + escapedVersion + '-\\d+-' + suffix + '\\.exe$')
   for (const asset of assets as GithubAsset[]) {
     if (typeof asset?.name === 'string' && pattern.test(asset.name) && typeof asset.browser_download_url === 'string') {
-      return asset.browser_download_url
+      const digest = typeof asset.digest === 'string' && asset.digest.startsWith('sha256:') ? asset.digest.slice(7) : undefined
+      return { url: asset.browser_download_url, sha256: digest }
     }
   }
   return null
 }
 
 /** 查 GitHub Release 的资产列表，取出对应版本的安装包地址 */
-function resolveReleaseAsset(version: string, suffix: string): Promise<string> {
+function resolveReleaseAsset(version: string, suffix: string): Promise<ResolvedAsset> {
   return new Promise((resolve, reject) => {
     const request = net.request({ method: 'GET', url: GITHUB_RELEASE_API + encodeURIComponent(version) })
     request.setHeader('Accept', 'application/vnd.github+json')
@@ -74,8 +82,8 @@ function resolveReleaseAsset(version: string, suffix: string): Promise<string> {
             return
           }
           try {
-            const url = assetUrlFromRelease(JSON.parse(body), version, suffix)
-            if (url) resolve(url)
+            const asset = assetFromRelease(JSON.parse(body), version, suffix)
+            if (asset) resolve(asset)
             else reject(new Error('该版本暂未提供安装包'))
           } catch {
             reject(new Error('读取 GitHub 发行版信息失败'))
@@ -211,6 +219,16 @@ function download(url: string, file: string, version: string, knownTotal: number
   })
 }
 
+function sha256File(file: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256')
+    const stream = createReadStream(file)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
 /**
  * 回退到指定版本：下载安装包 → 启动安装程序 → 自身退出。
  * 只在打包后的正式版本可用（开发态没有通道、也没有签名好的安装包）。
@@ -226,7 +244,9 @@ export async function rollbackToVersion(version: string): Promise<RollbackResult
   const dir = join(app.getPath('temp'), 'starflame-rollback')
   busy = true
   try {
-    const url = await resolveReleaseAsset(version, arch)
+    const asset = await resolveReleaseAsset(version, arch)
+    if (!asset.sha256) throw new Error('该版本缺少安装包校验值，已取消回退')
+    const url = asset.url
     const name = url.split('/').pop() ?? ('StarflameWorkboard-' + version + '-' + arch + '.exe')
     const file = join(dir, name)
     const total = await headSize(url)
@@ -243,12 +263,18 @@ export async function rollbackToVersion(version: string): Promise<RollbackResult
 
     const size = existsSync(file) ? statSync(file).size : 0
     if (size < MIN_INSTALLER_BYTES) throw new Error('下载的安装包不完整，请稍后重试')
+    const actual = await sha256File(file)
+    if (actual !== asset.sha256) throw new Error('安装包校验失败，已取消回退')
 
     emit({ version, state: 'launching', percent: 100, received: size, total: size, message: '正在启动安装程序…' })
-    setQuitting(true)
     // 独立进程启动安装包，主进程随即退出，安装程序才能覆盖旧文件
     const child = spawn(file, [], { detached: true, stdio: 'ignore' })
+    await new Promise<void>((resolve, reject) => {
+      child.once('error', reject)
+      child.once('spawn', resolve)
+    })
     child.unref()
+    setQuitting(true)
     emit({
       version,
       state: 'done',

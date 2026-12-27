@@ -15,6 +15,7 @@ function clearTokens(): void {
   localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
   localStorage.removeItem('sf.refreshToken')
   localStorage.removeItem('sf.passportBound')
+  localStorage.removeItem('sf.userRole')
   invalidateProbe()
 }
 
@@ -55,23 +56,27 @@ export async function mountAdminPage(page: Component, active: string, title: str
   }
   // 以服务端为准：旧会话（部署前就登录过、本地没有标记）也必须先绑定通行证
   const user = await probeSession(true)
-  if (user && user.passportBound === false) {
+  if (!user) {
+    // 接口异常/断网时不能退回本地缓存角色并默认放行
+    clearTokens()
+    window.location.replace(LOGIN_PAGE)
+    return
+  }
+  if (user.passportBound === false) {
     localStorage.setItem('sf.passportBound', '0')
     window.location.replace(BIND_PAGE)
     return
   }
-  if (user) localStorage.setItem('sf.passportBound', '1')
+  localStorage.setItem('sf.passportBound', '1')
   // 页面级准入：教师只能进班级页；用户与审计只有超级管理员能进；其余管理页 owner/admin 可用
-  const cachedRole = user?.role ?? localStorage.getItem('sf.userRole') ?? ''
-  if (cachedRole !== '') {
-    if (cachedRole === 'teacher' && !TEACHER_PAGES.includes(active)) {
-      window.location.replace('/classes')
-      return
-    }
-    if (OWNER_ONLY_PAGES.includes(active) && cachedRole !== 'owner') {
-      window.location.replace(ADMIN_ONLY_ROLES.includes(cachedRole) ? '/' : '/classes')
-      return
-    }
+  const role = user.role
+  if (role === 'teacher' && !TEACHER_PAGES.includes(active)) {
+    window.location.replace('/classes')
+    return
+  }
+  if (OWNER_ONLY_PAGES.includes(active) && role !== 'owner') {
+    window.location.replace(ADMIN_ONLY_ROLES.includes(role) ? '/' : '/classes')
+    return
   }
   document.title = '星焰作业板 · ' + title + ' · 管理后台'
   installLogoutHandler()

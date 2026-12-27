@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { and, asc, count, desc, eq, gte, inArray, lte, or, isNull } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, lte, or, isNull, sql } from 'drizzle-orm'
 import qiniu from 'qiniu'
 import {
   attendanceSaveSchema,
@@ -1408,18 +1408,20 @@ router.post('/notices/:id/read', readLimiter, async (req, res, next) => {
       return
     }
 
-    const existing = await db
-      .select()
+    // 唯一索引 + ON DUPLICATE KEY UPDATE：并发重复上报只保留一条，不把主键冲突抛给客户端
+    const inserted = await db
+      .insert(noticeReads)
+      .values({ noticeId, deviceId, readAt: new Date() })
+      .onDuplicateKeyUpdate({ set: { readAt: sql`${noticeReads.readAt}` } })
+    if ((inserted[0]?.affectedRows ?? 0) > 0) {
+      broadcastChange({ classId, scope: 'notice', action: 'update', actor: deviceId })
+    }
+    const [row] = await db
+      .select({ readAt: noticeReads.readAt })
       .from(noticeReads)
       .where(and(eq(noticeReads.noticeId, noticeId), eq(noticeReads.deviceId, deviceId)))
       .limit(1)
-
-    let readAt = existing[0]?.readAt ?? null
-    if (!existing[0]) {
-      readAt = new Date()
-      await db.insert(noticeReads).values({ noticeId, deviceId, readAt })
-      broadcastChange({ classId, scope: 'notice', action: 'update', actor: deviceId })
-    }
+    const readAt = row?.readAt ?? null
     const [total] = await db
       .select({ value: count() })
       .from(noticeReads)

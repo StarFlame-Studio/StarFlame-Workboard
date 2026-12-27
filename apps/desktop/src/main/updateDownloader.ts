@@ -205,6 +205,7 @@ async function verifySha512(file: string, expected: string): Promise<void> {
 export async function downloadParallel(options: ParallelDownloadOptions): Promise<string> {
   const { url, destination, total, sha512, onProgress, signal } = options
   if (!Number.isFinite(total) || total <= 0) throw new RangeUnsupportedError('清单缺少文件大小')
+  if (!sha512) throw new RangeUnsupportedError('清单缺少 sha512 校验值')
   const connections = Math.max(
     MIN_CONNECTIONS,
     Math.min(options.connections ?? MAX_CONNECTIONS, Math.floor(total / (512 * 1024)) || MIN_CONNECTIONS),
@@ -262,7 +263,7 @@ export async function downloadParallel(options: ParallelDownloadOptions): Promis
     await Promise.all(Array.from({ length: Math.min(connections, chunks) }, () => worker()))
     report(true)
     await handle.close()
-    if (sha512) await verifySha512(destination, sha512)
+    await verifySha512(destination, sha512)
     return destination
   } catch (err) {
     await handle.close().catch(() => undefined)

@@ -337,7 +337,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
-import { getData, patchData, postData } from '@/lib/api'
+import { getData, patchDataKeepalive, postData } from '@/lib/api'
 import { navigate, type PageName } from '@/lib/nav'
 import { markSettingsDirty } from '@/lib/settingsDirty'
 import { isMobileUi } from '@/lib/deviceMode'
@@ -631,6 +631,9 @@ type SyncState = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 
 const syncState = ref<SyncState>('idle')
 let syncTimer: number | undefined
+let settingsRevision = 0
+let flushInFlight: Promise<boolean> | null = null
+let settingsUnmounted = false
 
 /** 本地缓存 / 本地数据模式：设置先落本机，联网后再统一推上去 */
 const localView = computed(() => ds.mode === 'local' || ds.offline)
@@ -694,6 +697,7 @@ function onSettingUpdate(key: string, value: unknown): void {
     return
   }
   dirty.value = true
+  settingsRevision += 1
   syncState.value = 'pending'
   // 作息/课程节次改动要立刻同步给桌面主进程，上课时段闸门才能马上生效
   if (key.startsWith('schedule.') || key === 'update.pauseDuringClass') syncUpdateSchedule(settings)
@@ -710,6 +714,14 @@ function scheduleSync(): void {
 
 /** 真正把设置推到云端 */
 async function flushSettings(): Promise<boolean> {
+  if (flushInFlight) return flushInFlight
+  flushInFlight = runFlush().finally(() => {
+    flushInFlight = null
+  })
+  return flushInFlight
+}
+
+async function runFlush(): Promise<boolean> {
   if (syncTimer) {
     window.clearTimeout(syncTimer)
     syncTimer = undefined
@@ -727,6 +739,7 @@ async function flushSettings(): Promise<boolean> {
 
   syncState.value = 'saving'
   saving.value = true
+  const revision = settingsRevision
   try {
     const payload: Record<string, unknown> = {}
     for (const key of Object.keys(settings)) {
@@ -736,14 +749,21 @@ async function flushSettings(): Promise<boolean> {
       payload[key] = settings[key]
     }
     // 合并写入，避免只传部分字段时覆盖掉其他端刚改的值
-    await patchData('/board/settings', { settings: payload })
-    dirty.value = false
-    // 记录「云端设置刚被改过」，看板回到前台时强制刷新一次
-    markSettingsDirty()
-    syncState.value = 'saved'
-    // 顺带同步给 board store，返回看板时能立即生效
-    if (board.data) {
-      board.data.settings = { ...(board.data.settings ?? {}), ...payload }
+    await patchDataKeepalive('/board/settings', { settings: payload })
+    const latest = revision === settingsRevision
+    if (latest) {
+      dirty.value = false
+      // 记录「云端设置刚被改过」，看板回到前台时强制刷新一次
+      markSettingsDirty()
+      syncState.value = 'saved'
+      // 顺带同步给 board store，返回看板时能立即生效
+      if (board.data) {
+        board.data.settings = { ...(board.data.settings ?? {}), ...payload }
+      }
+    } else {
+      // 保存期间用户又改了设置：旧请求不能清掉 dirty，稍后继续同步新值
+      syncState.value = 'pending'
+      if (!settingsUnmounted) scheduleSync()
     }
     return true
   } catch (e) {
@@ -834,6 +854,7 @@ function onVisibilityChange(): void {
 }
 
 onBeforeUnmount(() => {
+  settingsUnmounted = true
   if (syncTimer) window.clearTimeout(syncTimer)
   window.removeEventListener('pagehide', flushOnLeave)
   document.removeEventListener('visibilitychange', onVisibilityChange)

@@ -6,7 +6,22 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const dist = path.resolve(import.meta.dirname, '../dist')
-const pages = ['classes', 'class', 'notices', 'users', 'devices', 'schedule', 'audit', 'login']
+const pages = [
+  'index',
+  'classes',
+  'class',
+  'notices',
+  'users',
+  'devices',
+  'schedule',
+  'audit',
+  'feedback',
+  'votes',
+  'releasenotes',
+  'wallpaper-sources',
+  'login',
+  'bind',
+]
 
 for (const name of pages) {
   const source = path.join(dist, name + '.html')
@@ -14,4 +29,3 @@ for (const name of pages) {
 }
 
 console.log('[mpa] 共 ' + pages.length + ' 个页面入口，地址不带 .html 后缀')
-

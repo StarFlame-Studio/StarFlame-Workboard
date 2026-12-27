@@ -468,9 +468,19 @@ async function writeData<T>(method: WriteMethod, url: string, body?: unknown): P
   return sendCloudWrite<T>(method, url, body)
 }
 
-async function sendCloudWrite<T>(method: WriteMethod, url: string, body?: unknown): Promise<T> {
+async function sendCloudWrite<T>(
+  method: WriteMethod,
+  url: string,
+  body?: unknown,
+  options?: { keepalive?: boolean },
+): Promise<T> {
   checkCloudAllowed()
-  const response = await http.request<ApiEnvelope<T>>({ method, url, data: body })
+  const response = await http.request<ApiEnvelope<T>>({
+    method,
+    url,
+    data: body,
+    ...(options?.keepalive ? { keepalive: true } : {}),
+  })
   checkCloudAllowed()
   return response.data.data
 }
@@ -485,6 +495,14 @@ export function putData<T>(url: string, body?: unknown): Promise<T> {
 
 export function patchData<T>(url: string, body?: unknown): Promise<T> {
   return writeData<T>('patch', url, body)
+}
+
+/** 页面隐藏/卸载时使用：浏览器会尽量把请求发完，不随页面销毁立即取消 */
+export function patchDataKeepalive<T>(url: string, body?: unknown): Promise<T> {
+  const manual = isManualLocalPreferred()
+  const hook = manual ? (manualLocalWriteHook ?? localWriteHook) : localWriteHook
+  if (hook && isBoardWrite(url)) return (async () => (await hook('patch', url, body)) as T)()
+  return sendCloudWrite<T>('patch', url, body, { keepalive: true })
 }
 
 export function deleteData<T>(url: string): Promise<T> {

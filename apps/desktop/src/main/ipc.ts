@@ -97,7 +97,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('sf:app:relaunch', () => {
     setQuitting(true)
     app.relaunch()
-    app.exit(0)
+    // 走正常退出流程，让窗口 close 事件落盘当前窗口状态
+    app.quit()
     return true
   })
 
@@ -193,7 +194,7 @@ export function registerIpcHandlers(): void {
     if (!file) return false
     try {
       const text = JSON.stringify(value)
-      if (text.length > MAX_CACHE_BYTES) return false
+      if (Buffer.byteLength(text, 'utf8') > MAX_CACHE_BYTES) return false
       mkdirSync(CACHE_DIR, { recursive: true })
       writeFileSync(file, text, 'utf8')
       return true
@@ -235,7 +236,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('sf:update:install', () => { installUpdate(); return true })
   // 静默更新开关：渲染进程（设置页）读写，主进程落盘并立刻生效
   ipcMain.handle('sf:update:silent:get', () => readUpdatePrefs())
-  ipcMain.handle('sf:update:silent:set', (_e, enabled: unknown) => setSilentAutoDownload(enabled !== false))
+  ipcMain.handle('sf:update:silent:set', (_e, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') return readUpdatePrefs()
+    return setSilentAutoDownload(enabled)
+  })
   // 历史版本回退：下载对应通道的旧安装包并启动它（仅打包后的正式版本可用）
   ipcMain.handle('sf:update:rollback', (_e, version: unknown) =>
     typeof version === 'string' ? rollbackToVersion(version) : { ok: false, message: '版本号无效' },

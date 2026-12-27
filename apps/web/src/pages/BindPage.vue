@@ -128,6 +128,17 @@ onMounted(() => {
   if (!link.isProvision) return
   classCode.value = link.classCode
   accessCode.value = link.accessCode
+  // 班级创建后的一次性授权码（不经过 URL）
+  const pendingTeacher = sessionStorage.getItem('sf.bindTeacherCode')
+  if (pendingTeacher) {
+    sessionStorage.removeItem('sf.bindTeacherCode')
+    try {
+      const parsed = JSON.parse(pendingTeacher) as { classCode?: string; teacherCode?: string }
+      if (parsed.classCode === link.classCode && parsed.teacherCode) accessCode.value = parsed.teacherCode
+    } catch {
+      // 非法 JSON 时忽略，不影响链接本身携带的参数
+    }
+  }
   if (link.deviceName) deviceName.value = link.deviceName
   if (Object.keys(link.settings).length > 0) pendingSettings.value = link.settings
   if (!link.autoLogin) return

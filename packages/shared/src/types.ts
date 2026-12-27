@@ -81,7 +81,7 @@ export interface NoticeItem {
   pinned: boolean
   /** 发布时是否在大屏弹窗提醒 */
   popup: boolean
-  /** 是否在桌面端（一体机）全屏展示，需同时开启弹窗提醒 */
+  /** 是否在桌面端（一体机）全屏展示；与弹窗提醒互斥，二者只能开启一个 */
   fullscreen?: boolean
   /** 发送时是否让一体机自动朗读该通知内容 */
   speak?: boolean

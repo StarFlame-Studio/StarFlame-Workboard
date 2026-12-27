@@ -346,7 +346,7 @@
 
 <script setup lang="ts">
 import logoUrl from '@/assets/logo.svg'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { DEVICE_TOKEN_STORAGE_KEY } from '@starflame/shared'
 import { apiBase, getData, postData } from '@/lib/api'
 import { ADMIN_PANEL_URL } from '@/lib/adminPanel'
@@ -481,7 +481,12 @@ function submitQuickLocal(): void {
 function enterCreatedClass(): void {
   const result = createdClass.value
   if (!result) return
-  const query = new URLSearchParams({ c: result.classCode, k: result.teacherCode, autoAuth: '0' })
+  // 授权码不放进 URL（避免进入历史/日志/Referer），只在当前标签页传递一次
+  sessionStorage.setItem(
+    'sf.bindTeacherCode',
+    JSON.stringify({ classCode: result.classCode, teacherCode: result.teacherCode }),
+  )
+  const query = new URLSearchParams({ c: result.classCode, autoAuth: '0' })
   window.location.href = `/bind?${query.toString()}`
 }
 
@@ -640,10 +645,23 @@ async function submitToken(): Promise<void> {
   }
 }
 
+function onWindowOnline(): void {
+  offline.value = false
+}
+
+function onWindowOffline(): void {
+  offline.value = true
+}
+
 onMounted(() => {
-  window.addEventListener('online', () => { offline.value = false })
-  window.addEventListener('offline', () => { offline.value = true })
+  window.addEventListener('online', onWindowOnline)
+  window.addEventListener('offline', onWindowOffline)
   void loadAppVersion()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('online', onWindowOnline)
+  window.removeEventListener('offline', onWindowOffline)
 })
 </script>
 <style scoped>

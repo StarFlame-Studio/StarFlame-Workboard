@@ -127,22 +127,24 @@ export async function claimQuickClass(claimCode: string, userId: string): Promis
   const code = claimCode.trim()
   if (!code) throw badRequest('请输入绑定码')
 
-  const rows = await db
-    .select({
-      id: classes.id,
-      name: classes.name,
-      ownerId: classes.ownerId,
-      ownerPassport: users.passportUserId,
-    })
-    .from(classes)
-    .leftJoin(users, eq(users.id, classes.ownerId))
-    .where(sql`json_unquote(json_extract(${classes.settings}, '$.claim.code')) = ${code}`)
-    .limit(1)
-  const row = rows[0]
-  if (!row) throw badRequest('绑定码无效或已被使用')
-  if (row.ownerPassport) throw conflict('该班级已绑定后台账号')
+  const result = await db.transaction(async (tx) => {
+    // 事务内锁定班级行，避免两个账号同时认领同一绑定码
+    const rows = await tx
+      .select({
+        id: classes.id,
+        name: classes.name,
+        ownerId: classes.ownerId,
+        ownerPassport: users.passportUserId,
+      })
+      .from(classes)
+      .leftJoin(users, eq(users.id, classes.ownerId))
+      .where(sql`json_unquote(json_extract(${classes.settings}, '$.claim.code')) = ${code}`)
+      .limit(1)
+      .for('update')
+    const row = rows[0]
+    if (!row) throw badRequest('绑定码无效或已被使用')
+    if (row.ownerPassport) throw conflict('该班级已绑定后台账号')
 
-  await db.transaction(async (tx) => {
     // 清掉占位负责人，避免班级成员里残留一个不可登录的账号
     await tx.delete(classMembers).where(and(eq(classMembers.classId, row.id), eq(classMembers.userId, row.ownerId)))
     const existing = await tx
@@ -159,8 +161,9 @@ export async function claimQuickClass(claimCode: string, userId: string): Promis
       .update(classes)
       .set({ ownerId: userId, settings: sql`JSON_REMOVE(${classes.settings}, '$.claim')` })
       .where(eq(classes.id, row.id))
+    return row
   })
-  await writeAudit({ actorType: 'user', actorId: userId, classId: row.id, action: 'class.claim', target: row.id })
+  await writeAudit({ actorType: 'user', actorId: userId, classId: result.id, action: 'class.claim', target: result.id })
 
-  return { classId: row.id, className: row.name }
+  return { classId: result.id, className: result.name }
 }

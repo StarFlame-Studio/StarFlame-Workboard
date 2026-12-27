@@ -852,6 +852,7 @@ export async function downloadUpdate(): Promise<UpdateStatus> {
 /** 界面上手动点「立即安装」也走静默安装，保持行为一致 */
 export function installUpdate(): void {
   if (!app.isPackaged) return
+  if (status.state !== 'downloaded') return
   resetUpdatePopupDismissal()
   // 用户手动点「立即安装」：上课时段也直接装
   scheduleInstall(status.version, true, true)

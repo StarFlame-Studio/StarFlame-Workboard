@@ -275,7 +275,12 @@ onMounted(() => {
         language: 'cn',
         captchaVerifyCallback: async (captchaVerifyParam: string) => {
           const ok = await doSendCode(captchaVerifyParam)
-          return { captchaResult: true, bizResult: ok }
+          if (!ok) {
+            // 发送失败时让滑块回到待验证状态，便于用户重试
+            if (captchaInstance?.reInitCaptcha) captchaInstance.reInitCaptcha()
+            else captchaInstance?.refresh?.()
+          }
+          return { captchaResult: ok, bizResult: ok }
         },
         getInstance: (instance) => {
           captchaInstance = instance

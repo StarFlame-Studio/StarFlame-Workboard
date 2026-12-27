@@ -5,7 +5,7 @@ import { createAdapter } from '@socket.io/redis-adapter'
 import { eq } from 'drizzle-orm'
 import { HEADER_DEVICE_TOKEN } from '@starflame/shared'
 import { db } from '../db/index.js'
-import { classes, devices, users } from '../db/schema.js'
+import { classes, classMembers, devices, users } from '../db/schema.js'
 import { sha256, verifyAccessToken } from '../lib/tokens.js'
 import { logger } from '../logger.js'
 import {
@@ -77,7 +77,8 @@ async function resolveAccess(handshake: {
     return { classIds: [device.classId], label: 'device', deviceId: device.id }
   }
 
-  // 2) 用户 JWT：owner/admin 可看全部班级，teacher 只看自己的
+  // 2) 用户 JWT：超级管理员可看全部；其他账号只能看自己创建或加入的班级，
+  // 与 HTTP 侧 resolveClassId 的权限保持一致。
   if (accessToken) {
     try {
       const payload = verifyAccessToken(accessToken)
@@ -85,12 +86,18 @@ async function resolveAccess(handshake: {
       const user = userRows[0]
       if (!user || user.status !== 'active') return null
 
-      if (user.role === 'owner' || user.role === 'admin') {
+      if (user.role === 'owner') {
         const all = await db.select({ id: classes.id }).from(classes)
         return { classIds: all.map((item) => item.id), label: 'user' }
       }
       const owned = await db.select({ id: classes.id }).from(classes).where(eq(classes.ownerId, user.id))
-      return { classIds: owned.map((item) => item.id), label: 'user' }
+      const joined = await db
+        .select({ id: classes.id })
+        .from(classes)
+        .innerJoin(classMembers, eq(classMembers.classId, classes.id))
+        .where(eq(classMembers.userId, user.id))
+      const ids = new Set([...owned, ...joined].map((item) => item.id))
+      return { classIds: [...ids], label: 'user' }
     } catch {
       return null
     }

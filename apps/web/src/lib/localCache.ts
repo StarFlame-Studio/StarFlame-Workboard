@@ -179,10 +179,10 @@ export function makePendingId(): string {
 export function enqueuePending(classId: string, item: Omit<PendingWrite, 'id' | 'createdAt' | 'tries'>): number {
   const file = readCache()
   const entry = ensureClass(file, classId)
-  entry.pending.push({ ...item, id: makePendingId(), createdAt: new Date().toISOString(), tries: 0 })
-  if (entry.pending.length > MAX_PENDING) {
-    entry.pending.splice(0, entry.pending.length - MAX_PENDING)
+  if (entry.pending.length >= MAX_PENDING) {
+    throw new Error(`离线待同步改动已达上限（${MAX_PENDING} 条），请联网同步或先手动处理后再试`)
   }
+  entry.pending.push({ ...item, id: makePendingId(), createdAt: new Date().toISOString(), tries: 0 })
   writeCache(file)
   return entry.pending.length
 }
@@ -348,6 +348,9 @@ export function upsertSettingsPending(
     writeCache(file)
     return
   }
+  if (entry.pending.length >= MAX_PENDING) {
+    throw new Error(`离线待同步改动已达上限（${MAX_PENDING} 条），请联网同步或先手动处理后再试`)
+  }
   entry.pending.push({
     id: makePendingId(),
     kind: 'settings',
@@ -359,8 +362,5 @@ export function upsertSettingsPending(
     tries: 0,
     settingKey,
   })
-  if (entry.pending.length > MAX_PENDING) {
-    entry.pending.splice(0, entry.pending.length - MAX_PENDING)
-  }
   writeCache(file)
 }
