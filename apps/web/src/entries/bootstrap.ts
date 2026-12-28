@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { VApp } from 'vuetify/components'
 import vuetify from '@/plugins/vuetify'
 import { initDesktopScale } from '@/lib/uiScale'
+import { isDesktop } from '@/lib/platform'
 import { initDeviceMode } from '@/lib/deviceMode'
 import { initGlowPointer } from '@/lib/glowPointer'
 import { setUnauthorizedHandler, startApiBaseWatchdog } from '@/lib/api'
@@ -177,6 +178,11 @@ export function mountPage(PageComponent: Component, options?: { public?: boolean
 
   // 令牌失效时跳到绑定页（多页面下不再用 hash 路由）
   setUnauthorizedHandler(() => {
+    // 桌面端是长期绑定的教室设备：单个接口（如后台同步、白板写入或节点鉴权抖动）
+    // 返回 401 不能自动清掉设备令牌，否则一次偶发错误就会让整机退登。
+    // 桌面端仅在用户主动退出或重置绑定时清理登录态（session.clear）。
+    if (isDesktop) return
+
     const localMode = localStorage.getItem('sf.datasource.mode') === 'local'
     localStorage.removeItem('sf.deviceToken')
     // 本地模式本来就没有登录：某个接口 401 不应该把用户踢回欢迎页
