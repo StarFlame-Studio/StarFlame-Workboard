@@ -113,6 +113,11 @@
           </tr>
         </tbody>
       </v-table>
+      <div class="about-studio">
+        <div class="about-studio-logo-wrap">
+          <img class="about-studio-logo" :src="studioLogoUrl" alt="星焰工作室" />
+        </div>
+      </div>
     </v-card-text>
   </v-card>
 </template>
@@ -161,6 +166,7 @@ function onModeChange(value: unknown): void {
 }
 
 import logoUrl from '@/assets/logo.svg'
+import studioLogoUrl from '@/assets/starflame-studio-logo.png'
 
 const REPO_URL = 'https://github.com/Moonrend/Classworks'
 const CHANNEL_LABEL: Record<string, string> = {
@@ -310,6 +316,27 @@ onBeforeUnmount(() => {
   width: 40px;
   height: 40px;
   border-radius: 12px;
+}
+
+.about-studio {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.about-studio-logo-wrap {
+  max-width: 100%;
+  padding: 14px 20px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.about-studio-logo {
+  display: block;
+  width: 300px;
+  max-width: 100%;
+  height: auto;
 }
 
 .about-link {
