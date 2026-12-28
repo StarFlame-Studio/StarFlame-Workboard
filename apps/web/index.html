@@ -37,6 +37,36 @@
         else if (cardTheme === 'glass') document.documentElement.classList.add('ct-glass')
       } catch (e) {}
     </script>
+    <script>
+      // 根入口先按登录态分流，避免先渲染引导/看板再跳转。
+      // 本地模式不需要登录；教师首次回到根地址先进教师端首页，
+      // 从教师端进入看板后由 sessionStorage 标记放行，避免来回跳。
+      (function () {
+        if ((location.hash || '').indexOf('#/') === 0) return
+        try {
+          var localMode = localStorage.getItem('sf.datasource.mode') === 'local'
+          var token = localStorage.getItem('sf.deviceToken')
+          var role = localStorage.getItem('sf.deviceRole')
+          var target = ''
+          if (!localMode && !token) target = '/welcome'
+          else if (!localMode && token && role === 'teacher') {
+            if (sessionStorage.getItem('sf.teacherHome.visited') !== '1') target = '/home'
+          }
+          if (!target) return
+          var search = location.search || ''
+          if (!/[?&]debug=/.test(search)) {
+            try {
+              if (sessionStorage.getItem('sf.debug') === '1') {
+                search += (search ? '&' : '?') + 'debug=1'
+              }
+            } catch (e) {}
+          }
+          location.replace(target + search)
+        } catch (e) {
+          // 隐私模式下拿不到存储：交给后续 bootstrap 兜底判断
+        }
+      })()
+    </script>
     <link rel="preconnect" href="https://zyapi.starflameleap.com" crossorigin />
     <link rel="dns-prefetch" href="https://zyapi.starflameleap.com" />
     <meta name="author" content="星焰工作室" />
@@ -83,26 +113,7 @@
     <title>星焰作业板</title>
   </head>
   <body>
-    <div id="app">
-      <div class="seo-fallback" style="min-height: 100vh; background: #15120f; padding: 88px 24px; color: #f7f6f4; font-family: 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;">
-        <div style="max-width: 760px; margin: 0 auto;">
-          <img src="./pwa-192.png" width="48" height="48" alt="星焰作业板" style="border-radius: 12px;" />
-          <h1 style="margin: 20px 0 12px; font-size: 32px; line-height: 1.3;">星焰作业板</h1>
-          <p style="margin: 0 0 22px; color: #b8afa6; line-height: 1.8;">
-            星焰作业板是面向教室的作业与看板工具，把今日作业、倒计时、考试安排和通知集中显示在教室大屏上，并支持教师端多设备同步。
-          </p>
-          <nav aria-label="站内导航" style="display: flex; flex-wrap: wrap; gap: 12px 20px;">
-            <a href="/home" style="color: #f0a44b;">教师端首页</a>
-            <a href="/welcome" style="color: #f0a44b;">登录</a>
-            <a href="/list" style="color: #f0a44b;">花名册</a>
-            <a href="/exams" style="color: #f0a44b;">考试看板</a>
-            <a href="/templates" style="color: #f0a44b;">作业模板</a>
-            <a href="/settings" style="color: #f0a44b;">设置</a>
-            <a href="/bind" style="color: #f0a44b;">绑定设备</a>
-          </nav>
-        </div>
-      </div>
-    </div>
+    <div id="app"></div>
     <script type="module" src="/src/entries/board.ts"></script>
   </body>
 </html>
