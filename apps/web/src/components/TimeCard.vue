@@ -601,6 +601,9 @@ onBeforeUnmount(() => {
 }
 
 .countdown-source {
+  /* 单行来源标签：school-meta 默认两端对齐会把唯一子项挤到左侧 */
+  justify-content: flex-end;
+  text-align: right;
   opacity: 0.55;
 }
 
