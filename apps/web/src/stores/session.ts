@@ -35,6 +35,7 @@ export interface LoginResult {
     grade: string | null
     school: string | null
     ownerBound?: boolean
+    claimCode?: string | null
     ownerName?: string | null
   }
 }
@@ -56,6 +57,7 @@ export interface DeviceMe {
     grade: string | null
     school: string | null
     ownerBound?: boolean
+    claimCode?: string | null
     ownerName?: string | null
   }
   settings: Record<string, unknown>

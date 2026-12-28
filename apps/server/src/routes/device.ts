@@ -13,6 +13,7 @@ import { requireDevice } from '../middleware/auth.js'
 import { cached, invalidateDeviceSettings, invalidateDeviceTokens } from '../services/cache.js'
 import { forgetDeviceActivity } from '../services/devicePresence.js'
 import { getClassSchedule, withoutScheduleSettings } from '../services/boardSettings.js'
+import { classBindingState } from '../services/quickClass.js'
 import { ackDeviceCommand } from '../realtime/socket.js'
 
 const router = Router()
@@ -143,6 +144,7 @@ router.post('/login', bindLimiter, validateBody(deviceLoginSchema), async (req, 
         name: targetClass.name,
         grade: targetClass.grade,
         school: targetClass.school,
+        ...classBindingState(targetClass.settings),
       },
     })
   } catch (error) {
@@ -202,6 +204,7 @@ router.get('/me', requireDevice, async (req, res, next) => {
 
     const classSchedule = await getClassSchedule(row.classId)
     const deviceSettings = withoutScheduleSettings(row.deviceSettings as Record<string, unknown> | null)
+    const binding = classBindingState(row.settings)
 
     ok(res, {
       device: {
@@ -219,7 +222,7 @@ router.get('/me', requireDevice, async (req, res, next) => {
         name: row.className,
         grade: row.grade,
         school: row.school,
-        ownerBound: Boolean(row.ownerPassportUserId),
+        ...binding,
         ownerName: row.ownerName ?? null,
       },
         settings: { ...classSchedule, ...deviceSettings },

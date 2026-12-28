@@ -23,6 +23,22 @@ export interface QuickClassResult {
   teacherCode: string
 }
 
+/**
+ * 班级是否仍处在「快速开始后、等待后台认领」的状态。
+ * 以 settings.claim 为准：认领成功后服务端会移除 claim，
+ * 不能再用负责人是否有星焰通行证来判断——后台账号也可能是用户名密码账号。
+ */
+export function classBindingState(settings: unknown): { ownerBound: boolean; claimCode: string | null } {
+  const root = settings && typeof settings === 'object' && !Array.isArray(settings)
+    ? (settings as Record<string, unknown>)
+    : null
+  const claim = root?.claim && typeof root.claim === 'object' && !Array.isArray(root.claim)
+    ? (root.claim as Record<string, unknown>)
+    : null
+  const claimCode = typeof claim?.code === 'string' ? claim.code.trim() : ''
+  return { ownerBound: claimCode.length === 0, claimCode: claimCode || null }
+}
+
 async function uniqueClassCode(): Promise<string> {
   for (let attempt = 0; attempt < 10; attempt += 1) {
     const candidate = newClassCode()

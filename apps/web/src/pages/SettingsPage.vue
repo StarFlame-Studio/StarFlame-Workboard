@@ -174,12 +174,18 @@
             <div class="d-flex flex-wrap align-center ga-2">
               <strong>当前班级尚未绑定后台账号</strong>
               <span class="text-body-2">
-                绑定后才能在后台远程管理本班。在后台「班级管理 → 绑定班级」输入快速开始生成的绑定码即可。
+                绑定后才能在后台远程管理本班。在后台「班级管理 → 绑定班级」输入下方绑定码即可。
               </span>
               <v-btn prepend-icon="mdi-open-in-new" size="small" variant="tonal" @click="openAdminPanelForBinding">
                 打开后台
               </v-btn>
             </div>
+            <div v-if="ownerClaimCode" class="d-flex flex-wrap align-center ga-2 mt-2">
+              <span class="text-body-2">绑定码</span>
+              <code class="owner-bind-code">{{ ownerClaimCode }}</code>
+              <v-btn prepend-icon="mdi-content-copy" size="small" variant="tonal" @click="copyOwnerClaimCode">复制绑定码</v-btn>
+            </div>
+            <p v-else class="text-body-2 mt-2 mb-0">当前班级没有可用的绑定码，请联系超级管理员重新生成。</p>
           </v-alert>
           <data-source-card :provider="String(settings['server.provider'] ?? 'starflame-api')" @provider-changed="(v) => onSettingUpdate('server.provider', v)" />
           <kv-data-card />
@@ -615,9 +621,20 @@ const timeSyncHintText = computed(() => {
 const showOwnerBindingHint = computed(
   () => String(settings['server.provider'] ?? 'starflame-api') === 'starflame-api' && session.classInfo?.ownerBound === false,
 )
+const ownerClaimCode = computed(() => session.classInfo?.claimCode ?? '')
 
 function openAdminPanelForBinding(): void {
   window.open(ADMIN_PANEL_URL, '_blank', 'noopener')
+}
+
+async function copyOwnerClaimCode(): Promise<void> {
+  if (!ownerClaimCode.value) return
+  try {
+    await navigator.clipboard.writeText(ownerClaimCode.value)
+    notify('绑定码已复制')
+  } catch {
+    notify('复制失败，请手动选择绑定码', 'warning')
+  }
 }
 
 function notify(text: string, color = 'success'): void {
@@ -864,8 +881,10 @@ onBeforeUnmount(() => {
 onMounted(async () => {
   window.addEventListener('pagehide', flushOnLeave)
   document.addEventListener('visibilitychange', onVisibilityChange)
-  // 本地模式（未登录）没有 /device/me 可读，直接跳过，避免 401
-  if (!session.classInfo && session.token) {
+  // 每次打开设置页都刷新登录态：登录响应可能早于后台认领，
+  // 只靠本地缓存的 classInfo 会一直把已绑定班级显示成未绑定。
+  // 本地模式/自动离线没有可用的 /device/me，跳过，避免误触发 401。
+  if (session.token && ds.mode === 'starflame' && !ds.offline) {
     try {
       await session.loadMe()
     } catch {
@@ -989,6 +1008,20 @@ onMounted(async () => {
 /* 滚动到底时给左下角常驻版本号留位置，避免最后一行被徽标压住 */
 .settings-root .v-main > .v-container {
   padding-bottom: calc(56px + env(safe-area-inset-bottom));
+}
+
+.owner-bind-code {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.08);
+  font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  user-select: all;
 }
 
 /* 侧边导航独立滚动，避免长列表被截断 */
