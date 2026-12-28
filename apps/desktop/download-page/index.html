@@ -262,8 +262,8 @@
 
     <div class="tips">
       <b>Linux 签名与校验</b><br />
-      AppImage 与 deb 都用「焰火工作室」自签名 GPG 密钥签名（deb 另带内嵌 origin 签名），公钥与校验清单如下：<br />
-      若尚未导入过「焰火工作室」公钥，请先导入下方公钥。<br />
+      AppImage 与 deb 都用工作室自签名 GPG 密钥签名（deb 另带内嵌 origin 签名），公钥与校验清单如下：<br />
+      若尚未导入过该公钥，请先导入下方公钥。<br />
       <code>gpg --import starflame-signing-key.asc</code><br />
       <code>gpg --verify StarflameWorkboard-1.5.1-1029-x64.AppImage.asc StarflameWorkboard-1.5.1-1029-x64.AppImage</code><br />
       <code>sha256sum -c SHA256SUMS</code><br />
@@ -449,14 +449,14 @@
       2. 首次启动后扫码或在设置页填写班级码与授权码完成绑定；<br />
       3. 之后的版本更新会在应用内提示，下载完成后退出应用即自动安装。<br /><br />
       <b>便携版</b>解压到任意文件夹，双击 <code>StarflameWorkboard.exe</code> 即可运行，不写入注册表。<br />
-      安装包已用「焰火工作室」代码签名证书签名；若这台电脑还没信任该证书，Windows 可能提示「已保护你的电脑」，点「更多信息 → 仍要运行」即可。
+      安装包已用工作室代码签名证书签名；若这台电脑还没信任该证书，Windows 可能提示「已保护你的电脑」，点「更多信息 → 仍要运行」即可。
     </div>
 
     <div class="fix">
       <b>应用内更新失败，提示「不是由应用所有者签名」？</b>
       <span>
         现象：检测到新版本后，下载完成后报「not signed by the application owner / 不是由应用所有者签名」。
-        原因是这台电脑还没把「焰火工作室」的代码签名证书加入受信任根。<br />
+        原因是这台电脑还没把该代码签名证书加入受信任根。<br />
         下载下面的 <code>install-cert.bat</code> 与 <code>starflame.cer</code>，放在同一个文件夹里，双击 bat 运行即可
         （<b>无需管理员权限</b>，只写入当前用户；若以管理员运行则对全机生效）。脚本会自动清理失败的更新缓存，
         然后回到「星焰作业板 → 设置 → 关于」点「检查更新」，这次会正常下载并自动安装。<br />
@@ -471,7 +471,7 @@
     </div>
 
     <footer>
-      焰火工作室 · 星焰作业板 1.5.1（构建 1029）<br />
+      © 2022-2027 星焰工作室 · 星焰作业板 1.5.1（构建 1029）<br />
       <a href="/">返回网页版</a>
     </footer>
 

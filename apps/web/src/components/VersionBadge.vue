@@ -16,7 +16,7 @@
           <img alt="星焰作业板" class="version-mark" :src="logoUrl" />
         </template>
         <v-card-title class="text-h6">版本信息</v-card-title>
-        <v-card-subtitle>星焰作业板 · 焰火工作室</v-card-subtitle>
+        <v-card-subtitle>星焰作业板 · 星焰工作室</v-card-subtitle>
       </v-card-item>
 
       <v-card-text class="version-body">

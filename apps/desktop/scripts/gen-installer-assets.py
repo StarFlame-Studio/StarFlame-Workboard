@@ -29,7 +29,7 @@ BG = "#100F0B"
 TEXT = "#F7E9DC"
 MUTED = "#A9968A"
 ACCENT = "#FF8A3D"
-FONT = "WenQuanYi Zen Hei"
+FONT = "'Noto Sans SC', 'WenQuanYi Zen Hei', 'Microsoft YaHei', sans-serif"
 
 LOGO = """<g transform="translate({x} {y}) scale({s})">
   <rect width="64" height="64" rx="15" fill="#1A1310"/>
@@ -78,7 +78,7 @@ def sidebar_svg():
         y += 62
     p.append('<rect x="0" y="%d" width="%d" height="96" fill="#191410"/>' % (h - 96, w))
     p.append('<rect x="0" y="%d" width="6" height="96" fill="url(#bar)"/>' % (h - 96))
-    p.append('<text x="30" y="%d" font-family="%s" font-size="26" fill="%s">焰火工作室</text>'
+    p.append('<text x="30" y="%d" font-family="%s" font-size="26" fill="%s">星焰工作室</text>'
              % (h - 54, FONT, MUTED))
     p.append('<text x="30" y="%d" font-family="%s" font-size="22" fill="#6E635A">'
              'Windows 7 SP1 及以上</text>' % (h - 22, FONT))
@@ -97,7 +97,7 @@ def header_svg():
     p.append('<text x="158" y="88" font-family="%s" font-size="38" font-weight="bold" '
              'fill="%s" letter-spacing="1">星焰作业板</text>' % (FONT, TEXT))
     p.append('<text x="159" y="126" font-family="%s" font-size="22" fill="%s">'
-             '焰火工作室 · 安装程序</text>' % (FONT, MUTED))
+             '星焰工作室 · 安装程序</text>' % (FONT, MUTED))
     p.append('<rect x="0" y="%d" width="%d" height="3" fill="url(#bar)"/>' % (h - 3, w))
     p.append("</svg>")
     return "".join(p)

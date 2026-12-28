@@ -46,7 +46,7 @@ export default defineConfig({
               display: 'fullscreen',
               start_url: './',
               // 部分平台（Chrome 商店列表、桌面安装器信息）会读取开发者/发布者信息
-              ...({ developer: { name: '焰火工作室' }, publisher: '焰火工作室' } as Record<string, unknown>),
+              ...({ developer: { name: '星焰工作室' }, publisher: '星焰工作室' } as Record<string, unknown>),
               icons: [
                 { src: 'pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
                 { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

@@ -24,7 +24,7 @@
 ;; 所以选盘页拼出来的路径，最后一段必须是 ${APP_FILENAME} 本身（见 sfPathCompose）。
 ; ---- 欢迎页 / 完成页文案（暗色 MUI 页面，不重复造页） ----
 !define MUI_WELCOMEPAGE_TITLE "星焰作业板 安装程序"
-!define MUI_WELCOMEPAGE_TEXT "$\r$\n  感谢使用 星焰作业板 —— 面向班级一体机。$\r$\n$\r$\n  安装程序会带你完成三步：$\r$\n  确认安装位置、选择安装选项、复制文件。$\r$\n$\r$\n  整个过程约需 1 分钟，无需联网。$\r$\n$\r$\n  发布者：焰火工作室"
+!define MUI_WELCOMEPAGE_TEXT "$\r$\n  感谢使用 星焰作业板 —— 面向班级一体机。$\r$\n$\r$\n  安装程序会带你完成三步：$\r$\n  确认安装位置、选择安装选项、复制文件。$\r$\n$\r$\n  整个过程约需 1 分钟，无需联网。$\r$\n$\r$\n  发布者：星焰工作室"
 !define MUI_FINISHPAGE_TITLE "星焰作业板 已安装完成"
 ; eb 的完成页会自动定义 MUI_FINISHPAGE_RUN（「立即运行」复选框），此时正文区只有 40u 高，
 ; 文案必须压在 3 行以内，否则会被裁掉。
@@ -80,6 +80,7 @@ Var sfPath           ; 选中项对应的目标目录
 ; 有该键即说明是升级安装，此时以实际的 Run 键 / 任务栏快捷方式为准。
 !macro sfLoadPreviousChoices
   StrCpy $SF_UPDATING "0"
+  ; 注册表键沿用历史名称，确保旧版安装器升级时仍能读到自启/任务栏选项。
   ReadRegStr $0 HKCU "Software\焰火工作室\${APP_EXECUTABLE_FILENAME}" "installAutostart"
   ${If} $0 != ""
     StrCpy $SF_UPDATING "1"

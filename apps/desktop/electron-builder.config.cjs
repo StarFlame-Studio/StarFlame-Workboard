@@ -29,7 +29,7 @@ function signWithOssl(config) {
     'sign',
     '-pkcs12', pfx,
     '-pass', pass,
-    '-n', '焰火工作室',
+    '-n', '星焰工作室',
     '-i', 'https://zy.starflameleap.com',
     '-h', config.hash === 'sha1' ? 'sha1' : 'sha256',
     '-in', file,
@@ -49,7 +49,7 @@ const signOptions = hasCert
   ? {
       certificateFile: CERT_FILE,
       certificatePassword: process.env.SF_CERT_PASSWORD || '',
-      publisherName: '焰火工作室',
+      publisherName: '星焰工作室',
       signingHashAlgorithms: ['sha256'],
       rfc3161TimeStampServer: 'http://timestamp.digicert.com',
       sign: signWithOssl,
@@ -61,7 +61,7 @@ module.exports = {
   productName: '星焰作业板',
   // 可执行文件名保持 ASCII，避免中文路径在部分老系统上出问题
   executableName: 'StarflameWorkboard',
-  copyright: 'Copyright © 2026 焰火工作室',
+  copyright: 'Copyright © 2022-2027 星焰工作室',
   electronVersion: ch.electronVersion,
   // 每个通道独立输出目录，避免 ia32 产物互相覆盖
   directories: { output: 'release/' + channel, buildResources: 'build' },
@@ -131,7 +131,7 @@ module.exports = {
   },
   deb: {
     // deb 必须带 Maintainer（邮箱），这里显式给，避免依赖 package.json 的 author.email
-    maintainer: '焰火工作室 <dev@starflameleap.com>',
+    maintainer: '星焰工作室 <dev@starflameleap.com>',
     priority: 'optional',
     // 中文 productName 不能直接当 Debian 包名，这里固定 ASCII 小写
     packageName: 'starflame-workboard',

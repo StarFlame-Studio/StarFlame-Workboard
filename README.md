@@ -440,7 +440,7 @@ node apps/desktop/scripts/build-bootstrap.mjs
 
 - 欢迎提交 Issue / PR；改动较大时请先开 Issue 讨论。
 - 开发约定：修改共享类型或校验时同步更新 `packages/shared` 并重新构建；发版遵循[版本号规则](#14-版本号规则)。
-- **许可证**：[AGPL-3.0](LICENSE)。Copyright © 2022-2026 焰火工作室（StarFlame Studio）；原项目 Classworks 版权归其作者所有。
+- **许可证**：[AGPL-3.0](LICENSE)。Copyright © 2022-2027 星焰工作室（StarFlame Studio）；原项目 Classworks 版权归其作者所有。
 - 本项目基于 AGPL-3.0 开源：分发修改版（包括通过修改后的服务端对外提供网络服务，按 AGPL 语义视同分发）时，需公开相应的源代码。
 - 闭源商业场景请通过官网联系维护者获取授权。
 

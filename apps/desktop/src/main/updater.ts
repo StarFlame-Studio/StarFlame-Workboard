@@ -265,7 +265,7 @@ export function getUpdateStatus(): UpdateStatus {
 /**
  * 关闭 electron-updater 内置的 Authenticode 校验。
  *
- * 我们用的是自签名证书（CN=焰火工作室），用户机器没把这个根证书装进「受信任的根证书颁发机构」，
+ * 我们用的是自签名证书（证书主体仍为历史名称），用户机器没把这个根证书装进「受信任的根证书颁发机构」，
  * Windows 的 Get-AuthenticodeSignature 会返回非 Valid 状态，electron-updater 随即以
  * ERR_UPDATER_INVALID_SIGNATURE 拒绝安装——这正是 1.0.0 → 1.1.0 更新报错的原因。
  * 更新包的完整性由 latest.yml 里的 sha512 + HTTPS 保证，签名只用于标识发布者，

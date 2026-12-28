@@ -62,7 +62,7 @@ InstallColors ${SF_TEXT} ${SF_BG}
 InstProgressFlags smooth colored
 
 ; 底部品牌条文字（MUI 用 $(^Branding) 渲染，BrandingText 正是它的来源）
-BrandingText "星焰作业板 · 焰火工作室"
+BrandingText "星焰作业板 · 星焰工作室"
 
 ;---------------------------------------------------------------
 ; 五、nsDialogs 自绘控件着色宏

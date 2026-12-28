@@ -22,7 +22,7 @@
         </div>
       </div>
       <div class="text-caption text-medium-emphasis">
-        安装包由「焰火工作室」自签名（未购买权威证书），Windows 若提示「已保护你的电脑」，点「更多信息 → 仍要运行」即可。
+        安装包由「星焰工作室」自签名（未购买权威证书），Windows 若提示「已保护你的电脑」，点「更多信息 → 仍要运行」即可。
       </div>
     </div>
   </settings-card>

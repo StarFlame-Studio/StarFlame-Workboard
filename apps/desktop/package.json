@@ -6,7 +6,7 @@
   "homepage": "https://zy.starflameleap.com",
   "desktopName": "starflame-workboard.desktop",
   "author": {
-    "name": "焰火工作室"
+    "name": "星焰工作室"
   },
   "main": "dist/main/index.js",
   "scripts": {

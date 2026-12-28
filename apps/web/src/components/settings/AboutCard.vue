@@ -22,7 +22,7 @@
               二次开发（原作者 孙悟元）
             </td>
           </tr>
-          <tr><td class="text-medium-emphasis label-cell">作者</td><td>焰火工作室</td></tr>
+          <tr><td class="text-medium-emphasis label-cell">作者</td><td>星焰工作室</td></tr>
           <tr>
             <td class="text-medium-emphasis label-cell">开源仓库</td>
             <td>
