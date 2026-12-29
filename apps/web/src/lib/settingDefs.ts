@@ -32,6 +32,8 @@ export const SETTING_DEFS: SettingDef[] = [
   // ---- 显示 display.* ----
   { key: 'theme.mode', title: '主题模式', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-theme-light-dark', type: 'select', default: 'dark', local: true,
     options: [{ title: '明亮', value: 'light' }, { title: '暗黑', value: 'dark' }] },
+  { key: 'theme.app', title: '应用主题', icon: 'mdi-palette-outline', type: 'select', default: 'default', local: true,
+    options: [{ title: '默认', value: 'default' }, { title: '2027年元旦', value: 'new-year-2027' }] },
   // 卡片主题是「这台设备看起来怎样」，属于本机设置：
   // 不同设备屏幕/显卡差异大，参数同步到云端只会互相覆盖，所以不加进班级设置。
   { key: 'theme.card', title: '卡片主题', desc: '本机设置，不同步云端（每台设备各自生效）', icon: 'mdi-palette-outline', type: 'select', default: 'glass',

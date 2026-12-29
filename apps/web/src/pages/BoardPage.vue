@@ -39,6 +39,10 @@
 
   <!-- 液态玻璃的共享折射画布：整块看板一个 WebGL 上下文。
        必须常驻且放在背景条件块之外，块内 v-if 变化会卸载重建 → 上下文丢失。 -->
+  <div v-if="newYear" class="year-sky" aria-hidden="true">
+    <NewYearArt :white="bg.enabled" />
+    <NewYearArt :white="bg.enabled" />
+  </div>
   <GlassSceneLayer />
 
   <v-app-bar
@@ -55,6 +59,7 @@
         <span class="board-overline" :title="className || '星焰作业板'">{{ className || '星焰作业板' }}</span>
         <h1 class="board-heading" :title="titleText">{{ compact && !isToday ? '历史作业' : titleText }}</h1>
       </span>
+      <NewYearArt v-if="newYear && !bg.enabled" class="year-bar" />
     </v-app-bar-title>
 
     <v-spacer />
@@ -413,6 +418,7 @@
                 <span class="wall-dot" :style="{ background: card.color }" />
                 <span class="wall-name">{{ card.name }}</span>
                 <v-spacer />
+                <NewYearArt v-if="newYear" :white="bg.enabled" />
                 <v-icon v-if="!isReadOnly" class="wall-edit" size="small">{{ card.content ? 'mdi-pencil-outline' : 'mdi-plus' }}</v-icon>
               </header>
               <div class="wall-body" :style="contentStyle">
@@ -506,6 +512,7 @@
       </div>
 
       <homework-grid
+        :year-art="newYear ? (bg.enabled ? 'white' : 'color') : undefined"
         :bell="bellOffsetConfig"
         :card-hover-effect="cardHoverSetting"
         :clock12h="clock12h"
@@ -986,6 +993,7 @@ import {
 } from '@/lib/boardLayout'
 import HomeActions from '@/components/home/HomeActions.vue'
 import ThemeIntroCard from '@/components/home/ThemeIntroCard.vue'
+import NewYearArt from '@/components/home/NewYearArt.vue'
 import AttendanceSidebar from '@/components/attendance/AttendanceSidebar.vue'
 import AttendanceManagementDialog from '@/components/attendance/AttendanceManagementDialog.vue'
 import HomeworkEditDialog from '@/components/HomeworkEditDialog.vue'
@@ -1820,6 +1828,7 @@ const hidePwaCardSetting = computed(() => boolSetting(settings.value, 'pwa.hideI
  * 一体机的 settings 只取云端值、不合并 localSettings，所以这里直接读本机存储；
  * 设置 → 显示 里重新打开后，回到看板即恢复（同一份 localSettings）。
  */
+const newYear = computed(() => localSettings.value['theme.app'] === 'new-year-2027')
 const showThemeIntroCard = computed(() => localSettings.value['display.showThemeIntroCard'] !== false)
 function closeThemeIntroCard(): void {
   writeLocalSetting('display.showThemeIntroCard', false)
@@ -3663,6 +3672,12 @@ onBeforeUnmount(() => {
     margin-inline-end: 4px;
   }
 }
+
+.year-sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+.year-sky .year-art { position: absolute; width: clamp(180px, 26vw, 460px); opacity: .24; }
+.year-sky > :first-child { top: 12%; right: 2%; transform: rotate(9deg); }
+.year-sky > :last-child { bottom: 5%; left: 2%; transform: rotate(-9deg); }
+.year-bar.year-art { width: 94px; max-width: 28%; margin-left: 8px; }
 
 .bg-image,.bg-overlay,.bg-video {
   position: fixed;

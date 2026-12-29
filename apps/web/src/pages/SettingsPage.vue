@@ -298,8 +298,16 @@
           </settings-card>
         </template>
 
-        <!-- 主题（自定义背景 + 卡片材质） -->
+        <!-- 主题 -->
         <template v-else-if="activeTab === 'theme'">
+          <settings-card icon="mdi-palette-outline" title="应用主题" subtitle="仅在本机生效。开启自定义壁纸后，元旦装饰改为白色，顶栏保持原样。">
+            <v-btn-toggle mandatory color="primary" variant="outlined" :model-value="settings['theme.app'] ?? 'default'"
+              @update:model-value="onSettingUpdate('theme.app', $event)">
+              <v-btn v-for="option in appThemes" :key="option.value" :value="option.value">
+                <NewYearArt v-if="option.value === 'new-year-2027'" class="mr-2" />{{ option.title }}
+              </v-btn>
+            </v-btn-toggle>
+          </settings-card>
           <background-settings-card :model="settings" @save="saveAll" @update="onSettingUpdate" />
           <card-theme-card :model="settings" @update="onSettingUpdate" />
         </template>
@@ -379,6 +387,7 @@ import TeacherListCard from '@/components/settings/TeacherListCard.vue'
 import SettingsLinkGenerator from '@/components/settings/SettingsLinkGenerator.vue'
 import BackgroundSettingsCard from '@/components/settings/BackgroundSettingsCard.vue'
 import CardThemeCard from '@/components/settings/CardThemeCard.vue'
+import NewYearArt from '@/components/home/NewYearArt.vue'
 import NotificationSoundCard from '@/components/settings/NotificationSoundCard.vue'
 import DesktopNoticeCard from '@/components/settings/DesktopNoticeCard.vue'
 import DesktopFloatingCard from '@/components/settings/DesktopFloatingCard.vue'
@@ -447,7 +456,7 @@ const snack = reactive({ show: false, text: '', color: 'success' })
 const tabGroups = [
   { label: '常用', note: '', items: [
     { title: '设置首页', icon: 'mdi-home', value: 'index', hint: '保存、教程与设备绑定' },
-    { title: '主题', icon: 'mdi-image', value: 'theme', hint: '卡片主题、磨砂玻璃与壁纸' },
+    { title: '主题', icon: 'mdi-image', value: 'theme', hint: '应用主题、卡片材质与壁纸' },
     { title: '显示', icon: 'mdi-eye', value: 'display', hint: '深浅模式与看板显示项目' },
     { title: '编辑', icon: 'mdi-pencil', value: 'edit', hint: '作业保存与编辑行为' },
   ] },
@@ -703,6 +712,8 @@ function onThemeChange(value: unknown): void {
   themeMode.value = mode
   applyTheme(mode)
 }
+
+const appThemes = SETTING_DEFS.find(def => def.key === 'theme.app')?.options?.map(({ title, value }) => ({ title, value: String(value) }))
 
 function onSettingUpdate(key: string, value: unknown): void {
   settings[key] = value

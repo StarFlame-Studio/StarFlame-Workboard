@@ -143,7 +143,9 @@
           @click="handleCardClick('dialog', item.key)"
         >
           <LiquidGlass />
-          <v-card-title class="sf-subject-title">{{ item.name }}</v-card-title>
+          <v-card-title class="sf-subject-title">
+            <NewYearArt v-if="yearArt" class="year-corner" :white="yearArt === 'white'" />{{ item.name }}
+          </v-card-title>
           <v-card-text class="sf-body" :style="scaledContentStyle(item.key)">
             <div v-for="(text, lineIndex) in linesOf(item.key)" :key="lineIndex" class="sf-body-line">
               {{ text }}
@@ -262,6 +264,7 @@ import MultiDayWeatherCard from '@/components/home/MultiDayWeatherCard.vue'
 import RealtimeWeatherCard from '@/components/home/RealtimeWeatherCard.vue'
 import WhiteboardCard from '@/components/home/WhiteboardCard.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
+import NewYearArt from './NewYearArt.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 
 import type { GridItem } from '@/types/board'
@@ -290,6 +293,7 @@ const props = withDefaults(
     isReadOnly?: boolean
     contentStyle?: Record<string, string>
     highlightedCards?: Record<string, boolean>
+    yearArt?: 'white' | 'color'
     fontScale?: number
     clock12h?: boolean
     weekly?: Record<string, { start: string; end: string; endBoarding?: string | null } | null>
@@ -597,6 +601,7 @@ function linesOf(key: string): string[] {
 
 <style scoped>
 /* ===== 作业卡片科目名：两端都放大，作为卡片的主视觉信息 ===== */
+.year-corner { float: right; max-width: 24%; margin: .12em 0 0 6px; }
 .sf-subject-title {
   font-size: calc(var(--fs-display) * var(--card-font-scale, 1)) !important;
   font-weight: 700;
