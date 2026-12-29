@@ -37,7 +37,7 @@ const api = {
     ipcRenderer.invoke(
       'floating:drag-end',
       Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined,
-    ) as Promise<{ corner: FloatingInit['corner']; clicked: boolean }>,
+    ) as Promise<{ clicked: boolean }>,
   cancelDrag: () => ipcRenderer.send('floating:drag-cancel'),
   action: (kind: string, subjectId?: string) =>
     ipcRenderer.invoke('floating:action', { kind, subjectId }) as Promise<boolean>,
