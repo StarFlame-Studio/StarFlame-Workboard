@@ -1,7 +1,8 @@
 <template>
   <div class="floating-toolbar-container">
     <v-slide-y-transition>
-      <v-card :class="{ 'toolbar-expanded': isExpanded }" class="floating-toolbar" elevation="4" rounded="xl">
+      <v-card :class="{ 'toolbar-expanded': isExpanded, 'has-sheep': newYear }" class="floating-toolbar" elevation="4" rounded="xl">
+        <img v-if="newYear" class="toolbar-sheep" src="@/assets/new-year-sheep.svg" alt="" draggable="false" />
         <LiquidGlass :radius="24" />
         <v-btn-group class="toolbar-buttons" variant="text">
           <v-btn v-ripple class="toolbar-btn" icon="mdi-chevron-left" title="查看昨天" variant="text" @click="$emit('prev-day')" />
@@ -60,6 +61,7 @@ import LiquidGlass from './ui/LiquidGlass.vue'
 
 withDefaults(
   defineProps<{
+    newYear?: boolean
     loading?: boolean
     unreadCount?: number
     selectedDate: Date | string
@@ -122,6 +124,17 @@ function handleDateSelect(value: unknown): void {
   justify-content: center;
   padding: 0 4px;
   pointer-events: auto;
+}
+
+.floating-toolbar.has-sheep { overflow: visible; }
+.toolbar-sheep {
+  position: absolute;
+  width: 38px;
+  bottom: calc(100% - 6px);
+  left: 12%;
+  transform: rotate(-8deg);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .floating-toolbar:hover {

@@ -35,6 +35,7 @@
             {{ actionLabel(action) }}
           </v-btn>
         </LiquidGlassPill>
+        <img v-if="sheepIds.includes(action.id)" class="action-sheep" src="@/assets/new-year-sheep.svg" alt="" draggable="false" />
         <span v-if="editing" class="action-edit-mark" aria-hidden="true">
           <span v-if="isActionVisible(action.id)" class="action-edit-minus"></span>
           <v-icon v-else size="18">mdi-plus-circle-outline</v-icon>
@@ -85,6 +86,7 @@ const ALL_ACTION_KEYS = ACTIONS.map((action) => action.key)
 
 const props = withDefaults(
   defineProps<{
+    newYear?: boolean
     synced?: boolean
     loadingUpload?: boolean
     showRandomPickerButton?: boolean
@@ -175,6 +177,13 @@ const displayActions = computed<ActionDef[]>(() => {
     .map((id) => actionById(id))
     .filter((action): action is ActionDef => Boolean(action) && availableSet.value.has(action!.id))
 })
+
+// 每次挂载只抽一次优先级，按钮排序、同步状态变化不会重新抽签。
+const sheepOrder = ACTIONS.map(({ id }) => ({ id, rank: Math.random() }))
+  .sort((a, b) => a.rank - b.rank).map(({ id }) => id)
+const sheepIds = computed<ActionId[]>(() => props.newYear && !props.editing
+  ? sheepOrder.filter(id => availableSet.value.has(id) && isActionVisible(id)).slice(0, 2)
+  : [])
 
 function actionIcon(action: ActionDef): string {
   if (action.id === 'fullscreen') {
@@ -334,6 +343,16 @@ watch(
   display: inline-flex;
   flex: none;
   border-radius: 999px;
+}
+
+.action-sheep {
+  position: absolute;
+  width: 28px;
+  top: -13px;
+  right: 3px;
+  transform: rotate(10deg);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .action-item.is-editing {

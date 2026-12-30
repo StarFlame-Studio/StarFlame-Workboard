@@ -442,6 +442,7 @@
       </div>
 
       <home-actions
+        :new-year="newYear"
         :available-action-ids="toolbarAvailableActions"
         :editing="layoutEditing"
         :is-fullscreen="isFullscreen"
@@ -542,6 +543,7 @@
       />
 
       <home-actions
+        :new-year="newYear"
         :available-action-ids="toolbarAvailableActions"
         :editing="layoutEditing"
         :is-fullscreen="isFullscreen"
@@ -684,6 +686,7 @@
   />
 
   <floating-toolbar
+    :new-year="newYear"
     :is-today="isToday"
     :loading="board.loading"
     :selected-date="selectedDateObj"
