@@ -35,7 +35,7 @@
             {{ actionLabel(action) }}
           </v-btn>
         </LiquidGlassPill>
-        <img v-if="sheepIds.includes(action.id)" class="action-sheep" src="@/assets/new-year-sheep.svg" alt="" draggable="false" />
+        <NewYearSheep v-if="sheepIds.includes(action.id)" class="action-sheep" />
         <span v-if="editing" class="action-edit-mark" aria-hidden="true">
           <span v-if="isActionVisible(action.id)" class="action-edit-minus"></span>
           <v-icon v-else size="18">mdi-plus-circle-outline</v-icon>
@@ -54,6 +54,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import NewYearSheep from './NewYearSheep.vue'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 import {
   addCardToLayout,
@@ -351,7 +352,6 @@ watch(
   top: -13px;
   right: 3px;
   transform: rotate(10deg);
-  pointer-events: none;
   z-index: 2;
 }
 
