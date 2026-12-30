@@ -3608,7 +3608,7 @@ onBeforeUnmount(() => {
 }
 
 .board-title {
-  flex: 0 0 auto!important;
+  flex: 0 1 auto!important;
   min-width: 0!important;
   display: flex;
   align-items: center;
@@ -3685,11 +3685,19 @@ onBeforeUnmount(() => {
   }
 }
 
-.year-sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
-.year-sky .year-art { position: absolute; width: clamp(180px, 26vw, 460px); opacity: .24; }
-.year-sky > :first-child { top: 12%; right: 2%; transform: rotate(9deg); }
-.year-sky > :last-child { bottom: 5%; left: 2%; transform: rotate(-9deg); }
-.year-bar.year-art { width: 94px; max-width: 28%; margin-left: 8px; }
+.year-sky {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  --art-width: min(clamp(180px, 26vw, 460px), 50vh, 80vw);
+  /* 绕中心旋转 9°，上下各预留半幅宽度 × sin(9°) 和少量留白。 */
+  --art-inset: calc(var(--art-width) * .08 + 4px);
+}
+.year-sky .year-art { position: absolute; width: var(--art-width); opacity: .24; }
+.year-sky > :first-child { top: max(12%, 64px + var(--art-inset)); right: 2%; transform: rotate(9deg); }
+.year-sky > :last-child { bottom: max(5%, var(--art-inset)); left: 2%; transform: rotate(-9deg); }
+.year-bar.year-art { flex: none; width: 94px; max-width: 28%; margin-left: 8px; }
 
 .bg-image,.bg-overlay,.bg-video {
   position: fixed;
@@ -4069,10 +4077,13 @@ onBeforeUnmount(() => {
 }
 
 .wall-name {
+  overflow-wrap: anywhere;
   font-size: var(--fs-base);
   font-weight: 700;
   letter-spacing: .02em;
 }
+
+.wall-card-head .year-art { flex: none; max-width: 36%; }
 
 .wall-edit {
   color: var(--text-2);

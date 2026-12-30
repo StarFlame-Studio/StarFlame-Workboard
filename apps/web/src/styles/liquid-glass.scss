@@ -111,6 +111,8 @@ html.ct-liquid:is(.v-theme--dark, :has(.v-theme--dark)) {
 
    通知卡 / 卡片主题介绍卡 / 教程卡是本仓库新增的玻璃宿主，材质与其它卡片完全一致。 */
 $lg-cards:
+  // 浮动栏需留在文档流中，撑开 .toolbar-anchor 才能按实际宽高居中、贴底。
+  '.floating-toolbar.v-card.v-card',
   '.grid-item > .v-card.v-card',
   '.empty-subject-card.v-card.v-card',
   '.time-card.v-card.v-card',
@@ -155,13 +157,6 @@ $lg-pills:
   }
 }
 
-/* 底栏（浮动工具栏）：靠 absolute + translateX(-50%) 居中，
-   混入里的 position: relative 会让它飞走，所以套完皮肤后必须还原定位。 */
-html.ct-liquid .floating-toolbar.v-card.v-card {
-  @include lg.surface;
-  position: absolute;
-}
-
 /* 角标：左下角版本号 / 右下角备案号。
    它们本身是 fixed，混入里的 relative 会打乱定位，所以后面还原。 */
 html.ct-liquid .board-corner-badge {
@@ -181,16 +176,6 @@ html.ct-liquid .board-corner-badge {
     position: relative;
     z-index: 1;
   }
-}
-
-/* 浮动工具栏（底栏）不在 $lg-cards 白名单里：它只套了 lg.surface 皮肤，
-   没有上面的抬升规则，玻璃层实际压在了 .v-btn-group 的图标之上。
-   这里补一条同款抬升；工具栏自身的 absolute 居中不受影响。 */
-html.ct-liquid
-  .floating-toolbar.v-card.v-card
-  > :not(.lg-layer):not(.v-card__loader):not(.v-card__image):not(.v-card__overlay):not(.v-card__underlay) {
-  position: relative;
-  z-index: 1;
 }
 
 /* Vuetify 的 tonal/flat 变体会把颜色画在子元素 underlay 上，那层会盖住玻璃，
