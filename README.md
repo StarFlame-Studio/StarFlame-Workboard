@@ -1,7 +1,7 @@
 # 星焰作业板 · StarFlame Workboard
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.5.1-orange.svg)](https://github.com/StarFlame-Studio/StarFlame-Workboard/releases)
+[![Version](https://img.shields.io/badge/version-1.5.2-orange.svg)](https://github.com/StarFlame-Studio/StarFlame-Workboard/releases)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](https://nodejs.org)
 [![Platform](https://img.shields.io/badge/desktop-Windows%20%7C%20Linux-0078D4.svg)](https://zy.starflameleap.com/download/)
 
@@ -385,12 +385,12 @@ node apps/desktop/scripts/build-bootstrap.mjs
 
 ## 14. 版本号规则
 
-- 版本号单一来源：`packages/shared/src/constants.ts` 中的 `APP_VERSION`（语义版本，如 `1.5.1`）与 `APP_VERSION_CODE`（四位数字构建号，当前 `1030`）。
+- 版本号单一来源：`packages/shared/src/constants.ts` 中的 `APP_VERSION`（语义版本，如 `1.5.2`）与 `APP_VERSION_CODE`（四位数字构建号，当前 `1031`）。
 - 发版时同步更新：
   - `packages/shared/src/constants.ts` 的 `APP_VERSION` / `APP_VERSION_CODE`
   - `apps/desktop/package.json` 的 `version`
   - `apps/web/src/lib/changelog.ts` 中的更新日志
-- 规则：`APP_VERSION_CODE` 必须为四位数字且每次发版严格递增；从 v1.2.0 = 1010 起递增（1.5.1 = 1030）。桌面端更新器按构建号判断新旧，不递增就不会收到更新。
+- 规则：`APP_VERSION_CODE` 必须为四位数字且每次发版严格递增；从 v1.2.0 = 1010 起递增（1.5.2 = 1031）。桌面端更新器按构建号判断新旧，不递增就不会收到更新。
 - 桌面端通过 `app.getVersion()` 读取版本，经 `apps/web/src/lib/appVersion.ts` 的 `loadAppVersion()` 注入；网页端使用构建时注入的常量。
 - 桌面端构建会用 `apps/desktop/scripts/build-renderer.mjs` 强制重建 shared；网页端 `prebuild` 会校验 shared 是否已构建。
 
