@@ -1,0 +1,52 @@
+name: Build Windows 64-bit 1032
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+      ELECTRON_BUILDER_BINARIES_MIRROR: https://npmmirror.com/mirrors/electron-builder-binaries/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: {version: 12.18.0, run_install: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24, cache: pnpm, cache-dependency-path: pnpm-lock.yaml}
+      - name: Install and build source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm --filter @starflame/shared build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node apps/desktop/scripts/pack.mjs win10-x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build 1032 bootstrap from edited installer source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:MAKENSIS) {
+            $found = Get-ChildItem "$env:LOCALAPPDATA\electron-builder\Cache" -Recurse -Filter makensis.exe | Select-Object -First 1 -ExpandProperty FullName
+            if ($found) { $env:MAKENSIS = $found }
+          }
+          if (-not $env:MAKENSIS) {
+            choco install nsis -y --no-progress
+            $env:MAKENSIS = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          }
+          node apps/desktop/scripts/build-bootstrap.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.5.2-1032
+          path: |
+            apps/desktop/release/bootstrap/StarflameWorkboard-Setup-1.5.2-1032-1032.exe
+            apps/desktop/release/win10-x64/*.exe
+            apps/desktop/release/win10-x64/*.blockmap
+            apps/desktop/release/win10-x64/latest.yml
+          if-no-files-found: error
+          retention-days: 14
