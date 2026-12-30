@@ -259,3 +259,54 @@ export async function clearLocalSettings(): Promise<void> {
   }
   for (const key of LARGE_KEYS) await idbDelete(key)
 }
+
+// 每台设备在两个北京时间边界各切一次。标记不属于设置，避免手动改选后刷新又被覆盖。
+function startNewYearTheme(): void {
+  const start = Date.parse('2026-12-30T00:00:00+08:00')
+  const end = Date.parse('2027-01-06T00:00:00+08:00')
+  const marker = 'sf.themeSchedule.2027'
+  const key = 'theme.app'
+  let applied = ''
+  let timer: number | undefined
+
+  function syncTheme() {
+    try {
+      const theme = JSON.parse(localStorage.getItem(PREFIX + key) ?? '"default"')
+      if (theme !== localSettings.value[key] && (theme === 'default' || theme === 'new-year-2027')) {
+        localSettings.value = { ...localSettings.value, [key]: theme }
+      }
+    } catch { /* 本机存储不可用时保留当前页面的选择 */ }
+  }
+
+  function check() {
+    window.clearTimeout(timer)
+    const now = Date.now()
+    const theme = now < start ? '' : now < end ? 'new-year-2027' : 'default'
+    if (theme && applied !== theme) {
+      applied = theme
+      let saved: string | null = null
+      try { saved = localStorage.getItem(marker) } catch { /* 仅本页生效 */ }
+      if (saved === theme) {
+        syncTheme()
+      } else {
+        writeLocalSetting(key, theme)
+        try {
+          if (localStorage.getItem(PREFIX + key) === JSON.stringify(theme)) localStorage.setItem(marker, theme)
+        } catch { /* 存储受限时由 applied 防止重复覆盖 */ }
+      }
+    }
+    if (now < end) {
+      timer = window.setTimeout(check, Math.min((now < start ? start : end) - now, 86400000))
+    }
+  }
+
+  check()
+  window.addEventListener('storage', event => {
+    if (event.key === PREFIX + key) syncTheme()
+  })
+  window.addEventListener('pageshow', check)
+  window.addEventListener('focus', check)
+  document.addEventListener('visibilitychange', check)
+}
+
+if (typeof window !== 'undefined') startNewYearTheme()
