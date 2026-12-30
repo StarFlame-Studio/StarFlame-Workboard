@@ -8,7 +8,7 @@
       <template #prepend>
         <v-btn aria-label="返回看板" icon="mdi-arrow-left" title="返回看板" variant="text" @click="go('board')" />
       </template>
-      <v-app-bar-title class="settings-bar-title">设置</v-app-bar-title>
+      <v-app-bar-title class="settings-bar-title">设置 <NewYearArt v-if="settings['theme.app'] === 'new-year-2027'" badge /></v-app-bar-title>
       <template #append>
         <v-chip v-if="!compactNav" class="mr-3" :color="syncColor" size="small" variant="tonal" role="status">
           <v-icon start size="small">{{ syncIcon }}</v-icon>{{ syncText }}

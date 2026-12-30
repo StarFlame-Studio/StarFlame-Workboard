@@ -59,7 +59,7 @@
         <span class="board-overline" :title="className || '星焰作业板'">{{ className || '星焰作业板' }}</span>
         <h1 class="board-heading" :title="titleText">{{ compact && !isToday ? '历史作业' : titleText }}</h1>
       </span>
-      <NewYearArt v-if="newYear && !bg.enabled" class="year-bar" />
+      <NewYearArt v-if="newYear" :white="bg.enabled" class="year-bar" />
     </v-app-bar-title>
 
     <v-spacer />
@@ -252,6 +252,7 @@
               :weekly="weeklySchedule"
               @update:rotation="updateTimeCardRotation"
             />
+            <NewYearArt v-if="railDecor.has('time')" badge class="year-pin" :white="bg.enabled" />
             <div v-if="layoutEditing" class="wall-rail-controls">
               <button
                 class="rail-ctrl"
@@ -292,6 +293,7 @@
               <span v-if="attendance.lateCount > 0" class="text-warning">迟到 {{ attendance.lateCount }}</span>
               <span v-if="attendance.absent === 0 && attendance.lateCount === 0" class="text-success">全勤</span>
             </div>
+            <NewYearArt v-if="railDecor.has('attendance')" badge class="year-pin" :white="bg.enabled" />
             <div v-if="layoutEditing" class="wall-rail-controls">
               <button
                 class="rail-ctrl"
@@ -318,15 +320,10 @@
             :class="{ 'is-editing': layoutEditing }"
           >
             <div class="wall-rail-exams-scroll">
-              <concise-exam-card
-                v-for="exam in visibleExams"
-                :key="'wall-exam-' + exam.id"
-                class="wall-rail-exam"
-                :content-style="contentStyle"
-                :exam="exam"
-                :subjects="board.subjects"
-                @open="openExamDetail"
-              />
+              <div v-for="exam in visibleExams" :key="exam.id" class="wall-rail-exam">
+                <concise-exam-card :content-style="contentStyle" :exam="exam" :subjects="board.subjects" @open="openExamDetail" />
+                <NewYearArt v-if="railDecor.has(`exam-${exam.id}`)" badge class="year-pin" :white="bg.enabled" />
+              </div>
             </div>
             <div v-if="layoutEditing" class="wall-rail-controls">
               <button
@@ -354,6 +351,7 @@
             :class="{ 'is-editing': layoutEditing }"
           >
             <hitokoto-card />
+            <NewYearArt v-if="railDecor.has('hitokoto')" badge class="year-pin" :white="bg.enabled" />
             <div v-if="layoutEditing" class="wall-rail-controls">
               <button
                 class="rail-ctrl"
@@ -997,6 +995,7 @@ import {
 import HomeActions from '@/components/home/HomeActions.vue'
 import ThemeIntroCard from '@/components/home/ThemeIntroCard.vue'
 import NewYearArt from '@/components/home/NewYearArt.vue'
+import { yearDecorKeys } from '@/lib/yearDecor'
 import AttendanceSidebar from '@/components/attendance/AttendanceSidebar.vue'
 import AttendanceManagementDialog from '@/components/attendance/AttendanceManagementDialog.vue'
 import HomeworkEditDialog from '@/components/HomeworkEditDialog.vue'
@@ -1832,6 +1831,16 @@ const hidePwaCardSetting = computed(() => boolSetting(settings.value, 'pwa.hideI
  * 设置 → 显示 里重新打开后，回到看板即恢复（同一份 localSettings）。
  */
 const newYear = computed(() => localSettings.value['theme.app'] === 'new-year-2027')
+const railDecor = computed(() => {
+  const keys: string[] = []
+  if (newYear.value && !layoutEditing.value) {
+    if (showTime.value) keys.push('time')
+    if (!isMobile.value && showAttendance.value && board.students.length) keys.push('attendance')
+    if (showExams.value) keys.push(...visibleExams.value.map(exam => `exam-${exam.id}`))
+    if (showHitokoto.value) keys.push('hitokoto')
+  }
+  return yearDecorKeys(keys)
+})
 const showThemeIntroCard = computed(() => localSettings.value['display.showThemeIntroCard'] !== false)
 function closeThemeIntroCard(): void {
   writeLocalSetting('display.showThemeIntroCard', false)
@@ -3791,6 +3800,7 @@ onBeforeUnmount(() => {
 }
 
 .wall-rail-exam {
+  position: relative;
   flex: 0 0 auto;
   height: auto!important;
 }
@@ -3809,7 +3819,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.wall-rail-item > :not(.wall-rail-controls) {
+.wall-rail-item > :not(.wall-rail-controls):not(.year-pin) {
   width: 100%;
 }
 

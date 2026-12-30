@@ -1,5 +1,5 @@
 <template>
-  <svg class="year-art" :class="{ white }" viewBox="0 0 152 54" aria-hidden="true" focusable="false"
+  <svg class="year-art" :class="{ white, badge }" :viewBox="badge ? motif : '0 0 152 54'" aria-hidden="true" focusable="false"
     fill="none" stroke-linecap="round" stroke-linejoin="round">
     <!-- 烟花和星芒 -->
     <g transform="translate(23 25)" stroke-width="3.4">
@@ -24,7 +24,8 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ white?: boolean }>()
+defineProps<{ white?: boolean; badge?: boolean }>()
+const motif = Math.random() < 0.5 ? '0 2 46 46' : '110 6 42 42'
 </script>
 
 <style scoped>
@@ -36,6 +37,17 @@ defineProps<{ white?: boolean }>()
   height: auto;
   pointer-events: none;
   user-select: none;
+}
+.year-art.badge {
+  width: 22px;
+  vertical-align: middle;
+  overflow: hidden;
+}
+.year-art.badge.year-pin {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  z-index: 2;
 }
 .white {
   --red: white;

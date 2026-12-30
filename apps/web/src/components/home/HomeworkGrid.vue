@@ -25,6 +25,7 @@
         }"
         v-on="editMode ? {} : longPress"
       >
+        <NewYearArt v-if="decorated.has(item.key)" badge class="year-pin" :white="yearArt === 'white'" />
         <!-- 编辑模式：每张卡片右上角的控制条（拖拽把手 / 字号 / 删除） -->
         <div v-if="editMode" class="grid-item-controls">
           <button
@@ -265,6 +266,7 @@ import RealtimeWeatherCard from '@/components/home/RealtimeWeatherCard.vue'
 import WhiteboardCard from '@/components/home/WhiteboardCard.vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import NewYearArt from './NewYearArt.vue'
+import { yearDecorKeys } from '@/lib/yearDecor'
 import LiquidGlassPill from '@/components/ui/LiquidGlassPill.vue'
 
 import type { GridItem } from '@/types/board'
@@ -585,6 +587,9 @@ function splitPoint(content?: string): string[] {
 }
 
 /** 每张卡的正文行只算一次：原来模板里 v-for 与 v-if 各调一次 splitPoint，等于每帧重算两遍 */
+const decorated = computed(() => yearDecorKeys(!props.yearArt || props.editMode ? [] :
+  props.sortedItems.filter(item => item.type !== 'homework').map(item => item.key)))
+
 const bodyLines = computed<Record<string, string[]>>(() => {
   const map: Record<string, string[]> = {}
   for (const item of props.sortedItems) map[item.key] = splitPoint(item.content)

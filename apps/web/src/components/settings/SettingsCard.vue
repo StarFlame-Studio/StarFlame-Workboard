@@ -6,6 +6,9 @@
       </template>
       <v-card-title tag="h2" class="settings-card-title">{{ title }}</v-card-title>
       <v-card-subtitle v-if="subtitle">{{ subtitle }}</v-card-subtitle>
+      <template v-if="decorated && localSettings['theme.app'] === 'new-year-2027'" #append>
+        <NewYearArt badge />
+      </template>
     </v-card-item>
 
     <v-card-text>
@@ -20,6 +23,10 @@
 </template>
 
 <script setup lang="ts">
+import NewYearArt from '@/components/home/NewYearArt.vue'
+import { localSettings } from '@/lib/localSettings'
+
+const decorated = Math.random() < 1 / 3
 withDefaults(
   defineProps<{
     title: string

@@ -1,8 +1,9 @@
 <template>
   <div class="floating-toolbar-container">
     <v-slide-y-transition>
-      <v-card :class="{ 'toolbar-expanded': isExpanded, 'has-sheep': newYear }" class="floating-toolbar" elevation="4" rounded="xl">
+      <div class="toolbar-anchor">
         <img v-if="newYear" class="toolbar-sheep" src="@/assets/new-year-sheep.svg" alt="" draggable="false" />
+        <v-card :class="{ 'toolbar-expanded': isExpanded }" class="floating-toolbar" elevation="4" rounded="xl">
         <LiquidGlass :radius="24" />
         <v-btn-group class="toolbar-buttons" variant="text">
           <v-btn v-ripple class="toolbar-btn" icon="mdi-chevron-left" title="查看昨天" variant="text" @click="$emit('prev-day')" />
@@ -50,7 +51,8 @@
             @click="$emit('next-day')"
           />
         </v-btn-group>
-      </v-card>
+        </v-card>
+      </div>
     </v-slide-y-transition>
   </div>
 </template>
@@ -105,12 +107,15 @@ function handleDateSelect(value: unknown): void {
   pointer-events: none;
 }
 
-.floating-toolbar {
+.toolbar-anchor {
   /* 用 flex 居中，不用 left:50% + translateX(-50%)：
      Safari 下 transform 会创建新的包含块，配合 backdrop-filter 会把内容裁掉、按钮整体右移 */
   position: relative;
   bottom: 24px;
+  min-width: 0;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.floating-toolbar {
   /* 背景 / 描边 / 阴影由 styles/index.scss 按亮暗主题分别定义；
      低不透明度 + 高模糊实现通透的磨砂玻璃效果 */
   backdrop-filter: blur(22px) saturate(150%);
@@ -126,18 +131,17 @@ function handleDateSelect(value: unknown): void {
   pointer-events: auto;
 }
 
-.floating-toolbar.has-sheep { overflow: visible; }
 .toolbar-sheep {
   position: absolute;
   width: 38px;
-  bottom: calc(100% - 6px);
-  left: 12%;
+  bottom: calc(100% - 3px);
+  left: 5%;
   transform: rotate(-8deg);
   pointer-events: none;
   z-index: 2;
 }
 
-.floating-toolbar:hover {
+.toolbar-anchor:hover {
   transform: translateY(-4px);
 }
 
@@ -188,11 +192,13 @@ function handleDateSelect(value: unknown): void {
 }
 
 @media (max-width: 600px) {
-  .floating-toolbar {
+  .toolbar-anchor {
     /* 抬高一点，给右下角备案号留出位置，避免压在工具条上 */
     bottom: 32px;
     width: auto;
     max-width: 95%;
+  }
+  .floating-toolbar {
     padding: 2px;
   }
 
