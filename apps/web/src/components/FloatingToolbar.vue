@@ -2,7 +2,7 @@
   <div class="floating-toolbar-container">
     <v-slide-y-transition>
       <div class="toolbar-anchor">
-        <img v-if="newYear" class="toolbar-sheep" src="@/assets/new-year-sheep.svg" alt="" draggable="false" />
+        <NewYearSheep v-if="newYear" class="toolbar-sheep" />
         <v-card :class="{ 'toolbar-expanded': isExpanded }" class="floating-toolbar" elevation="4" rounded="xl">
         <LiquidGlass :radius="24" />
         <v-btn-group class="toolbar-buttons" variant="text">
@@ -59,6 +59,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import NewYearSheep from './home/NewYearSheep.vue'
 import LiquidGlass from './ui/LiquidGlass.vue'
 
 withDefaults(
@@ -137,7 +138,6 @@ function handleDateSelect(value: unknown): void {
   bottom: calc(100% - 3px);
   left: 5%;
   transform: rotate(-8deg);
-  pointer-events: none;
   z-index: 2;
 }
 

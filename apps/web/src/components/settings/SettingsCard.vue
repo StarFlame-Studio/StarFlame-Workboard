@@ -7,7 +7,7 @@
       <v-card-title tag="h2" class="settings-card-title">{{ title }}</v-card-title>
       <v-card-subtitle v-if="subtitle">{{ subtitle }}</v-card-subtitle>
       <template v-if="decorated && localSettings['theme.app'] === 'new-year-2027'" #append>
-        <NewYearArt badge />
+        <NewYearSheep class="settings-sheep" />
       </template>
     </v-card-item>
 
@@ -23,10 +23,11 @@
 </template>
 
 <script setup lang="ts">
-import NewYearArt from '@/components/home/NewYearArt.vue'
+import NewYearSheep from '@/components/home/NewYearSheep.vue'
 import { localSettings } from '@/lib/localSettings'
+import { useSettingsSheep } from '@/lib/yearDecor'
 
-const decorated = Math.random() < 1 / 3
+const decorated = useSettingsSheep()
 withDefaults(
   defineProps<{
     title: string
@@ -42,6 +43,12 @@ withDefaults(
 <style scoped>
 .settings-card {
   margin-bottom: 14px;
+}
+
+.settings-sheep {
+  display: block;
+  width: 42px;
+  height: 33px;
 }
 
 .settings-card-icon {

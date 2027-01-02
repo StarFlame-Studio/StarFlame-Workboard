@@ -388,6 +388,7 @@ import SettingsLinkGenerator from '@/components/settings/SettingsLinkGenerator.v
 import BackgroundSettingsCard from '@/components/settings/BackgroundSettingsCard.vue'
 import CardThemeCard from '@/components/settings/CardThemeCard.vue'
 import NewYearArt from '@/components/home/NewYearArt.vue'
+import { provideSettingsSheep } from '@/lib/yearDecor'
 import NotificationSoundCard from '@/components/settings/NotificationSoundCard.vue'
 import DesktopNoticeCard from '@/components/settings/DesktopNoticeCard.vue'
 import DesktopFloatingCard from '@/components/settings/DesktopFloatingCard.vue'
@@ -444,6 +445,7 @@ const drawer = ref(!compactNav.value)
 const content = ref<HTMLElement | null>(null)
 watch(compactNav, (narrow) => { drawer.value = !narrow })
 const activeTab = ref('index')
+provideSettingsSheep(activeTab)
 
 const dirty = ref(false)
 const saving = ref(false)
