@@ -55,14 +55,13 @@
       </v-btn>
     </div>
   </v-card>
-
-  <v-snackbar v-model="tip.show" :timeout="2600">{{ tip.text }}</v-snackbar>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import LiquidGlass from '@/components/ui/LiquidGlass.vue'
 import { ds } from '@/lib/dataSource'
+import { showBoardNotice } from '@/lib/boardNotice'
 
 interface Item {
   key: string
@@ -82,7 +81,6 @@ const installPrompt = ref<{ prompt: () => Promise<void> } | null>(null)
 const installed = ref(false)
 const notified = ref(false)
 const persisted = ref(false)
-const tip = reactive({ show: false, text: '' })
 
 const items = computed<Item[]>(() => {
   const list: Item[] = [
@@ -123,16 +121,19 @@ function dismiss(): void {
   localStorage.setItem(DISMISS_KEY, '1')
 }
 
+/** 统一走看板底部提示栏，避免卡片自己的提示条盖住/排队看板其它提示 */
+function showTipMessage(text: string): void {
+  showBoardNotice(text, 'surface', 2600)
+}
+
 function showTip(item: Item): void {
-  tip.text = item.desc
-  tip.show = true
+  showTipMessage(item.desc)
 }
 
 async function handle(item: Item): Promise<void> {
   if (item.key === 'install') {
     if (installed.value) {
-      tip.text = '已经安装过了'
-      tip.show = true
+      showTipMessage('已经安装过了')
       return
     }
     if (installPrompt.value) {
@@ -141,15 +142,13 @@ async function handle(item: Item): Promise<void> {
       await refreshStatus()
       return
     }
-    tip.text = isMobileDevice() ? '请用浏览器菜单「添加到主屏幕」' : '当前浏览器未提供安装入口'
-    tip.show = true
+    showTipMessage(isMobileDevice() ? '请用浏览器菜单「添加到主屏幕」' : '当前浏览器未提供安装入口')
     return
   }
 
   if (item.key === 'notify') {
     if (typeof Notification === 'undefined') {
-      tip.text = '当前浏览器不支持通知'
-      tip.show = true
+      showTipMessage('当前浏览器不支持通知')
       return
     }
     const result = await Notification.requestPermission()
@@ -160,11 +159,9 @@ async function handle(item: Item): Promise<void> {
   if (item.key === 'storage') {
     try {
       persisted.value = await navigator.storage.persist()
-      tip.text = persisted.value ? '已启用持久化存储' : '浏览器暂不同意'
-      tip.show = true
+      showTipMessage(persisted.value ? '已启用持久化存储' : '浏览器暂不同意')
     } catch {
-      tip.text = '当前环境不支持'
-      tip.show = true
+      showTipMessage('当前环境不支持')
     }
   }
 }

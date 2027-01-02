@@ -1366,6 +1366,52 @@ router.delete('/notices/:id', writeLimiter, requireWritable, async (req, res, ne
   }
 })
 
+/**
+ * 看板单独的全局公告列表：通知阶段重试/轮询时也能补拉全局公告（不依赖整包 bootstrap）。
+ * 过滤规则与 /board/bootstrap 完全一致：发布时间/过期时间 + 发送范围 + 当前设备/用户的关闭记录。
+ */
+router.get('/global-announcements', readLimiter, async (req, res, next) => {
+  try {
+    const classId = await resolveClassId(req)
+    const classRows = await db.select().from(classes).where(eq(classes.id, classId)).limit(1)
+    const classRow = classRows[0]
+    if (!classRow) throw notFound('班级不存在')
+    const actorKey = req.device ? 'device:' + req.device.id : req.user ? 'user:' + req.user.id : null
+    const [rows, dismissedRows] = await Promise.all([
+      db
+        .select()
+        .from(globalAnnouncements)
+        .where(
+          and(
+            lte(globalAnnouncements.publishAt, new Date()),
+            or(isNull(globalAnnouncements.expireAt), gte(globalAnnouncements.expireAt, new Date())),
+          ),
+        )
+        .orderBy(desc(globalAnnouncements.publishAt)),
+      actorKey
+        ? db
+            .select({ announcementId: globalAnnouncementDismissals.announcementId })
+            .from(globalAnnouncementDismissals)
+            .where(eq(globalAnnouncementDismissals.actorKey, actorKey))
+        : Promise.resolve([] as { announcementId: string }[]),
+    ])
+    const dismissed = new Set(dismissedRows.map((row) => row.announcementId))
+    const items = rows
+      .filter((row) => matchesGlobalAnnouncementAudience(row.audience, classRow) && !dismissed.has(row.id))
+      .map((row) => ({
+        id: row.id,
+        title: row.title,
+        content: row.content,
+        type: row.type,
+        publishAt: row.publishAt.toISOString(),
+        expireAt: row.expireAt ? row.expireAt.toISOString() : null,
+      }))
+    ok(res, { items })
+  } catch (error) {
+    next(error)
+  }
+})
+
 /** 关闭一条全局公告/通知：记录当前设备（或登录用户）不再展示它 */
 router.post('/global-announcements/:id/dismiss', writeLimiter, async (req, res, next) => {
   try {

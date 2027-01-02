@@ -306,3 +306,41 @@ html.ct-liquid.ct-liquid.sf-glass-shared .grid-item > .wb-card.wb-card {
 html.ct-liquid.ct-liquid .grid-item > .wb-card.wb-card .lg-layer.lg-layer {
   --lg-blur: var(--lg-wb-blur, 6px);
 }
+
+/* ============================================================
+   到顶/到底的阻尼拉伸：玻璃快照放进滚动内容层
+   ------------------------------------------------------------
+   glassScene.ts 在检测到边界回弹时，会把当前玻璃画面复制成
+   .glass-overscroll-copy（2D canvas）插到 .board-content 里，
+   临时隐藏固定画布；这样快照与卡片同处滚动内容层，会被浏览器
+   的 overscroll stretch/rubber-band 一起拉伸，不再错位/拉长。
+   这里只负责：滚动容器成为绝对定位包含块、内容抬到快照之上。
+   ============================================================ */
+html.sf-glass-overscroll .board-content {
+  /* 自身成为独立层叠上下文：快照用负 z-index 压在内容下面、但仍在页面背景之上。
+     不能改直属子元素的 position/z-index —— .board-classic 等会成为绝对定位后代的
+     新包含块，可能把原本固定/绝对定位的浮层重新定位，导致多出滚动条/黑边。 */
+  position: relative;
+  z-index: 0;
+}
+
+html.sf-glass-overscroll .glass-overscroll-copy {
+  position: absolute;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
+}
+
+
+/* 看板滚动容器原本视觉上不显示滚动条（拉动/回弹时也不要露出右侧滚动条）；
+   保留滚动能力，只是隐藏滚动条绘制 */
+.board-content {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.board-content::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}

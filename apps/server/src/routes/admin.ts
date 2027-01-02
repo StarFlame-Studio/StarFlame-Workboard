@@ -1920,6 +1920,9 @@ router.post(
       })
       const row = (await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1))[0]
       if (row && globalAnnouncementStatus(row) === 'active') {
+        // 先清掉各实例的班级看板缓存，再广播：否则客户端收到广播后立刻 refresh，
+        // 可能读到旧缓存（还没有这条公告），之后又不会被重试拉取
+        invalidate('class:')
         broadcastAllChange({ scope: 'notice', action: 'create', actor: actorId })
       }
       await writeAudit({
@@ -1990,6 +1993,8 @@ router.patch(
         })
         .where(eq(globalAnnouncements.id, id))
       const row = (await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1))[0]
+      // 同 create：先失效缓存再广播，避免大屏抢在失效前读到旧看板数据
+      invalidate('class:')
       broadcastAllChange({ scope: 'notice', action: 'update', actor: req.user!.id })
       await writeAudit({
         actorType: 'user',
@@ -2013,6 +2018,7 @@ router.delete('/global-announcements/:id', requireOwner, writeLimiter, async (re
     const rows = await db.select().from(globalAnnouncements).where(eq(globalAnnouncements.id, id)).limit(1)
     if (!rows[0]) throw notFound('全局公告不存在')
     await db.delete(globalAnnouncements).where(eq(globalAnnouncements.id, id))
+    invalidate('class:')
     broadcastAllChange({ scope: 'notice', action: 'delete', actor: req.user!.id })
     await writeAudit({
       actorType: 'user',

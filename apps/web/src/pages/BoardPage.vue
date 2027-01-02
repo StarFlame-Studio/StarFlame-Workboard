@@ -906,7 +906,7 @@
     </v-card>
   </v-dialog>
 
-  <v-snackbar v-model="snack.show" :color="snack.color" :timeout="snack.timeout">{{ snack.text }}</v-snackbar>
+  <v-snackbar :key="snack.seq" v-model="snack.show" :color="snack.color" :timeout="snack.timeout">{{ snack.text }}</v-snackbar>
   <a
     class="icp-beian board-corner-badge"
     href="https://beian.miit.gov.cn/"
@@ -1178,7 +1178,46 @@ const compact = computed(() => isMobile.value || smAndDown.value)
 
 const pwaPrompt = ref<{ prompt: () => Promise<void> } | null>(null)
 const highlightedCards = ref<Record<string, boolean>>({})
-const snack = reactive({ show: false, text: '', color: 'success', timeout: 2400 })
+const snack = reactive({ show: false, text: '', color: 'success', timeout: 2400, seq: 0 })
+
+interface SnackItem {
+  text: string
+  color: string
+  timeout: number
+}
+/** 提示队列：一条显示完（timeout 关闭）再显示下一条，不互相覆盖 */
+const snackQueue: SnackItem[] = []
+let snackNextTimer: number | undefined
+
+function playNextSnack(): void {
+  const next = snackQueue.shift()
+  if (!next) return
+  snack.text = next.text
+  snack.color = next.color
+  snack.timeout = next.timeout
+  snack.seq += 1
+  snack.show = true
+}
+
+/** 统一底部提示栏：所有消息进入队列依次显示；新消息不会打断/覆盖正在显示的提示 */
+function showSnack(text: string, color = 'success', timeout = 2400): void {
+  snackQueue.push({ text, color, timeout })
+  if (snackQueue.length > 30) snackQueue.splice(0, snackQueue.length - 30)
+  if (!snack.show && !snackNextTimer) playNextSnack()
+}
+
+// 一条提示关闭后稍等过渡结束再显示下一条
+watch(
+  () => snack.show,
+  (show) => {
+    if (show) return
+    if (snackNextTimer) window.clearTimeout(snackNextTimer)
+    snackNextTimer = window.setTimeout(() => {
+      snackNextTimer = undefined
+      playNextSnack()
+    }, 120)
+  },
+)
 
 const attendance = ref({
   absent: 0,
@@ -1478,17 +1517,16 @@ async function syncLocal(): Promise<void> {
   localSyncing.value = true
   try {
     const result = await flushPending()
-    snack.text = result.remaining > 0 ? '仍有 ' + result.remaining + ' 条未能同步' : '已同步 ' + result.synced + ' 条本地改动'
-    snack.color = result.remaining > 0 ? 'warning' : 'success'
-    snack.show = true
+    showSnack(
+      result.remaining > 0 ? '仍有 ' + result.remaining + ' 条未能同步' : '已同步 ' + result.synced + ' 条本地改动',
+      result.remaining > 0 ? 'warning' : 'success',
+    )
     if (result.remaining === 0) {
       localDialog.value = false
       await board.refresh()
     }
   } catch {
-    snack.text = '同步失败，请检查网络'
-    snack.color = 'error'
-    snack.show = true
+    showSnack('同步失败，请检查网络', 'error')
   } finally {
     localSyncing.value = false
   }
@@ -1500,17 +1538,13 @@ async function onOfflineChip(): Promise<void> {
   await retryNow()
   if (offlineUi.status === 'offline' || offlineUi.needsManualRetry) {
     if (offlineUi.needsManualRetry || ds.pending > 0) return
-    snack.text = '当前处于离线缓存模式，网络恢复后会自动同步'
-    snack.color = 'warning'
-    snack.show = true
+    showSnack('当前处于离线缓存模式，网络恢复后会自动同步', 'warning')
   }
 }
 
 function discardLocal(): void {
   discardPending()
-  snack.text = '已丢弃本地改动'
-  snack.color = 'success'
-  snack.show = true
+  showSnack('已丢弃本地改动')
   localDialog.value = false
 }
 
@@ -1518,9 +1552,7 @@ function discardLocal(): void {
 async function loadOnline(): Promise<void> {
   const snapshot = await captureSnapshot()
   if (!snapshot) {
-    snack.text = '抓取失败，请检查网络'
-    snack.color = 'error'
-    snack.show = true
+    showSnack('抓取失败，请检查网络', 'error')
     return
   }
   await board.refresh()
@@ -1560,6 +1592,13 @@ async function catchUpNotices(): Promise<void> {
     handleFreshNotices()
   } catch {
     // 通知补拉失败不影响看板正常使用，下一轮继续
+  }
+  try {
+    // 全局公告和通知共用 scope=notice 广播；实时刷新可能撞上服务端缓存失效时序，
+    // 这里单独补拉，失败也不能阻断普通通知的处理
+    await board.refreshGlobalAnnouncements()
+  } catch {
+    // 公告补拉失败，下一轮继续
   }
 }
 
@@ -2377,17 +2416,13 @@ function closeExamDetail(open: boolean): void {
 
 async function onExamSaved(): Promise<void> {
   await board.refresh()
-  snack.text = '考试配置已保存'
-  snack.color = 'success'
-  snack.show = true
+  showSnack('考试配置已保存')
 }
 
 async function onExamDeleted(): Promise<void> {
   examDetailId.value = null
   await board.refresh()
-  snack.text = '考试配置已删除'
-  snack.color = 'success'
-  snack.show = true
+  showSnack('考试配置已删除')
 }
 
 async function saveExamCardIds(ids: string[]): Promise<void> {
@@ -3183,9 +3218,7 @@ function onTutorialFinish(): void {
 }
 
 function notify(text: string, color = 'success'): void {
-  snack.text = text
-  snack.color = color
-  snack.show = true
+  showSnack(text, color)
 }
 
 /** 设置页刚改过云端设置时，进看板强制刷新一次，确保全部生效 */
@@ -3194,9 +3227,7 @@ async function applyPendingSettingsRefresh(): Promise<void> {
   await board.refresh()
   await refreshAttendance()
   handleFreshNotices()
-  snack.text = '设置已更新'
-  snack.color = 'success'
-  snack.show = true
+  showSnack('设置已更新')
 }
 
 function onPageShow(event: PageTransitionEvent): void {
@@ -3226,17 +3257,11 @@ onMounted(async () => {
 
   // ---------- 断网自动离线 ----------
   setOfflineNotify((text, color) => {
-    snack.text = text
-    snack.color = color ?? 'warning'
-    snack.timeout = 2400
-    snack.show = true
+    showSnack(text, color ?? 'warning', 2400)
   })
   // 其它看板级通知（如 WebGL 玻璃回退 SVG）也走这条底部黄色提示条
   setBoardNotice((text, color, durationMs) => {
-    snack.text = text
-    snack.color = color ?? 'warning'
-    snack.timeout = durationMs ?? 4200
-    snack.show = true
+    showSnack(text, color ?? 'warning', durationMs ?? 4200)
   })
   setOfflineReloadHandler(() => {
     void board.refresh()
@@ -3334,6 +3359,9 @@ onBeforeUnmount(() => {
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (noticePollTimer) window.clearInterval(noticePollTimer)
   if (noticeRetryTimer) window.clearTimeout(noticeRetryTimer)
+  if (snackNextTimer) window.clearTimeout(snackNextTimer)
+  snackNextTimer = undefined
+  snackQueue.length = 0
   if (autoDateTimer) window.clearInterval(autoDateTimer)
   stopRealtime?.()
   stopStatus?.()
